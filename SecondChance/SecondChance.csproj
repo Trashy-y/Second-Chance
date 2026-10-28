@@ -6,7 +6,8 @@
     <Nullable>disable</Nullable>
     <AssemblyName>SecondChance</AssemblyName>
     <RootNamespace>SecondChance</RootNamespace>
-    <Version>0.7.10</Version>
+    <Version>0.7.11</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Managed</GameManagedDir>
     <ModProfileDir Condition="'$(ModProfileDir)' == ''">$(UserProfile)\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-Dev2</ModProfileDir>

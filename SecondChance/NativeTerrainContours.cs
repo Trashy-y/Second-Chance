@@ -9,7 +9,16 @@ namespace SecondChance
     internal sealed class NativeTerrainContours
     {
         private struct Segment { public TerrainContours.Point A, B; public int Level; }
-        private readonly List<Segment> segments = new List<Segment>();
+        private struct Feature { public Vector3 A, B; }
+        private sealed class CachedMesh
+        {
+            public int Id;
+            public List<Segment> Segments = new List<Segment>();
+            public List<Feature> Features = new List<Feature>();
+        }
+        private readonly Queue<CachedMesh> cached = new Queue<CachedMesh>();
+        private readonly StructureEdges structureEdges = new StructureEdges();
+        private int segmentCount, featureCount, activeId;
         private readonly HashSet<int> seen = new HashSet<int>();
         private readonly Queue<MeshCollider> pending = new Queue<MeshCollider>();
         private readonly HashSet<Vector2Int> discovered = new HashSet<Vector2Int>();
@@ -21,14 +30,14 @@ namespace SecondChance
         private Matrix4x4 matrix;
         private int cursor;
         private float interval, nextQuery;
-        public int SegmentCount => segments.Count;
-        public int MeshCount { get; private set; }
+        public int SegmentCount => segmentCount;
+        public int MeshCount => cached.Count;
 
         public void Clear(float step)
         {
-            segments.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
+            cached.Clear(); segmentCount=0; featureCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
-            nextQuery = 0; MeshCount = 0; slicer.Clear(step);
+            nextQuery = 0; slicer.Clear(step);
         }
 
         public bool Update(Vector3 player, float step)
@@ -48,7 +57,7 @@ namespace SecondChance
             bool changed = false;
             // Hard cap plus elapsed-time cap limits optional work per frame.
             float start = Time.realtimeSinceStartup;
-            for (int budget = 0; budget < 2048 && segments.Count < 180000; budget++)
+            for (int budget = 0; budget < 2048; budget++)
             {
                 if (indices == null)
                 {
@@ -60,14 +69,26 @@ namespace SecondChance
                         Mesh mesh = collider.sharedMesh;
                         vertices = mesh.vertices; indices = mesh.triangles;
                         matrix = collider.transform.localToWorldMatrix;
-                        cursor = 0; slicer.Clear(step);
+                        cursor = 0; activeId=collider.GetInstanceID(); slicer.Clear(step); structureEdges.Clear();
                     }
                     catch (Exception) { vertices = null; indices = null; continue; }
                 }
-                if (cursor + 2 >= indices.Length || slicer.BudgetReached)
+                if (cursor + 2 >= indices.Length)
                 {
-                    slicer.VisitSegments((a,b,level) => segments.Add(new Segment { A=a, B=b, Level=level }));
-                    vertices = null; indices = null; MeshCount++; changed = true;
+                    CachedMesh complete = new CachedMesh { Id=activeId };
+                    slicer.VisitSegments((a,b,level) => complete.Segments.Add(new Segment { A=a, B=b, Level=level }));
+                    structureEdges.Visit((a,b) => complete.Features.Add(new Feature {
+                        A=new Vector3(a.X,a.Y,a.Z), B=new Vector3(b.X,b.Y,b.Z) }));
+                    cached.Enqueue(complete);
+                    segmentCount+=complete.Segments.Count; featureCount+=complete.Features.Count;
+                    // Eviction allows subsequent areas and revisits to be scanned;
+                    // a full cache must never permanently stop the stage scanner.
+                    while ((segmentCount>240000 || featureCount>32000) && cached.Count>1)
+                    {
+                        CachedMesh old=cached.Dequeue(); seen.Remove(old.Id);
+                        segmentCount-=old.Segments.Count; featureCount-=old.Features.Count;
+                    }
+                    vertices = null; indices = null; changed = true;
                     continue;
                 }
                 Vector3 a0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
@@ -76,6 +97,7 @@ namespace SecondChance
                 // Downward-facing undersides are hidden terrain, not extra hills.
                 Vector3 normal = Vector3.Cross(b0-a0,c0-a0).normalized;
                 if (normal.y >= -0.15f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
+                structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
                 if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
             }
             return changed;
@@ -97,7 +119,8 @@ namespace SecondChance
                 if (!upperFloors.TryGetValue(cell,out high) || sample.y>high) upperFloors[cell]=sample.y;
             }
             float radiusSquared = radius*radius;
-            foreach (Segment segment in segments)
+            foreach (CachedMesh mesh in cached)
+            foreach (Segment segment in mesh.Segments)
             {
                 // Keep nearby traversable elevations legible. Deep void cliffs
                 // and distant overhead structures stay cached for later views.
@@ -132,6 +155,28 @@ namespace SecondChance
                     target.AddSegment(new TerrainContours.Point(segment.A.X+dx*t0,segment.A.Y,segment.A.Z+dz*t0),
                         new TerrainContours.Point(segment.A.X+dx*t1,segment.A.Y,segment.A.Z+dz*t1),segment.Level);
                     if(target.BudgetReached) return;
+                }
+            }
+        }
+        public void VisitVisibleStructures(Vector3 player, float radius, Action<Vector3,Vector3> visitor)
+        {
+            int budget=900;
+            float radiusSq=radius*radius;
+            foreach (CachedMesh mesh in cached)
+            foreach (Feature edge in mesh.Features)
+            {
+                Vector3 middle=(edge.A+edge.B)*0.5f;
+                if (Mathf.Abs(middle.y-player.y)>72f) continue;
+                Vector3 delta=edge.B-edge.A;
+                int steps=Mathf.Clamp(Mathf.CeilToInt(delta.magnitude/4f),1,512);
+                for (int i=0;i<steps;i++)
+                {
+                    float t0=(float)i/steps,t1=(float)(i+1)/steps;
+                    Vector3 mid=edge.A+delta*((t0+t1)*0.5f);
+                    float dx=mid.x-player.x,dz=mid.z-player.z;
+                    if(dx*dx+dz*dz>radiusSq || !discovered.Contains(Cell(mid.x,mid.z))) continue;
+                    visitor(edge.A+delta*t0,edge.A+delta*t1);
+                    if (--budget<=0) return;
                 }
             }
         }

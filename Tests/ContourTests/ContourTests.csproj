@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver></PropertyGroup>
-<ItemGroup><Compile Include="..\..\SecondChance\TerrainContours.cs" Link="TerrainContours.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\..\SecondChance\TerrainContours.cs" Link="TerrainContours.cs" /><Compile Include="..\..\SecondChance\MapDiscovery.cs" Link="MapDiscovery.cs" /><Compile Include="..\..\SecondChance\StructureEdges.cs" Link="StructureEdges.cs" /></ItemGroup>
 </Project>
 

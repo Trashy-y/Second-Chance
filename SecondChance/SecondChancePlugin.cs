@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.10";
+        public const string PluginVersion = "0.7.11";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -117,6 +117,8 @@ namespace SecondChance
         private ConfigEntry<float> _minimapContourInterval;
         private readonly TerrainContours _terrainContours = new TerrainContours();
         private readonly NativeTerrainContours _nativeTerrainContours = new NativeTerrainContours();
+        private readonly MinimapInteractables _minimapInteractables = new MinimapInteractables();
+        private int _minimapStructureSegments;
         private readonly List<TerrainContours.Point> _smoothedContour = new List<TerrainContours.Point>();
         private readonly List<Vector3> _contourPositions = new List<Vector3>();
         private readonly List<Vector3> _contourSides = new List<Vector3>();
@@ -687,6 +689,7 @@ namespace SecondChance
                     {
                         _minimapHolographicStyle = !_minimapHolographicStyle;
                         ApplyMinimapVisualStyle();
+                        UpdateMinimapCameraView();
                         RebuildMinimapMesh(body.footPosition);
                         Chat.AddMessage("[Second Chance] Map style: " +
                             (_minimapHolographicStyle ? "Holographic (height contours)" : "Classic (legacy outlines)"));
@@ -766,6 +769,9 @@ namespace SecondChance
                                 _minimapRotationPivot.localRotation, target, alpha);
                         }
                     }
+
+                    _minimapInteractables.Update(_minimapRawImage ? _minimapRawImage.rectTransform : null,
+                        _minimapCamera, _minimapPointsHolder, ScaleWorldPoint, body);
 
                     // Wide and wall scans can be expensive. Run at most one of them
                     // this frame, on timers independent of the nearby ground scan.
@@ -1801,9 +1807,9 @@ namespace SecondChance
         {
             if (!_minimapCamera || !_minimapSceneRoot)
                 return;
-            // The proven cutaway viewpoint balances floors and far cliffs.
+            // Equal camera axes give a true orthographic isometric view.
             _minimapCamera.transform.localPosition =
-                _minimapHolographicStyle ? new Vector3(8f, 40f, -8f) : new Vector3(17f, 28f, -17f);
+                _minimapHolographicStyle ? new Vector3(24f, 24f, -24f) : new Vector3(17f, 28f, -17f);
             _minimapCamera.transform.LookAt(_minimapSceneRoot.transform.position);
         }
 
@@ -1828,7 +1834,7 @@ namespace SecondChance
         {
             return new Vector3(
                 worldPoint.x * MinimapWorldScale,
-                worldPoint.y * (_minimapHolographicStyle ? 0.025f : MinimapVerticalScale),
+                worldPoint.y * (_minimapHolographicStyle ? MinimapWorldScale : MinimapVerticalScale),
                 worldPoint.z * MinimapWorldScale
             );
         }
@@ -2750,6 +2756,8 @@ namespace SecondChance
 
         private void ClearMinimapPoints()
         {
+            _minimapInteractables.Clear();
+            _minimapStructureSegments = 0;
             _terrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
             _nativeTerrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
             _minimapContourPathsRendered = 0;
@@ -2862,6 +2870,23 @@ namespace SecondChance
                 _minimapContourPathsRendered++;
                 _minimapRenderedFloorElevationContours += segmentCount;
             }
+        }
+
+        private void AppendMinimapStructureEdge(Vector3 a, Vector3 b)
+        {
+            // Two camera-facing ribbons, using the existing terrain materials.
+            // No fills: bridges and arches remain legible above the floor.
+            Vector3 normal = _minimapPointsHolder.InverseTransformDirection(
+                -_minimapCamera.transform.forward).normalized;
+            Vector3 p0 = ScaleWorldPoint(a), p1 = ScaleWorldPoint(b);
+            Vector3 side = Vector3.Cross(p1 - p0, normal).normalized;
+            if (side.sqrMagnitude < 0.001f) return;
+            _contourPositions.Clear(); _contourSides.Clear();
+            _contourPositions.Add(p0); _contourPositions.Add(p1);
+            _contourSides.Add(side); _contourSides.Add(side);
+            AppendContourRibbon(false, normal, 0.043f, 17, 0.03f);
+            AppendContourRibbon(false, normal, 0.018f, 15, 0.035f);
+            _minimapStructureSegments++;
         }
 
         private void AppendContourRibbon(bool closed, Vector3 normal,
@@ -3170,6 +3195,9 @@ namespace SecondChance
                     _nativeTerrainContours.AppendVisible(_terrainContours, _minimapWorldPoints, _minimapSurfaceNormals,
                         playerPosition, visibleRadius);
                 AppendContinuousTerrainContours(playerPosition);
+                _minimapStructureSegments = 0;
+                _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
+                    AppendMinimapStructureEdge);
             }
 
             // Restore sparse platform silhouettes in Holographic style.
@@ -3949,6 +3977,10 @@ namespace SecondChance
             public Vector3 player;
             public int nativeMeshes;
             public int nativeSegments;
+            public int structureSegments;
+            public int knownInteractables;
+            public int visibleInteractables;
+            public int discoveredVolumes;
             public int readableMeshes;
             public int unreadableMeshes;
         }
@@ -3985,6 +4017,10 @@ namespace SecondChance
                     interval = _instance._minimapContourInterval.Value, player = body.footPosition,
                     nativeMeshes = _instance._nativeTerrainContours.MeshCount,
                     nativeSegments = _instance._nativeTerrainContours.SegmentCount,
+                    structureSegments = _instance._minimapStructureSegments,
+                    knownInteractables = _instance._minimapInteractables.KnownCount,
+                    visibleInteractables = _instance._minimapInteractables.VisibleCount,
+                    discoveredVolumes = _instance._minimapInteractables.DiscoveredCells,
                     readableMeshes = readable, unreadableMeshes = unreadable
                 };
                 string file = System.IO.Path.Combine(Paths.BepInExRootPath, "SecondChance-contour-snapshot.json");
@@ -4013,7 +4049,9 @@ namespace SecondChance
                 _instance.Logger.LogInfo("[CONTOURS] Exported " + floors.Count / 3 + " floor faces, " +
                     walls.Count / 3 + " wall faces; readable meshes " + readable +
                     ", unreadable " + unreadable + "; cached native meshes " + snapshot.nativeMeshes +
-                    ", segments " + snapshot.nativeSegments + ". " + file);
+                    ", segments " + snapshot.nativeSegments + "; structure strokes " + snapshot.structureSegments +
+                    "; interactables " + snapshot.visibleInteractables + "/" + snapshot.knownInteractables +
+                    "; visited volumes " + snapshot.discoveredVolumes + ". " + file);
             }
             catch (System.Exception ex)
             { _instance.Logger.LogError("[CONTOURS] Diagnostic export failed: " + ex); }
@@ -4037,6 +4075,7 @@ namespace SecondChance
 
         private void OnDestroy()
         {
+            _minimapInteractables.Clear();
             RestoreRetryButton();
             ClearOwnedRadarMarkers();
             GlobalEventManager.onCharacterDeathServer -= OnCharacterDeath;

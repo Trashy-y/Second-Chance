@@ -6,7 +6,9 @@ Single-player Risk of Rain 2 / BepInEx 5 mod. The recovery systems from the audi
 
 F6 toggles the minimap, which remains **disabled by default**. Explicitly enabling it is remembered in the profile config. F7 selects the retained classic view, F9 changes zoom, F10 toggles surfaces, and F11 expands the panel.
 
-The holographic view draws connected cyan elevation contours every 4 metres, emphasizes every fourth level, and simplifies detail below the display scale. It slices readable collision meshes in bounded batches and uses raycast discoveries for fog of war. A steeper camera, reduced height exaggeration and an elevation window (24m below / 32m above the survivor) keep nearby routes legible. Confirmed ceilings are hidden while below them. Walkable floor patches provide a quiet background. The panel is on the **upper left, below currency**, leaving objectives clear.
+The holographic view draws connected cyan elevation contours every 4 metres, emphasizes every fourth level, and simplifies detail below the display scale. It slices readable collision meshes in bounded batches and uses raycast discoveries for fog of war. An orthographic isometric camera and equal horizontal/vertical scale restore visible depth. Contours retain a nearby elevation window (24m below / 32m above the survivor), while sparse collision-mesh boundaries and sharp folds identify structures up to 72m above/below. Coplanar triangulation diagonals are discarded. Confirmed ceilings are hidden while below them. Walkable floor patches provide a quiet background. The panel is on the **upper left, below currency**, leaving objectives clear.
+
+Map icons use native RoR2 ping sprites in warm ivory, revealed only after visiting nearby volumes (roughly 32m horizontally and 16m vertically). Discovery persists on return and resets at a stage change. Scanner-eligible chests, shrines, printers, teleporters and other interactables are included; opened/inactive targets are removed every half-second. Icon position follows map rotation, zoom and panel size. F5 does not control these map icons.
 
 The map retains the proven Hopoo shader. Exceptions in map/radar work remain isolated from recovery. Disabled map state performs no terrain scans, mesh processing or camera rendering.
 
@@ -29,7 +31,7 @@ dotnet run --project .\Tests\ContourTests\ContourTests.csproj -c Release -- .\wo
 
 The plugin targets netstandard2.1 and builds against installed local game/mod assemblies, without distributing those assemblies. Override `GameManagedDir` and `ModProfileDir` MSBuild properties on another PC. The default paths match this installation's game and SecondChance-Dev2 profile.
 
-Verification: 24 contour topology/simplification checks and 19 radar/retry/lifecycle checks pass. The latter use engine doubles. Live testing confirmed objective clearance and automatic checkpoint retry. Final live timing was 11.5ms per throttled rebuild (12.3ms maximum in that sample), reduced from approximately 71ms during development; this is not a guarantee for every stage. See `CONTOURS.md` and `Verification/` for exact build identification and live observations.
+Verification: 35 contour/discovery/structure checks and 19 radar/retry/lifecycle checks pass. The latter use engine doubles. Live testing confirmed objective clearance and automatic checkpoint retry. The previous v0.7.10 live timing was 11.5ms per throttled rebuild (12.3ms maximum in that sample), reduced from approximately 71ms during development; this is not a guarantee for every stage. See `ISOMETRIC.md` for v0.7.11 changes and validation. `CONTOURS.md` records the historical v0.7.10 results.
 
 `sc_export_contours` writes diagnostic JSON and a PNG of the minimap RenderTexture into the active profile's BepInEx directory. It requires an enabled map and an active run.
 

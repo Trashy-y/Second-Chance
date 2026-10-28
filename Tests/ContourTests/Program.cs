@@ -22,6 +22,30 @@ class Program
         31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
     static void Main(string[] args)
     {
+        var discovery=new MapDiscovery();
+        Check(!discovery.Contains(0,0,0), "unvisited stage has no known interactables");
+        discovery.Visit(-2,-20,-2);
+        Check(discovery.Contains(-10,-20,-10), "nearby discovery handles negative world coordinates");
+        Check(!discovery.Contains(100,-20,0), "distant scanner targets remain undiscovered");
+        Check(!discovery.Contains(-2,50,-2), "an overhead chest is not discovered from far below");
+        int volumes=discovery.Count; discovery.Visit(-2,-20,-2);
+        Check(discovery.Count==volumes,"standing still does not grow discovery storage");
+        discovery.Visit(100,0,100);
+        Check(discovery.Contains(-10,-20,-10),"discovery persists after leaving an area");
+        discovery.Clear(); Check(discovery.Count==0,"stage reset discards discovered volumes");
+        discovery.Visit(float.NaN,0,0); Check(discovery.Count==0,"invalid positions cannot reveal terrain");
+        var edges=new StructureEdges(); var features=new List<(P,P)>();
+        edges.AddTriangle(new(0,0,0),new(10,0,0),new(10,0,10));
+        edges.AddTriangle(new(0,0,0),new(10,0,10),new(0,0,10));
+        edges.Visit((a,b)=>features.Add((a,b)));
+        Check(features.Count==4,"flat platform keeps its four sides and removes its diagonal");
+        edges.Clear(); features.Clear();
+        edges.AddTriangle(new(0,0,0),new(10,0,0),new(0,0,10));
+        edges.AddTriangle(new(0,0,0),new(0,10,0),new(10,0,0));
+        edges.Visit((a,b)=>features.Add((a,b)));
+        Check(features.Count==5,"a right angle structure retains its shared corner edge");
+        edges.Clear(); features.Clear(); edges.Visit((a,b)=>features.Add((a,b)));
+        Check(features.Count==0,"stage reset removes old structure edges");
         var map = new TerrainContours(); map.Clear(4); Pyramid(map); map.Stitch();
         Check(map.Paths.Count == 3 && map.Paths.All(p=>p.Closed), "adjacent triangles form three closed elevation rings");
         Check(map.Paths.All(p=>p.Points.Count==4), "shared endpoints connect without duplicate closing vertex");
