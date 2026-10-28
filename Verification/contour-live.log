@@ -1,0 +1,11 @@
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 1
+[Info   :Second Chance] [AUTO RETRY] Waiting for RetryButton. Retries remaining: 1
+[Info   :Second Chance] [AUTO RETRY] Activating RetryButton. Retries used before this click: 1/2
+[Info   :Second Chance] [RETRY LIMIT] Retry consumed: 2/2
+[Info   :Second Chance] [RETRY LIMIT] Manual RetryButton disabled.
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 2
+[Info   :Second Chance] [RETRY LIMIT] No retries remaining. Run ends.
+[Info   :Second Chance] [RETRY LIMIT] Manual RetryButton disabled.
+[Info   : Unity Log] [TERRAIN SCAN] Found 79 ground points out of 81. Height range: -155.8 to -109.6 | Stored: 773 | Rendered: 0 | Floor links: 198 (0 drawn) | Floor patches: 576 (511 drawn) | Wide floor patches: 418 (403 drawn) | Wall patches: 17 (16 drawn) | Wall strips: 48 (27 drawn) | Contours: 0 floor, 0 wall | Continuous paths: 230 | Contour interval: 4m | Height tiers: 2666 floor, 0 wall | Silhouettes: 0 | Style: Holographic | Mesh: 11.5ms (worst 12.3ms, builds 25) | View: Cutaway | Underpass hits: 123 | Hidden roofs: 52 patches, 0 dots | Muted roofs: 3 | Sheltered floor: 97 | Hidden walls: 1 patches, 6 strips, 0 dots
+[Info   :Second Chance] [CONTOURS] Exported 576 floor faces, 34 wall faces; readable meshes 25, unreadable 0; cached native meshes 36, segments 144474. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
+[Info   :Second Chance] [UNSTUCK INPUT] F8 detected at time 575.2977 | Player position: (-36.36, -143.75, 78.94)

@@ -1,0 +1,25 @@
+PASS: adjacent triangles form three closed elevation rings
+PASS: shared endpoints connect without duplicate closing vertex
+PASS: every point lies on an absolute 4m height plane
+PASS: exact-height triangle vertices do not punch gaps or add peak spikes
+PASS: restitching existing terrain is stable
+PASS: duplicate scans do not duplicate contour strokes
+PASS: overlapping wide and fine scans union into single continuous contours
+PASS: disconnected terrain islands never join across undiscovered space
+PASS: negative world heights retain correctly aligned levels
+PASS: sub-1.5m intersections are retained for stitching
+PASS: flat platforms do not receive fabricated contour layers
+PASS: unexplored triangle boundary remains an open path
+PASS: rounding preserves open endpoints
+PASS: rounding cannot drift between elevation levels
+PASS: invalid physics samples are rejected safely
+PASS: invalid contour spacing is rejected
+PASS: stage reset and spacing changes discard old topology
+PASS: extreme input obeys bounded segment budget
+PASS: display-scale simplification retains a closed curved hill with fewer vertices
+PASS: simplification preserves exact contour elevation
+PASS: simplification preserves open fog boundaries
+PASS: native topology joins without redundant overlap rebuilding
+PASS: curved multi-hill terrain produces continuous rings and open fog edges
+PASS: representative 96x96 terrain stays inside geometry budget
+24 contour checks passed. Synthetic terrain: 17064 triangles, 5901 segments, 28 paths, 35.85 ms (desktop .NET, not Unity).

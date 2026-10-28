@@ -1,0 +1,11 @@
+{
+  "baseline": "4185d69",
+  "unchangedMethods": {
+    "UpdateRecovery": true,
+    "OnCharacterDeath": true,
+    "TryAutomaticRetry": true,
+    "GuardRetryButton": true,
+    "RefreshOwnedRadarMarkers": true,
+    "ClearOwnedRadarMarkers": true
+  }
+}
