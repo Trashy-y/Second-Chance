@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver></PropertyGroup>
-<ItemGroup><Compile Include="..\..\SecondChance\TerrainContours.cs" Link="TerrainContours.cs" /><Compile Include="..\..\SecondChance\MapDiscovery.cs" Link="MapDiscovery.cs" /><Compile Include="..\..\SecondChance\StructureEdges.cs" Link="StructureEdges.cs" /><Compile Include="..\..\SecondChance\SurfaceClipper.cs" Link="SurfaceClipper.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\..\SecondChance\TerrainContours.cs" Link="TerrainContours.cs" /><Compile Include="..\..\SecondChance\MapDiscovery.cs" Link="MapDiscovery.cs" /><Compile Include="..\..\SecondChance\StructureEdges.cs" Link="StructureEdges.cs" /><Compile Include="..\..\SecondChance\SurfaceClipper.cs" Link="SurfaceClipper.cs" /><Compile Include="..\..\SecondChance\TerrainExploration.cs" Link="TerrainExploration.cs" /><Compile Include="..\..\SecondChance\SurfaceChunkCache.cs" Link="SurfaceChunkCache.cs" /><Compile Include="..\..\SecondChance\MapProjection.cs" Link="MapProjection.cs" /><Compile Include="..\..\SecondChance\TerrainCutaway.cs" Link="TerrainCutaway.cs" /></ItemGroup>
 </Project>
 

@@ -22,6 +22,57 @@ class Program
         31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
     static void Main(string[] args)
     {
+        var cutaway=new TerrainCutaway();
+        cutaway.Add(1,0,1);cutaway.Add(9,30,9);
+        Check(cutaway.Ceiling(0,0,0)==32,"a hillside height range across one cell cannot fabricate a ceiling");
+        cutaway.Add(1,24,1);
+        Check(cutaway.Ceiling(0,0,0)==8,"paired hits in the same vertical column cut a confirmed overhead floor");
+        Check(cutaway.Ceiling(0,0,24)==56,"standing on the upper platform restores its surface");
+        Check(cutaway.Ceiling(0,0,-30)==2,"a distant lower floor cannot cut unrelated terrain around the player");
+        cutaway.Clear();Check(cutaway.Ceiling(0,0,0)==32,"stage reset clears ceiling evidence");
+        var explored=new TerrainExploration();explored.Visit(-2,-2);
+        Check(explored.Contains(-1,-1) && explored.Contains(0,0),"continuous exploration fills nearby cells across negative coordinates");
+        Check(!explored.Contains(20,0),"continuous exploration does not reveal distant terrain");
+        explored.Visit(70,-2);
+        Check(Enumerable.Range(0,6).All(x=>explored.Contains(x,0)),"ordinary movement leaves a continuous explored corridor");
+        explored.Visit(400,-2);
+        Check(!explored.Contains(20,0),"teleports do not reveal the space between destinations");
+        int exploredCount=explored.Count;explored.Visit(float.NaN,0);
+        Check(explored.Count==exploredCount,"invalid exploration cannot add cells");
+        explored.Clear();Check(explored.Count==0,"stage reset clears continuous terrain exploration");
+        var chunks=new SurfaceChunkCache();
+        var square=new List<SurfaceChunkCache.Face> {
+            new(new(0,0,0),new(24,0,0),new(24,0,12)),new(new(0,0,0),new(24,0,12),new(0,0,12)) };
+        chunks.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {square});
+        chunks.Request(new[]{(0,0),(1,0)});chunks.Advance(1);
+        Check(chunks.Get((0,0))==null,"exhausting a frame budget never publishes a partial terrain cell");
+        while(chunks.HasPending) chunks.Advance(1);
+        float CellArea(IReadOnlyList<SurfaceChunkCache.Face> faces)=>faces.Sum(f=>Math.Abs((f.B.X-f.A.X)*(f.C.Z-f.A.Z)-(f.B.Z-f.A.Z)*(f.C.X-f.A.X))*0.5f);
+        Check(Math.Abs(CellArea(chunks.Get((0,0)))-144)<0.001f && Math.Abs(CellArea(chunks.Get((1,0)))-144)<0.001f,
+            "adjoining completed chunks retain every square metre across their common seam");
+        var previousChunk=chunks.Get((0,0));
+        var raised=square.Select(f=>new SurfaceChunkCache.Face(new(f.A.X,12,f.A.Z),new(f.B.X,12,f.B.Z),new(f.C.X,12,f.C.Z))).ToList();
+        chunks.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {raised});chunks.Request(new[]{(0,0)});chunks.Advance(1);
+        Check(ReferenceEquals(previousChunk,chunks.Get((0,0))),"old completed geometry remains while its replacement is incomplete");
+        while(chunks.HasPending) chunks.Advance(1);
+        Check(chunks.Get((0,0)).All(f=>f.A.Y==12 && f.B.Y==12 && f.C.Y==12),"replacement swaps all cell faces together at their real elevation");
+        chunks.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {new List<SurfaceChunkCache.Face> {
+            new(new(0,0,0),new(3,0,0),new(0,0,12)),new(new(9,0,0),new(12,0,0),new(12,0,12)) }});
+        chunks.Request(new[]{(0,0)});while(chunks.HasPending) chunks.Advance(1);
+        Check(chunks.Get((0,0)).All(f=>!SurfaceClipper.Covers(f.A,f.B,f.C,new(6,0,6))),"chunk filling preserves a genuine gap between separate terrain islands");
+        chunks.Clear();Check(chunks.CompletedCount==0 && !chunks.HasPending,"stage reset discards both completed and pending surfaces");
+        float panelX,panelY;
+        Check(MapProjection.TryPanel(0.25f,0.75f,10,0,0,1,1,200,200,7,out panelX,out panelY) && panelX==-50 && panelY==50,
+            "icon projection maps texture coordinates to the correct panel quadrant");
+        Check(MapProjection.TryPanel(0.25f,0.75f,10,0,0,1,1,320,320,7,out panelX,out panelY) && panelX==-80 && panelY==80,
+            "expanding the map scales icon positions with the terrain");
+        Check(MapProjection.TryPanel(0.25f,0.75f,10,0.25f,0.25f,0.5f,0.5f,200,200,0,out panelX,out panelY) && panelX==-100 && panelY==100,
+            "cropped texture UVs keep map icons registered");
+        Check(MapProjection.TryPanel(0.25f,0.75f,10,0,1,1,-1,200,200,7,out panelX,out panelY) && panelX==-50 && panelY==-50,
+            "flipped texture UVs do not invert marker placement incorrectly");
+        Check(!MapProjection.TryPanel(0.5f,0.5f,-1,0,0,1,1,200,200,7,out panelX,out panelY),"icons behind the map camera are hidden");
+        Check(!MapProjection.TryPanel(0.01f,0.5f,10,0,0,1,1,200,200,7,out panelX,out panelY),"icons near the border are hidden instead of shifted away from their world anchors");
+        Check(!MapProjection.TryPanel(float.NaN,0.5f,10,0,0,1,1,200,200,7,out panelX,out panelY),"invalid icon projections cannot enter the HUD");
         var clipper=new SurfaceClipper();
         var clipped=clipper.Clip(new(-10,-10,-10),new(30,30,-10),new(-10,-10,30),0,12,0,12,-5,20);
         Check(clipped.Count>=3 && clipped.All(p=>p.X>=0 && p.X<=12 && p.Z>=0 && p.Z<=12),"native surface is clipped exactly at explored cell boundaries");

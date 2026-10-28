@@ -770,8 +770,7 @@ namespace SecondChance
                         }
                     }
 
-                    _minimapInteractables.Update(_minimapRawImage ? _minimapRawImage.rectTransform : null,
-                        _minimapCamera, _minimapPointsHolder, ScaleWorldPoint, body);
+
 
                     // Wide and wall scans can be expensive. Run at most one of them
                     // this frame, on timers independent of the nearby ground scan.
@@ -876,6 +875,23 @@ namespace SecondChance
             }
 
 
+        }
+
+        private void LateUpdate()
+        {
+            if(_minimapEnabled==null || !_minimapEnabled.Value || _minimapDisabledAfterError || !_minimapRawImage || !_minimapCamera) return;
+            try
+            {
+                LocalUser user=LocalUserManager.GetFirstLocalUser();
+                if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
+                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody);
+            }
+            catch(System.Exception ex)
+            {
+                _minimapDisabledAfterError=true;
+                Logger.LogError("[MINIMAP] Disabled after icon projection error; recovery remains active. "+ex);
+                ApplyMinimapRuntimeState(false);
+            }
         }
 
         private void UpdateRecovery(LocalUser localUser, CharacterBody body)
@@ -2874,19 +2890,28 @@ namespace SecondChance
             }
         }
 
-        private void AppendMinimapNativeSurface(Vector3 a,Vector3 b,Vector3 c)
+        private int _minimapFallbackMaterial;
+        private void AppendMinimapFallbackSurface(Vector3 a,Vector3 b,Vector3 c)
+        {
+            AppendMinimapSurface(a,b,c,_minimapFallbackMaterial,0.012f);
+        }
+        private void AppendMinimapSurface(Vector3 a,Vector3 b,Vector3 c,int material,float lower)
         {
             Vector3 normal=Vector3.Cross(b-a,c-a).normalized;
-            float y=(a.y+b.y+c.y)/3f-_minimapPlayerPosition.y;
-            int material=y<-12f?9:y>12f?11:10;
+            Vector3 offset=Vector3.down*lower;
             int start=_minimapVertices.Count;
-            _minimapVertices.Add(ScaleWorldPoint(a));
-            _minimapVertices.Add(ScaleWorldPoint(b));
-            _minimapVertices.Add(ScaleWorldPoint(c));
-            for(int i=0;i<3;i++) { _minimapNormals.Add(normal); _minimapUVs.Add(Vector2.zero); }
-            var triangles=_minimapTriangles[material];
-            triangles.Add(start); triangles.Add(start+1); triangles.Add(start+2);
-            triangles.Add(start+2); triangles.Add(start+1); triangles.Add(start);
+            _minimapVertices.Add(ScaleWorldPoint(a)+offset);
+            _minimapVertices.Add(ScaleWorldPoint(b)+offset);
+            _minimapVertices.Add(ScaleWorldPoint(c)+offset);
+            for(int i=0;i<3;i++) {_minimapNormals.Add(normal);_minimapUVs.Add(Vector2.zero);}
+            var tris=_minimapTriangles[material];
+            tris.Add(start);tris.Add(start+1);tris.Add(start+2);
+            tris.Add(start+2);tris.Add(start+1);tris.Add(start);
+        }
+        private void AppendMinimapNativeSurface(Vector3 a,Vector3 b,Vector3 c)
+        {
+            float y=(a.y+b.y+c.y)/3f-_minimapPlayerPosition.y;
+            AppendMinimapSurface(a,b,c,y<-12f?9:y>12f?11:10,0);
         }
         private Vector3 _minimapPlayerPosition;
 
@@ -3071,8 +3096,13 @@ namespace SecondChance
                     // a dark roof material; the sheltered path gets teal.
                     int material = stackLayer == 2 ? 19 :
                         stackLayer == 1 ? 20 : -1;
-                    if (!_minimapHolographicStyle || (stackLayer != 2 && !_nativeTerrainContours.HasVisibleFloor(center)))
-                        AppendMinimapFloorPatch(patch, band, material);
+                    if (!_minimapHolographicStyle) AppendMinimapFloorPatch(patch,band,material);
+                    else if(stackLayer!=2)
+                    {
+                        _minimapFallbackMaterial=material>=0?material:band+9;
+                        _nativeTerrainContours.VisitFallback(_minimapWorldPoints[patch.A],_minimapWorldPoints[patch.B],
+                            _minimapWorldPoints[patch.C],playerPosition,visibleRadius,AppendMinimapFallbackSurface);
+                    }
                     if (stackLayer == 2)
                         _minimapMutedOverheadPatches++;
                     else
@@ -3249,7 +3279,9 @@ namespace SecondChance
 
                 int eligibleSilhouettes = 0;
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
-                    if (IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) &&
+                    if (_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key >> 32)]) &&
+                        _nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)]) &&
+                        IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) &&
                         !_nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
                             _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
                         eligibleSilhouettes++;
@@ -3259,7 +3291,9 @@ namespace SecondChance
                 int silhouetteSequence = 0;
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
                 {
-                    if (!IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) ||
+                    if (!_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key >> 32)]) ||
+                        !_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)]) ||
+                        !IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) ||
                         _nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
                             _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
                         continue;
@@ -4000,6 +4034,10 @@ namespace SecondChance
         private sealed class ContourSnapshot
         {
             public Vector3[] points;
+            public MinimapInteractables.MarkerSnapshot[] markers;
+            public float maximumIconErrorPixels;
+            public int completedSurfaceChunks;
+            public int exploredTerrainCells;
             public int nativeSurfaceFaces;
             public int[] floorTriangles;
             public int[] wallTriangles;
@@ -4041,8 +4079,15 @@ namespace SecondChance
                     if (!meshCollider || !meshCollider.sharedMesh) continue;
                     if (meshCollider.sharedMesh.isReadable) readable++; else unreadable++;
                 }
+                _instance._minimapInteractables.Update(_instance._minimapRawImage,_instance._minimapCamera,
+                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body);
+                var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
+                    _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
+                    markers=markerSnapshots,maximumIconErrorPixels=_instance._minimapInteractables.MaximumProjectionErrorPixels,
                     points = _instance._minimapWorldPoints.ToArray(),
+                    completedSurfaceChunks = _instance._nativeTerrainContours.CompletedChunks,
+                    exploredTerrainCells = _instance._nativeTerrainContours.ExploredCells,
                     nativeSurfaceFaces = _instance._nativeTerrainContours.VisibleSurfaceCount,
                     floorTriangles = floors.ToArray(), wallTriangles = walls.ToArray(),
                     interval = _instance._minimapContourInterval.Value, player = body.footPosition,
@@ -4080,9 +4125,9 @@ namespace SecondChance
                 _instance.Logger.LogInfo("[CONTOURS] Exported " + floors.Count / 3 + " floor faces, " +
                     walls.Count / 3 + " wall faces; readable meshes " + readable +
                     ", unreadable " + unreadable + "; cached native meshes " + snapshot.nativeMeshes +
-                    ", segments " + snapshot.nativeSegments + "; native surface faces " + snapshot.nativeSurfaceFaces + "; structure strokes " + snapshot.structureSegments +
+                    ", segments " + snapshot.nativeSegments + "; explored terrain cells " + snapshot.exploredTerrainCells + "; complete chunks " + snapshot.completedSurfaceChunks + "; native surface faces " + snapshot.nativeSurfaceFaces + "; structure strokes " + snapshot.structureSegments +
                     "; interactables " + snapshot.visibleInteractables + "/" + snapshot.knownInteractables +
-                    "; visited volumes " + snapshot.discoveredVolumes + ". " + file);
+                    "; icon error px " + snapshot.maximumIconErrorPixels.ToString("F3") + "; visited volumes " + snapshot.discoveredVolumes + ". " + file);
             }
             catch (System.Exception ex)
             { _instance.Logger.LogError("[CONTOURS] Diagnostic export failed: " + ex); }

@@ -10,7 +10,17 @@ namespace SecondChance
     // UI icons are owned by this panel, independent of F5 and Radar Scanner.
     internal sealed class MinimapInteractables
     {
-        private sealed class Marker { public Transform Target; public Image Image; }
+        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; }
+        [Serializable]
+        internal sealed class MarkerSnapshot
+        {
+            public string name,anchorKind;
+            public Vector3 objectOrigin,worldAnchor;
+            public Vector2 panelPosition,expectedPanelPosition;
+            public bool visible;
+            public float errorPixels;
+        }
+        public float MaximumProjectionErrorPixels { get; private set; }
         private readonly MapDiscovery discovery = new MapDiscovery();
         private readonly Dictionary<int, Marker> markers = new Dictionary<int, Marker>();
         private readonly HashSet<int> live = new HashSet<int>();
@@ -30,10 +40,11 @@ namespace SecondChance
                 if (marker.Image) UnityEngine.Object.Destroy(marker.Image.gameObject);
             markers.Clear(); VisibleCount=0;
         }
-        public void Update(RectTransform imageRect, Camera camera, Transform terrain,
+        public void Update(RawImage rawImage, Camera camera, Transform terrain,
             Func<Vector3,Vector3> scale, CharacterBody body)
         {
-            if (!imageRect || !camera || !terrain || !body) return;
+            if (!rawImage || !camera || !terrain || !body) return;
+            RectTransform imageRect=rawImage.rectTransform;
             if (parent != imageRect) { ClearIcons(); parent = imageRect; nextRefresh=0; }
             if (Time.time >= nextRefresh)
             {
@@ -43,19 +54,72 @@ namespace SecondChance
             }
             VisibleCount=0;
             Vector2 size=parent.rect.size;
+            Rect uv=rawImage.uvRect;
             foreach (Marker marker in markers.Values)
             {
                 if (!marker.Image) continue;
                 if (!marker.Target) { marker.Image.gameObject.SetActive(false); continue; }
-                Vector3 point=camera.WorldToViewportPoint(terrain.TransformPoint(scale(marker.Target.position)));
-                // Keep a full icon inside the panel at every zoom and HUD scale.
-                float mx=7f/Mathf.Max(1f,size.x), my=7f/Mathf.Max(1f,size.y);
-                bool visible=point.z>0f && point.x>=mx && point.x<=1f-mx && point.y>=my && point.y<=1f-my;
+                Vector3 anchor=marker.Target.TransformPoint(marker.LocalAnchor);
+                Vector3 point=camera.WorldToViewportPoint(terrain.TransformPoint(scale(anchor)));
+                float x,y;
+                bool visible=MapProjection.TryPanel(point.x,point.y,point.z,uv.x,uv.y,uv.width,uv.height,
+                    size.x,size.y,7f,out x,out y);
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;
-                marker.Image.rectTransform.anchoredPosition = new Vector2((point.x-0.5f)*size.x,(point.y-0.5f)*size.y);
+                marker.Image.rectTransform.anchoredPosition=new Vector2(x,y);
                 VisibleCount++;
             }
+        }
+        private static Vector3 Footprint(MonoBehaviour component,out string kind)
+        {
+            Vector3 root=component.transform.position;
+            Bounds bounds=new Bounds();bool found=false;
+            foreach(Collider collider in component.GetComponentsInChildren<Collider>())
+            {
+                if(!collider || !collider.enabled || collider.isTrigger) continue;
+                Bounds next=collider.bounds;
+                // Exclude large effect/zone colliders rather than anchoring a chest to its aura.
+                if(next.size.x>16f || next.size.y>16f || next.size.z>16f ||
+                    (next.center-root).sqrMagnitude>256f) continue;
+                if(!found) {bounds=next;found=true;} else bounds.Encapsulate(next);
+            }
+            Vector3 anchor=found?new Vector3(bounds.center.x,bounds.min.y,bounds.center.z):root;
+            kind=found?"collider footprint":"interaction transform";
+            RaycastHit support;
+            if(Physics.Raycast(anchor+Vector3.up*0.5f,Vector3.down,out support,3f,
+                LayerMask.GetMask("World"),QueryTriggerInteraction.Ignore) && support.normal.y>0.4f &&
+                Mathf.Abs(support.point.y-anchor.y)<=2.5f)
+            {anchor.y=support.point.y;kind+=" on nearby support";}
+            return anchor;
+        }
+        public MarkerSnapshot[] Diagnostics(RawImage image,Camera camera,Transform terrain,Func<Vector3,Vector3> scale)
+        {
+            var result=new List<MarkerSnapshot>();MaximumProjectionErrorPixels=0;
+            if(!image || !camera || !terrain) return result.ToArray();
+            Canvas canvas=image.canvas;
+            Camera uiCamera=canvas && canvas.renderMode!=RenderMode.ScreenSpaceOverlay?canvas.worldCamera:null;
+            Rect rect=image.rectTransform.rect,uv=image.uvRect;
+            Matrix4x4 projection=camera.projectionMatrix*camera.worldToCameraMatrix;
+            foreach(var marker in markers.Values)
+            {
+                if(!marker.Target || !marker.Image) continue;
+                Vector3 anchor=marker.Target.TransformPoint(marker.LocalAnchor);
+                Vector3 world=terrain.TransformPoint(scale(anchor));
+                // Independent matrix projection verifies the viewport-based runtime path.
+                Vector4 clip=projection*new Vector4(world.x,world.y,world.z,1f);
+                float u=(clip.x/clip.w*0.5f+0.5f-uv.x)/uv.width;
+                float v=(clip.y/clip.w*0.5f+0.5f-uv.y)/uv.height;
+                Vector2 expected=new Vector2((u-0.5f)*rect.width,(v-0.5f)*rect.height);
+                Vector3 expectedWorld=image.rectTransform.TransformPoint(new Vector3(expected.x+rect.center.x,expected.y+rect.center.y,0));
+                float error=Vector2.Distance(RectTransformUtility.WorldToScreenPoint(uiCamera,expectedWorld),
+                    RectTransformUtility.WorldToScreenPoint(uiCamera,marker.Image.rectTransform.position));
+                bool visible=marker.Image.gameObject.activeInHierarchy;
+                if(visible) MaximumProjectionErrorPixels=Mathf.Max(MaximumProjectionErrorPixels,error);
+                result.Add(new MarkerSnapshot {name=marker.Target.name,anchorKind=marker.AnchorKind,
+                    objectOrigin=marker.Target.position,worldAnchor=anchor,panelPosition=marker.Image.rectTransform.anchoredPosition,
+                    expectedPanelPosition=expected,visible=visible,errorPixels=visible?error:0});
+            }
+            return result.ToArray();
         }
         private void Refresh()
         {
@@ -74,9 +138,13 @@ namespace SecondChance
                     GameObject go=new GameObject("SecondChanceMapInteractable",typeof(RectTransform),typeof(Image));
                     Image icon=go.GetComponent<Image>();
                     // Own partial creation before any optional setup can fail.
-                    markers.Add(id,new Marker { Target=component.transform, Image=icon });
+                    string anchorKind;
+                    Vector3 anchor=Footprint(component,out anchorKind);
+                    markers.Add(id,new Marker { Target=component.transform,
+                        LocalAnchor=component.transform.InverseTransformPoint(anchor),AnchorKind=anchorKind,Image=icon });
                     icon.rectTransform.SetParent(parent,false);
                     icon.rectTransform.anchorMin=icon.rectTransform.anchorMax=new Vector2(0.5f,0.5f);
+                    icon.rectTransform.pivot=new Vector2(0.5f,0.5f);
                     icon.rectTransform.sizeDelta=Vector2.one*(sprite ? 12f : 7f);
                     icon.sprite=sprite; icon.preserveAspect=true; icon.raycastTarget=false;
                     icon.color=new Color(1f,0.91f,0.65f,1f);

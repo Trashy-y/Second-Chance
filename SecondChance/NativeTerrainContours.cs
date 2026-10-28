@@ -5,7 +5,7 @@ using UnityEngine;
 namespace SecondChance
 {
     // Slice readable collision geometry incrementally. No objects, materials or
-    // game meshes are modified. Raycast discoveries still determine fog of war.
+    // game meshes are modified. Explored areas determine terrain fog of war.
     internal sealed class NativeTerrainContours
     {
         private struct Segment { public TerrainContours.Point A, B; public int Level; }
@@ -16,20 +16,27 @@ namespace SecondChance
             public int Id;
             public List<Segment> Segments = new List<Segment>();
             public List<Feature> Features = new List<Feature>();
-            public List<Face> Faces = new List<Face>();
+            public List<SurfaceChunkCache.Face> Faces = new List<SurfaceChunkCache.Face>();
         }
         private readonly Queue<CachedMesh> cached = new Queue<CachedMesh>();
         private readonly StructureEdges structureEdges = new StructureEdges();
         private int segmentCount, featureCount, faceCount, activeId;
-        private readonly List<Face> activeFaces = new List<Face>();
+        private readonly List<SurfaceChunkCache.Face> activeFaces = new List<SurfaceChunkCache.Face>();
+        private readonly TerrainExploration exploration=new TerrainExploration();
+        private readonly SurfaceChunkCache surfaceChunks=new SurfaceChunkCache();
+        private readonly List<(int X,int Z)> visibleCells=new List<(int,int)>();
+        private readonly List<Face> displayCell=new List<Face>();
+        private float nextSurfaceRequest;
+        public int CompletedChunks=>surfaceChunks.CompletedCount;
+        public int ExploredCells=>exploration.Count;
+        public bool IsExplored(Vector3 p)=>exploration.Contains(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
         private readonly SurfaceClipper surfaceClipper = new SurfaceClipper();
         private readonly Dictionary<Vector2Int,List<Face>> visibleFloors = new Dictionary<Vector2Int,List<Face>>();
         public int VisibleSurfaceCount { get; private set; }
         private readonly HashSet<int> seen = new HashSet<int>();
         private readonly Queue<MeshCollider> pending = new Queue<MeshCollider>();
         private readonly HashSet<Vector2Int> discovered = new HashSet<Vector2Int>();
-        private readonly Dictionary<Vector2Int, float> lowerFloors = new Dictionary<Vector2Int, float>();
-        private readonly Dictionary<Vector2Int, float> upperFloors = new Dictionary<Vector2Int, float>();
+        private readonly TerrainCutaway cutaway = new TerrainCutaway();
         private readonly TerrainContours slicer = new TerrainContours();
         private Vector3[] vertices;
         private int[] indices;
@@ -43,7 +50,7 @@ namespace SecondChance
         {
             cached.Clear(); segmentCount=0; featureCount=0; faceCount=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
-            nextQuery = 0; slicer.Clear(step);
+            cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
 
         public bool Update(Vector3 player, float step)
@@ -60,7 +67,7 @@ namespace SecondChance
                         seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
                 }
             }
-            bool changed = false;
+            bool changed = exploration.Visit(player.x,player.z);
             // Hard cap plus elapsed-time cap limits optional work per frame.
             float start = Time.realtimeSinceStartup;
             for (int budget = 0; budget < 2048; budget++)
@@ -95,6 +102,9 @@ namespace SecondChance
                         CachedMesh old=cached.Dequeue(); seen.Remove(old.Id);
                         segmentCount-=old.Segments.Count; featureCount-=old.Features.Count; faceCount-=old.Faces.Count;
                     }
+                    var sources=new List<IReadOnlyList<SurfaceChunkCache.Face>>();
+                    foreach(var entry in cached) sources.Add(entry.Faces);
+                    surfaceChunks.SetSources(sources);nextSurfaceRequest=0;
                     vertices = null; indices = null; changed = true;
                     continue;
                 }
@@ -106,8 +116,19 @@ namespace SecondChance
                 if (normal.y >= -0.15f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
                 structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
                 if (normal.y>0.25f && activeFaces.Count<100000)
-                    activeFaces.Add(new Face { A=a0, B=b0, C=c0 });
+                    activeFaces.Add(new SurfaceChunkCache.Face(Point(a0),Point(b0),Point(c0)));
                 if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
+            }
+            if(Time.time>=nextSurfaceRequest)
+            {
+                exploration.Visible(player.x,player.z,145f,visibleCells);
+                surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.5f;
+            }
+            start=Time.realtimeSinceStartup;
+            for(int i=0;i<32 && surfaceChunks.HasPending;i++)
+            {
+                changed |= surfaceChunks.Advance(64);
+                if(Time.realtimeSinceStartup-start>0.002f) break;
             }
             return changed;
         }
@@ -117,15 +138,14 @@ namespace SecondChance
         public void PrepareDiscovery(List<Vector3> samples, List<Vector3> normals)
         {
             discovered.Clear();
-            lowerFloors.Clear(); upperFloors.Clear();
+            foreach(var cell in exploration.Cells) discovered.Add(new Vector2Int(cell.X,cell.Z));
+            cutaway.Clear();
             for (int i=0;i<samples.Count;i++)
             {
                 Vector3 sample=samples[i]; Vector2Int cell=Cell(sample.x,sample.z);
-                discovered.Add(cell);
+                // Ray hits supply ceiling evidence, never a patchwork discovery mask.
                 if (normals[i].y < 0.4f) continue;
-                float low,high;
-                if (!lowerFloors.TryGetValue(cell,out low) || sample.y<low) lowerFloors[cell]=sample.y;
-                if (!upperFloors.TryGetValue(cell,out high) || sample.y>high) upperFloors[cell]=sample.y;
+                cutaway.Add(sample.x,sample.y,sample.z);
             }
         }
         public void AppendVisible(TerrainContours target, Vector3 player, float radius)
@@ -140,12 +160,7 @@ namespace SecondChance
                 float dx=segment.B.X-segment.A.X, dz=segment.B.Z-segment.A.Z;
                 float mx=(segment.A.X+segment.B.X)*0.5f,mz=(segment.A.Z+segment.B.Z)*0.5f;
                 Vector2Int midCell=Cell(mx,mz);
-                float low,high;
-                // A confirmed second floor above the survivor is a ceiling.
-                // Keep its geometry cached so climbing onto it restores it.
-                if (segment.A.Y>player.y+8f && lowerFloors.TryGetValue(midCell,out low) &&
-                    upperFloors.TryGetValue(midCell,out high) && high-low>12f &&
-                    player.y<high-5f && segment.A.Y>low+8f) continue;
+                if (segment.A.Y>Ceiling(midCell,player)) continue;
                 if (discovered.Contains(midCell) && discovered.Contains(Cell(segment.A.X,segment.A.Z)) &&
                     discovered.Contains(Cell(segment.B.X,segment.B.Z)))
                 {
@@ -178,45 +193,48 @@ namespace SecondChance
                 if(SurfaceClipper.Covers(Point(face.A),Point(face.B),Point(face.C),Point(point))) return true;
             return false;
         }
+        private float Ceiling(Vector2Int cell,Vector3 player) => cutaway.Ceiling(cell.x,cell.y,player.y);
         public void VisitVisibleSurfaces(Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
         {
-            visibleFloors.Clear(); VisibleSurfaceCount=0;
-            int cellBudget=24000;
-            float radiusSq=radius*radius;
-            foreach(CachedMesh mesh in cached)
-            foreach(Face face in mesh.Faces)
+            visibleFloors.Clear();VisibleSurfaceCount=0;
+            exploration.Visible(player.x,player.z,radius,visibleCells);
+            foreach(var key in visibleCells)
             {
-                float minX=Mathf.Max(Mathf.Min(face.A.x,Mathf.Min(face.B.x,face.C.x)),player.x-radius);
-                float maxX=Mathf.Min(Mathf.Max(face.A.x,Mathf.Max(face.B.x,face.C.x)),player.x+radius);
-                float minZ=Mathf.Max(Mathf.Min(face.A.z,Mathf.Min(face.B.z,face.C.z)),player.z-radius);
-                float maxZ=Mathf.Min(Mathf.Max(face.A.z,Mathf.Max(face.B.z,face.C.z)),player.z+radius);
-                if(minX>maxX || minZ>maxZ || Mathf.Max(face.A.y,Mathf.Max(face.B.y,face.C.y))<player.y-24f ||
-                    Mathf.Min(face.A.y,Mathf.Min(face.B.y,face.C.y))>player.y+32f) continue;
-                for(int x=Mathf.FloorToInt(minX/12f);x<=Mathf.FloorToInt(maxX/12f);x++)
-                for(int z=Mathf.FloorToInt(minZ/12f);z<=Mathf.FloorToInt(maxZ/12f);z++)
+                var faces=surfaceChunks.Get(key);
+                if(faces==null) continue; // Validated fallback remains until this whole cell is ready.
+                Vector2Int cell=new Vector2Int(key.X,key.Z);
+                displayCell.Clear();
+                foreach(var face in faces)
                 {
-                    // Bound boundary clipping even for extremely large shipped triangles.
-                    if(--cellBudget<0 || VisibleSurfaceCount>=24000) return;
-                    Vector2Int cell=new Vector2Int(x,z);
-                    float dx=(x+0.5f)*12f-player.x,dz=(z+0.5f)*12f-player.z;
-                    if(dx*dx+dz*dz>radiusSq || !discovered.Contains(cell)) continue;
-                    float low,high;
-                    float top=player.y+32f;
-                    if(lowerFloors.TryGetValue(cell,out low) && upperFloors.TryGetValue(cell,out high) &&
-                        high-low>12f && player.y<high-5f) top=Mathf.Min(top,low+8f);
-                    var polygon=surfaceClipper.Clip(Point(face.A),Point(face.B),Point(face.C),
-                        Mathf.Max(x*12f,player.x-radius),Mathf.Min((x+1)*12f,player.x+radius),
-                        Mathf.Max(z*12f,player.z-radius),Mathf.Min((z+1)*12f,player.z+radius),player.y-24f,top);
-                    if(polygon.Count<3) continue;
-                    List<Face> bucket;
-                    if(!visibleFloors.TryGetValue(cell,out bucket)) { bucket=new List<Face>(); visibleFloors.Add(cell,bucket); }
+                    var polygon=surfaceClipper.Clip(face.A,face.B,face.C,key.X*12f,(key.X+1)*12f,
+                        key.Z*12f,(key.Z+1)*12f,player.y-24f,Ceiling(cell,player));
                     for(int i=1;i+1<polygon.Count;i++)
                     {
-                        var a=polygon[0]; var b=polygon[i]; var c=polygon[i+1];
-                        Vector3 av=new Vector3(a.X,a.Y,a.Z),bv=new Vector3(b.X,b.Y,b.Z),cv=new Vector3(c.X,c.Y,c.Z);
-                        if(Vector3.Cross(bv-av,cv-av).sqrMagnitude<0.000001f) continue;
-                        visitor(av,bv,cv); bucket.Add(new Face { A=av,B=bv,C=cv }); VisibleSurfaceCount++;
+                        var a=polygon[0];var b=polygon[i];var c=polygon[i+1];
+                        if(SurfaceChunkCache.AreaSquared(a,b,c)<0.000001f) continue;
+                        displayCell.Add(new Face {A=new Vector3(a.X,a.Y,a.Z),B=new Vector3(b.X,b.Y,b.Z),C=new Vector3(c.X,c.Y,c.Z)});
                     }
+                }
+                if(VisibleSurfaceCount+displayCell.Count>24000) continue; // Defer the whole cell.
+                visibleFloors.Add(cell,new List<Face>(displayCell));
+                foreach(var face in displayCell) {visitor(face.A,face.B,face.C);VisibleSurfaceCount++;}
+            }
+        }
+        public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
+        {
+            int minX=Mathf.FloorToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))/12f),maxX=Mathf.FloorToInt(Mathf.Max(a.x,Mathf.Max(b.x,c.x))/12f);
+            int minZ=Mathf.FloorToInt(Mathf.Min(a.z,Mathf.Min(b.z,c.z))/12f),maxZ=Mathf.FloorToInt(Mathf.Max(a.z,Mathf.Max(b.z,c.z))/12f);
+            for(int x=minX;x<=maxX;x++) for(int z=minZ;z<=maxZ;z++)
+            {
+                var cell=new Vector2Int(x,z);
+                float dx=(x+0.5f)*12f-player.x,dz=(z+0.5f)*12f-player.z;
+                if(!discovered.Contains(cell)||dx*dx+dz*dz>radius*radius) continue;
+                var polygon=surfaceClipper.Clip(Point(a),Point(b),Point(c),x*12f,(x+1)*12f,z*12f,(z+1)*12f,player.y-24f,Ceiling(cell,player));
+                for(int i=1;i+1<polygon.Count;i++)
+                {
+                    var p=polygon[0];var q=polygon[i];var r=polygon[i+1];
+                    if(SurfaceChunkCache.AreaSquared(p,q,r)>0.000001f)
+                        visitor(new Vector3(p.X,p.Y,p.Z),new Vector3(q.X,q.Y,q.Z),new Vector3(r.X,r.Y,r.Z));
                 }
             }
         }
@@ -228,7 +246,7 @@ namespace SecondChance
             foreach (Feature edge in mesh.Features)
             {
                 Vector3 middle=(edge.A+edge.B)*0.5f;
-                if (Mathf.Abs(middle.y-player.y)>72f) continue;
+                if (middle.y<player.y-28f || middle.y>player.y+36f) continue;
                 Vector3 delta=edge.B-edge.A;
                 if (delta.sqrMagnitude < 36f) continue;
                 int steps=Mathf.Clamp(Mathf.CeilToInt(delta.magnitude/4f),1,512);
@@ -238,7 +256,16 @@ namespace SecondChance
                     Vector3 mid=edge.A+delta*((t0+t1)*0.5f);
                     float dx=mid.x-player.x,dz=mid.z-player.z;
                     if(dx*dx+dz*dz>radiusSq || !discovered.Contains(Cell(mid.x,mid.z))) continue;
-                    visitor(edge.A+delta*t0,edge.A+delta*t1);
+                    Vector3 a=edge.A+delta*t0,b=edge.A+delta*t1;
+                    float low=player.y-24f,high=Ceiling(Cell(mid.x,mid.z),player);
+                    if(Mathf.Max(a.y,b.y)<low || Mathf.Min(a.y,b.y)>high) continue;
+                    if(Mathf.Abs(b.y-a.y)>0.0001f)
+                    {
+                        float start=Mathf.Clamp01((low-a.y)/(b.y-a.y)),end=Mathf.Clamp01((high-a.y)/(b.y-a.y));
+                        if(b.y<a.y) {float swap=start;start=end;end=swap;}
+                        Vector3 origin=a,span=b-a;a=origin+span*start;b=origin+span*end;
+                    }
+                    visitor(a,b);
                     if (--budget<=0) return;
                 }
             }
