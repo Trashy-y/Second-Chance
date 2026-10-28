@@ -6,6 +6,8 @@ namespace SecondChance
     // hits in the same narrow vertical column before cutting the upper floor.
     internal sealed class TerrainCutaway
     {
+        public bool AllElevations {get;set;}
+        private float DefaultCeiling(float playerY)=>AllElevations?float.MaxValue:playerY+32f;
         private readonly Dictionary<(int X,int Z),(float Low,float High)> columns =
             new Dictionary<(int,int),(float,float)>();
         public void Clear() => columns.Clear();
@@ -25,8 +27,8 @@ namespace SecondChance
         {
             if(columns.TryGetValue((x,z),out var pair) && pair.High-pair.Low>12f &&
                 Math.Abs(playerY-pair.Low)<=12f && playerY<pair.High-5f)
-                return Math.Min(playerY+32f,pair.Low+8f);
-            return playerY+32f;
+                return Math.Min(DefaultCeiling(playerY),pair.Low+8f);
+            return DefaultCeiling(playerY);
         }
         private readonly SurfaceClipper clipper=new SurfaceClipper();
         // A roof in one 2m column must not cut an adjacent slope across the whole
@@ -42,8 +44,8 @@ namespace SecondChance
             for(float z=cellZ*12f;z<(cellZ+1)*12f;z+=size)
             {
                 if(maxX<x || minX>x+size || maxZ<z || minZ>z+size) continue;
-                float high=size==12f?playerY+32f:CeilingAt(x+1,z+1,playerY);
-                var polygon=clipper.Clip(a,b,c,x,x+size,z,z+size,playerY-24f,high);
+                float high=size==12f?DefaultCeiling(playerY):CeilingAt(x+1,z+1,playerY);
+                var polygon=clipper.Clip(a,b,c,x,x+size,z,z+size,AllElevations?-float.MaxValue:playerY-24f,high);
                 for(int i=1;i+1<polygon.Count;i++)
                     if(SurfaceChunkCache.AreaSquared(polygon[0],polygon[i],polygon[i+1])>0.000001f)
                         visitor(polygon[0],polygon[i],polygon[i+1]);
@@ -51,7 +53,7 @@ namespace SecondChance
         }
         public float Ceiling(int cellX,int cellZ,float playerY)
         {
-            float top=playerY+32f;
+            float top=DefaultCeiling(playerY);
             for(int x=cellX*6;x<(cellX+1)*6;x++)
             for(int z=cellZ*6;z<(cellZ+1)*6;z++)
                 if(columns.TryGetValue((x,z),out var pair) && pair.High-pair.Low>12f &&

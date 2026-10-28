@@ -1,0 +1,11 @@
+PASS: two completed cells retain all 32000 faces beyond the old shared 24000 limit
+PASS: cell geometry retains exact world-to-map scale for icon registration
+PASS: unchanged terrain reuses its GPU meshes without uploads
+PASS: pending source replacements retain the prior complete cell
+PASS: height-band changes update only the affected cell at unchanged world anchors
+PASS: cells outside the active view are released without dropping retained cells
+PASS: classic mode hides the separate native-fill root
+PASS: deep floor retains the same compressed height transform as map icon projection
+PASS: deep floor receives the lowest gradient band without being discarded
+PASS: stage cleanup releases every owned cell mesh
+10 cached renderer checks passed (engine doubles).

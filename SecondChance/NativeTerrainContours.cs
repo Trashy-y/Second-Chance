@@ -26,6 +26,7 @@ namespace SecondChance
         private readonly SurfaceChunkCache surfaceChunks=new SurfaceChunkCache();
         private readonly List<(int X,int Z)> visibleCells=new List<(int,int)>();
         private readonly List<Face> displayCell=new List<Face>();
+        private readonly ElevationContext elevationContext=new ElevationContext();
         private float nextSurfaceRequest;
         public int CompletedChunks=>surfaceChunks.CompletedCount;
         public int ExploredCells=>exploration.Count;
@@ -36,7 +37,7 @@ namespace SecondChance
         private readonly Queue<MeshCollider> pending = new Queue<MeshCollider>();
         private readonly HashSet<Vector2Int> discovered = new HashSet<Vector2Int>();
         private readonly Dictionary<Vector2Int,float> ceilingCache=new Dictionary<Vector2Int,float>();
-        private readonly TerrainCutaway cutaway = new TerrainCutaway();
+        private readonly TerrainCutaway cutaway = new TerrainCutaway {AllElevations=true};
         private readonly TerrainContours slicer = new TerrainContours();
         private Vector3[] vertices;
         private int[] indices;
@@ -59,7 +60,11 @@ namespace SecondChance
             if (Time.time >= nextQuery)
             {
                 nextQuery = Time.time + 2f;
-                foreach (Collider collider in Physics.OverlapSphere(player, Mathf.Max(180f,viewRadius+24f),
+                // Query the horizontal map footprint through the stage's height;
+                // a sphere can miss the lower landing when standing on a cliff.
+                float queryRadius=Mathf.Max(180f,viewRadius+24f);
+                foreach (Collider collider in Physics.OverlapBox(player,
+                    new Vector3(queryRadius,10000f,queryRadius),Quaternion.identity,
                     LayerMask.GetMask("World"), QueryTriggerInteraction.Ignore))
                 {
                     MeshCollider mesh = collider as MeshCollider;
@@ -159,7 +164,6 @@ namespace SecondChance
                 if ((work++ & 63)==0) yield return 0;
                 // Keep nearby traversable elevations legible. Deep void cliffs
                 // and distant overhead structures stay cached for later views.
-                if (segment.A.Y < player.y-24f || segment.A.Y > player.y+32f) continue;
                 float dx=segment.B.X-segment.A.X, dz=segment.B.Z-segment.A.Z;
                 float mx=(segment.A.X+segment.B.X)*0.5f,mz=(segment.A.Z+segment.B.Z)*0.5f;
                 Vector2Int midCell=Cell(mx,mz);
@@ -205,8 +209,10 @@ namespace SecondChance
         public IEnumerable<int> BuildVisibleSurfaces(Vector3 player,float radius,Action<int,int,IReadOnlyList<Face>> visitor)
         {
             visibleFloors.Clear();VisibleSurfaceCount=0;
-            Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
+            Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> append=(a,b,c)=>
                 displayCell.Add(new Face {A=new Vector3(a.X,a.Y,a.Z),B=new Vector3(b.X,b.Y,b.Z),C=new Vector3(c.X,c.Y,c.Z)});
+            Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
+                elevationContext.Visit(a,b,c,player.y,append);
             exploration.Visible(player.x,player.z,radius,visibleCells);
             foreach(var key in visibleCells)
             {
@@ -246,7 +252,6 @@ namespace SecondChance
             foreach (Feature edge in mesh.Features)
             {
                 Vector3 middle=(edge.A+edge.B)*0.5f;
-                if (middle.y<player.y-28f || middle.y>player.y+36f) continue;
                 Vector3 delta=edge.B-edge.A;
                 if (delta.sqrMagnitude < 36f) continue;
                 int steps=Mathf.Clamp(Mathf.CeilToInt(delta.magnitude/4f),1,512);
@@ -257,7 +262,7 @@ namespace SecondChance
                     float dx=mid.x-player.x,dz=mid.z-player.z;
                     if(dx*dx+dz*dz>radiusSq || !discovered.Contains(Cell(mid.x,mid.z))) continue;
                     Vector3 a=edge.A+delta*t0,b=edge.A+delta*t1;
-                    float low=player.y-24f,high=cutaway.CeilingAt(mid.x,mid.z,player.y);
+                    float low=-float.MaxValue,high=cutaway.CeilingAt(mid.x,mid.z,player.y);
                     if(Mathf.Max(a.y,b.y)<low || Mathf.Min(a.y,b.y)>high) continue;
                     if(Mathf.Abs(b.y-a.y)>0.0001f)
                     {

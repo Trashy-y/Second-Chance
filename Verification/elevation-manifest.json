@@ -1,0 +1,24 @@
+{
+  "version": "0.7.16",
+  "dllSha256": "6E1275F7F405FE26CBBD0162C90BA3911984181E3DFD6BF50983C40A827FC5FC",
+  "build": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "checks": 116,
+  "titanic": {
+    "nativeSurfaceFaces": 61811,
+    "worstSliceMs": 5.8,
+    "iconErrorPixels": 0.015
+  },
+  "abyssal": {
+    "worstSliceMs": 6.5,
+    "visibleInteractables": 25,
+    "nativeSurfaceFaces": 1944,
+    "knownInteractables": 25,
+    "iconErrorPixels": 0.017
+  },
+  "f6HideRestore": true,
+  "f8Teleport": true,
+  "finalReadabilityFeedback": "pending"
+}

@@ -1,0 +1,559 @@
+[Message:   BepInEx] BepInEx 5.4.21.0 - Risk of Rain 2 (10/8/2026 11:41:46 PM)
+[Info   :   BepInEx] Running under Unity v2021.3.45.8976527
+[Info   :   BepInEx] CLR runtime version: 4.0.30319.42000
+[Info   :   BepInEx] Supports SRE: True
+[Info   :   BepInEx] System platform: Bits64, Windows
+[Message:   BepInEx] Preloader started
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.Preloader 5.4.21.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [SeekersPatcher 1.0.0.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.GUI.Loader 1.0.0.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [FixPluginTypesSerialization 1.0.0.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.MonoMod.HookGenPatcher 1.2.1.0]
+[Info   :   BepInEx] 5 patcher plugins loaded
+[Info   :BepInEx.GUI.Loader] Finding and launching GUI
+[Info   :BepInEx.GUI.Loader] Found bepinex_gui v3 executable in C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\patchers\RiskofThunder-BepInEx_GUI\BepInEx.GUI\bepinex_gui.exe
+[Info   :BepInEx.GUI.Loader] [SendLogToClient] Accepting Socket.
+[Info   :HookGenPatcher] HookGenPatcher v3
+[Info   :HookGenPatcher] Previous MMHOOK location found. Using that location to save instead.
+[Info   :HookGenPatcher] Already ran for this version, reusing that file.
+[Info   :FixPluginTypesSerialization] Running under Unity v2021.3.45.8976527
+[Debug  :FixPluginTypesSerialization] Unity version obtained from main application module.
+[Info   :FixPluginTypesSerialization] Found offsets for current version, using them.
+[Info   :   BepInEx] Patching [RoR2] with [BepInEx.Chainloader]
+[Info   :   BepInEx] Patching [RoR2] with [_SeekersPatcher._SeekersPatcher]
+[Debug  :SeekersPatcher] Added RoR2.ItemDef RoR2.DLC2Content/Items::NegateAttack
+[Debug  :SeekersPatcher] Added RoR2.ItemDef RoR2.DLC2Content/Items::LowerHealthHigherDamage
+[Debug  :SeekersPatcher] Added RoR2.ItemDef RoR2.DLC2Content/Items::GoldOnStageStart
+[Debug  :SeekersPatcher] Added RoR2.ItemDef RoR2.DLC2Content/Items::ResetChests
+[Debug  :SeekersPatcher] Added RoR2.BuffDef RoR2.DLC2Content/Buffs::LowerHealthHigherDamageBuff
+[Debug  :SeekersPatcher] Added RoR2.EffectData RoR2.BulletAttack::_EffectData
+[Debug  :SeekersPatcher] Added System.Boolean RoR2.BulletAttack::_UsePools
+[Debug  :SeekersPatcher] Added System.Boolean RoR2.Projectile.ProjectileImpactExplosion::explodeOnLifeTimeExpiration
+[Debug  :SeekersPatcher] Added System.Boolean RoR2.PlayerCharacterMasterController::wasClaimed
+[Debug  :SeekersPatcher] Added System.Boolean RoR2.PlayerCharacterMasterController::jumpWasClaimed
+[Debug  :SeekersPatcher] Added System.Int32[] RoR2.Inventory::itemStacks
+[Debug  :SeekersPatcher] Added RoR2.PickupIndex RoR2.PickupPickerController/Option::pickupIndex
+[Debug  :SeekersPatcher] Added RoR2.PickupIndex RoR2.ShopTerminalBehavior::pickupIndex
+[Debug  :SeekersPatcher] Added RoR2.PickupIndex RoR2.GenericPickupController::pickupIndex
+[Debug  :SeekersPatcher] Added System.Int32 RoR2.CharacterModel::invisibilityCount
+[Debug  :SeekersPatcher] Added System.Boolean RoR2.AimAnimator::UseTransformedAimVector
+[Debug  :SeekersPatcher] System.Void RoR2.HealthComponent::Suicide(UnityEngine.GameObject,UnityEngine.GameObject,RoR2.DamageType)
+[Debug  :SeekersPatcher] System.Void RoR2.Projectile.ProjectileManager::FireProjectile(UnityEngine.GameObject,UnityEngine.Vector3,UnityEngine.Quaternion,UnityEngine.GameObject,System.Single,System.Single,System.Boolean,RoR2.DamageColorIndex,UnityEngine.GameObject,System.Single)
+[Debug  :SeekersPatcher] System.Void RoR2.Inventory::RemoveItem(RoR2.ItemDef,System.Int32)
+[Message:   BepInEx] Preloader finished
+[Message:   BepInEx] Chainloader ready
+[Message:   BepInEx] Chainloader started
+[Info   :   BepInEx] 15 plugins to load
+[Warning:   BepInEx] Plugin [Zio Config File 1.0.1] targets a wrong version of BepInEx (5.4.23.2) and might not work until you update
+[Info   :   BepInEx] TS Manifest: pseudopulse-SeekersPatcher-1.4.4
+[Info   :   BepInEx] Loading [__SeekersPatcherDLL 1.0.0]
+[Info   :   BepInEx] TS Manifest: RiskofThunder-RoR2BepInExPack-1.49.0
+[Info   :   BepInEx] Loading [RoR2BepInExPack 1.49.0]
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.HookWatcher.HarmonyAddPatchWatcher added by assembly: RoR2BepInExPack.dll for: HarmonyLib.PatchJobs`1+Job[[System.Reflection.MethodInfo, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089]].AddPatch
+[Info   :RoR2BepInExPack] lrapi_returns.json already exists in StreamingAssets, skipping fix.
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.ILLine.ShowILLine added by assembly: RoR2BepInExPack.dll for: System.Diagnostics.StackTrace.AddFrames
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixSystemInitializer.EnqueueAllInitializers added by assembly: RoR2BepInExPack.dll for: RoR2.SystemInitializerAttribute.ExecuteStatic
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixSystemInitializer.LogBadCycle added by assembly: RoR2BepInExPack.dll for: RoR2.SystemInitializerAttribute.ExecuteCoroutine
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.ReflectionHooks.AutoCatchReflectionTypeLoadException.SaferGetTypes added by assembly: RoR2BepInExPack.dll for: System.Reflection.Assembly.GetTypes
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.ReflectionHooks.AutoCatchReflectionTypeLoadException.SaferGetTypes added by assembly: RoR2BepInExPack.dll for: System.Reflection.Assembly.GetExportedTypes
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.SaferAchievementManager.SaferCollectAchievementDefs added by assembly: RoR2BepInExPack.dll for: RoR2.AchievementManager.CollectAchievementDefs
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.SaferResourceAvailability.TryCatchEachLoopIteration added by assembly: RoR2BepInExPack.dll for: ResourceAvailability.MakeAvailable
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.SaferSearchableAttribute.SaferScanAssemblyILManipulator added by assembly: RoR2BepInExPack.dll for: HG.Reflection.SearchableAttribute.ScanAssembly
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixConsoleLog.DoNothing added by assembly: RoR2BepInExPack.dll for: RoR2.UnitySystemConsoleRedirector.Redirect
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.FixConVar.ScanAllAssemblies added by assembly: RoR2BepInExPack.dll for: RoR2.Console+<InternalInitConVarsCoroutine>d__26.MoveNext
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.FixDeathAnimLog.FixLackingAnim added by assembly: RoR2BepInExPack.dll for: EntityStates.GenericCharacterDeath.PlayDeathAnimation
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixExtraGameModesMenu.FixIt added by assembly: RoR2BepInExPack.dll for: RoR2.UI.MainMenu.MainMenuController.Start
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.ModCompatibility.FixNullEntitlement.FixEntitledCheck added by assembly: RoR2BepInExPack.dll for: RoR2.EntitlementManagement.BaseUserEntitlementTracker`1[[RoR2.LocalUser, RoR2, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].UserHasEntitlement
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.ModCompatibility.FixNullEntitlement.FixEntitledCheck added by assembly: RoR2BepInExPack.dll for: RoR2.EntitlementManagement.BaseUserEntitlementTracker`1[[RoR2.NetworkUser, RoR2, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].UserHasEntitlement
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.FixRunScaling.CalculateDifficultyCoefficientOnRunStart added by assembly: RoR2BepInExPack.dll for: RoR2.Run.Start
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixDedicatedServerMaxPlayerCount.FixUsageOfMaxPlayerCountVariable added by assembly: RoR2BepInExPack.dll for: UnityEngine.Networking.NetworkManager.StartHost
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixDedicatedServerMaxPlayerCount.FixUsageOfMaxPlayerCountVariable2 added by assembly: RoR2BepInExPack.dll for: UnityEngine.Networking.NetworkManager.StartServer
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.FixHasEffectiveAuthority.FixHook added by assembly: RoR2BepInExPack.dll for: RoR2.Util.HasEffectiveAuthority
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixRuleBookViewerStrip.FindIndexAndSetWidth added by assembly: RoR2BepInExPack.dll for: RoR2.UI.RuleBookViewerStrip.SetData
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.LogNetworkInvokeException.AddExceptionLogging added by assembly: RoR2BepInExPack.dll for: UnityEngine.Networking.NetworkConnection.InvokeDelegateWithCatch
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixDuplicateItemTiers.ReassignDuplicateTiers added by assembly: RoR2BepInExPack.dll for: RoR2.ItemTierCatalog.Init
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.ModifiedKarmaManager.BetterBuildKarmaTriggers added by assembly: RoR2BepInExPack.dll for: RoR2.KarmaManager.BuildKarmaTriggers
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixMultiplayerCompatibilityWithVanilla.Fix added by assembly: RoR2BepInExPack.dll for: RoR2.ContentManagement.AddressablesLoadHelper.CanLoadType
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixVolumeManager.BetterReloadBaseTypes added by assembly: RoR2BepInExPack.dll for: UnityEngine.Rendering.VolumeManager.ReloadBaseTypes
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixPostProcessManager.BetterReloadBaseTypes added by assembly: RoR2BepInExPack.dll for: UnityEngine.Rendering.PostProcessing.PostProcessManager.ReloadBaseTypes
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.VanillaFixes.FixEntityStateCatalog.SetElementsLessYielding added by assembly: RoR2BepInExPack.dll for: RoR2.EntityStateCatalog.SetElements
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.ModCompatibility.FixMultiCorrupt.FixStep added by assembly: RoR2BepInExPack.dll for: RoR2.Items.ContagiousItemManager.StepInventoryInfection
+[Debug  :RoR2BepInExPack] OnHook RoR2BepInExPack.ModCompatibility.FixMultiCorrupt.OnGenerateStageRNG added by assembly: RoR2BepInExPack.dll for: RoR2.Run.GenerateStageRNG
+[Debug  :RoR2BepInExPack] ILHook RoR2BepInExPack.VanillaFixes.HarmonyMatchException.FixHarmonyMatchException added by assembly: RoR2BepInExPack.dll for: HarmonyLib.Public.Patching.HarmonyManipulator.ApplyManipulators
+[Info   :   BepInEx] TS Manifest: score-MiscFixes-1.6.2
+[Info   :   BepInEx] Loading [MiscFixes 1.6.2]
+[Debug  :RoR2BepInExPack] Harmony Prefix static bool MiscFixes.ErrorPolice.FixGameplay::SetStateOnHurt_GetModifiedDuration(RoR2.SetStateOnHurt __instance) added by MiscFixes.dll for: float RoR2.SetStateOnHurt::GetModifiedDuration(float duration, Type entityStateType)
+[Debug  :RoR2BepInExPack] Harmony Postfix static void MiscFixes.ErrorPolice.FixGameplay::HalcyoniteShrineInteractable_Awake(RoR2.HalcyoniteShrineInteractable __instance) added by MiscFixes.dll for: void RoR2.HalcyoniteShrineInteractable::Awake()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixGameplay::FixVoidSeed(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: virtual void EntityStates.VoidCamp.Idle::FixedUpdate()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixGameplay::FixVoidSeed(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: virtual string EntityStates.VoidCamp.Idle+VoidCampObjectiveTracker::GenerateString()
+[Debug  :RoR2BepInExPack] Harmony Prefix static void MiscFixes.ErrorPolice.FixGameplay::MeridianEventTriggerInteraction_Awake(RoR2.MeridianEventTriggerInteraction __instance) added by MiscFixes.dll for: void RoR2.MeridianEventTriggerInteraction::Awake()
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.SetStateOnHurt.GetModifiedDuration
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.HalcyoniteShrineInteractable.Awake
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: EntityStates.VoidCamp.Idle.FixedUpdate
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: EntityStates.VoidCamp.Idle+VoidCampObjectiveTracker.GenerateString
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.MeridianEventTriggerInteraction.Awake
+[Debug  :RoR2BepInExPack] Harmony Prefix static bool MiscFixes.ErrorPolice.FixEventSystem::SurvivorIconController_GetLocalUser(RoR2.LocalUser& __result) added by MiscFixes.dll for: RoR2.LocalUser RoR2.UI.SurvivorIconController::GetLocalUser()
+[Debug  :RoR2BepInExPack] Harmony Prefix static bool MiscFixes.ErrorPolice.FixEventSystem::RuleChoiceController_FindNetworkUser(RoR2.NetworkUser& __result) added by MiscFixes.dll for: RoR2.NetworkUser RoR2.UI.RuleChoiceController::FindNetworkUser()
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.UI.SurvivorIconController.GetLocalUser
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.UI.RuleChoiceController.FindNetworkUser
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::ProjectileManager_InitializeProjectile(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: static void RoR2.Projectile.ProjectileManager::InitializeProjectile(RoR2.Projectile.ProjectileController projectileController, RoR2.Projectile.FireProjectileInfo fireProjectileInfo)
+[Debug  :RoR2BepInExPack] Harmony Prefix static bool MiscFixes.ErrorPolice.FixNullRefs::ThrownObjectProjectileController_CalculatePassengerFinalPosition(RoR2.Projectile.ThrownObjectProjectileController __instance) added by MiscFixes.dll for: void RoR2.Projectile.ThrownObjectProjectileController::CalculatePassengerFinalPosition(UnityEngine.Vector3& position, UnityEngine.Quaternion& rotation)
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::CharacterModel_HighlightEquipentDisplay(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.CharacterModel::HighlightEquipentDisplay(RoR2.EquipmentIndex equipmentIndex)
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::AttackSpeedPerNearbyCollider_ReconcileBuffCount(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.AttackSpeedPerNearbyCollider::ReconcileBuffCount()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::BuffWard_BuffTeam(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.BuffWard::BuffTeam(System.Collections.Generic.IEnumerable<RoR2.TeamComponent> recipients, float radiusSqr, UnityEngine.Vector3 currentPosition)
+[Debug  :RoR2BepInExPack] Harmony Finalizer static Exception MiscFixes.ErrorPolice.FixNullRefs::PseudoCharacterMotor_setVelocityAuthority(Exception __exception) added by MiscFixes.dll for: virtual void RoR2.PseudoCharacterMotor::set_velocityAuthority(UnityEngine.Vector3 value)
+[Debug  :RoR2BepInExPack] Harmony Prefix static void MiscFixes.ErrorPolice.FixNullRefs::Ugh(RoR2.FlickerLight __instance) added by MiscFixes.dll for: void RoR2.FlickerLight::OnEnable()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::DeathState_FixedUpdate(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: virtual void EntityStates.LunarExploderMonster.DeathState::FixedUpdate()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::CharacterDeathBehavior_OnDeath(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.CharacterDeathBehavior::OnDeath()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::ModelSkinController_ApplySkinAsync(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: virtual bool RoR2.ModelSkinController+<ApplySkinAsync>d__31::MoveNext()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::CharacterBody_OnSkillActivated(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.CharacterBody::OnSkillActivated(RoR2.GenericSkill skill)
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::JumpDamageStrikeBodyBehavior_UpdateDisplayInstances(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.Items.JumpDamageStrikeBodyBehavior::UpdateDisplayInstances(bool flag)
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::TemporaryVisualEffect_RebuildVisualComponents(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.TemporaryVisualEffect::RebuildVisualComponents()
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixNullRefs::CharacterModel_Awake(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.CharacterModel::Awake()
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.Projectile.ProjectileManager.InitializeProjectile
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.Projectile.ThrownObjectProjectileController.CalculatePassengerFinalPosition
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.CharacterModel.HighlightEquipentDisplay
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.AttackSpeedPerNearbyCollider.ReconcileBuffCount
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.BuffWard.BuffTeam
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.PseudoCharacterMotor.set_velocityAuthority
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.FlickerLight.OnEnable
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: EntityStates.LunarExploderMonster.DeathState.FixedUpdate
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.CharacterDeathBehavior.OnDeath
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.ModelSkinController+<ApplySkinAsync>d__31.MoveNext
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.CharacterBody.OnSkillActivated
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.Items.JumpDamageStrikeBodyBehavior.UpdateDisplayInstances
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.TemporaryVisualEffect.RebuildVisualComponents
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.CharacterModel.Awake
+[Debug  :RoR2BepInExPack] Harmony Prefix static bool MiscFixes.ErrorPolice.FixParticleScale::NormalizeParticleScale_OnEnable(RoR2.NormalizeParticleScale __instance) added by MiscFixes.dll for: void RoR2.NormalizeParticleScale::OnEnable()
+[Debug  :RoR2BepInExPack] Harmony Postfix static void MiscFixes.ErrorPolice.FixParticleScale::BurnEffectController_AddFireParticles(RoR2.NormalizeParticleScale __instance, RoR2.BurnEffectControllerHelper& __result, UnityEngine.Renderer modelRenderer) added by MiscFixes.dll for: RoR2.BurnEffectControllerHelper RoR2.BurnEffectController::AddFireParticles(UnityEngine.Renderer modelRenderer, UnityEngine.Transform targetParentTransform)
+[Debug  :RoR2BepInExPack] Harmony ILManipulator static void MiscFixes.ErrorPolice.FixParticleScale::DetachParticleOnDestroyAndEndEmission_OnDisable(MonoMod.Cil.ILContext il) added by MiscFixes.dll for: void RoR2.DetachParticleOnDestroyAndEndEmission::OnDisable()
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.NormalizeParticleScale.OnEnable
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.BurnEffectController.AddFireParticles
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.DetachParticleOnDestroyAndEndEmission.OnDisable
+[Debug  :RoR2BepInExPack] Harmony Prefix static void MiscFixes.ErrorPolice.FixTempOverlay::TemporaryOverlayInstance_SetupMaterial(RoR2.TemporaryOverlayInstance __instance) added by MiscFixes.dll for: void RoR2.TemporaryOverlayInstance::SetupMaterial()
+[Debug  :RoR2BepInExPack] ILHook HarmonyLib.Public.Patching.ManagedMethodPatcher.Manipulator added by assembly: 0Harmony.dll for: RoR2.TemporaryOverlayInstance.SetupMaterial
+[Info   :   BepInEx] TS Manifest: Bubbet-ZioConfigFile-1.0.2
+[Info   :   BepInEx] Loading [Zio Config File 1.0.1]
+[Info   :   BepInEx] TS Manifest: Rune580-Risk_Of_Options-2.8.6
+[Info   :   BepInEx] Loading [RiskOfOptions 2.8.6]
+[Debug  :RoR2BepInExPack] OnHook RiskOfOptions.Lib.LanguageApi.GetLocalizedStringByToken added by assembly: RiskOfOptions.dll for: RoR2.Language.GetLocalizedStringByToken
+[Debug  :RoR2BepInExPack] OnHook RiskOfOptions.ModSettingsManager.PauseManagerOnCCTogglePause added by assembly: RiskOfOptions.dll for: RoR2.PauseManager.CCTogglePause
+[Info   :   BepInEx] TS Manifest: Bubbet-ZioRiskOfOptions-1.0.0
+[Info   :   BepInEx] Loading [Zio Risk Of Options 1.0.0]
+[Info   :   BepInEx] TS Manifest: RiskofThunder-R2API_ContentManagement-1.1.0
+[Info   :   BepInEx] Loading [R2API.ContentManagement 1.1.0]
+[Debug  :RoR2BepInExPack] ILHook R2API.GameModeFixes.AddModdedGameModesToMultiplayer modifier by assembly: R2API.ContentManagement.dll for: RoR2.UI.MainMenu.MultiplayerMenuController.BuildGameModeChoices
+[Debug  :RoR2BepInExPack] OnHook R2API.GameModeFixes.SortGameModes added by assembly: R2API.ContentManagement.dll for: RoR2.GameModeCatalog.SetGameModes
+[Debug  :RoR2BepInExPack] OnHook R2API.GameModeFixes.AddGameModeButton added by assembly: R2API.ContentManagement.dll for: RoR2.UI.LanguageTextMeshController.Start
+[Info   :   BepInEx] TS Manifest: RiskofThunder-R2API_Networking-1.0.4
+[Info   :   BepInEx] Loading [R2API.Networking 1.0.4]
+[Info   :   BepInEx] TS Manifest: RiskofThunder-R2API_Prefab-1.1.1
+[Info   :   BepInEx] Loading [R2API.Prefab 1.1.1]
+[Info   :   BepInEx] TS Manifest: RiskofThunder-R2API_Core-5.3.0
+[Info   :   BepInEx] Loading [R2API 5.3.0]
+[Debug  :RoR2BepInExPack] OnHook R2API.R2API.CheckIfUsedOnRightGameVersion added by assembly: R2API.Core.dll for: RoR2.RoR2Application.Awake
+[Info   :   BepInEx] TS Manifest: Brynzananas-Revive_API-1.3.4
+[Info   :   BepInEx] Loading [Revive API 1.3.4]
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.TeamDeathArtifactManager_OnServerCharacterDeathGlobal modifier by assembly: ReviveAPI.dll for: RoR2.Artifacts.TeamDeathArtifactManager.OnServerCharacterDeathGlobal
+[Error  :Revive API] RoR2.Artifacts.TeamDeathArtifactManager::OnServerCharacterDeathGlobal after IL Hook failed!
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.DoppelgangerInvasionManager_OnCharacterDeathGlobal modifier by assembly: ReviveAPI.dll for: RoR2.Artifacts.DoppelgangerInvasionManager.OnCharacterDeathGlobal
+[Error  :Revive API] RoR2.Artifacts.DoppelgangerInvasionManager::OnCharacterDeathGlobal after IL Hook failed!
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.CharacterMaster_IsDeadAndOutOfLivesServer modifier by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.IsDeadAndOutOfLivesServer
+[Error  :Revive API] RoR2.CharacterMaster::IsDeadAndOutOfLivesServer IL Hook failed!
+[Debug  :RoR2BepInExPack] OnHook ReviveAPI.ReviveAPI.CharacterMaster_IsExtraLifePendingServer added by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.IsExtraLifePendingServer
+[Debug  :RoR2BepInExPack] OnHook ReviveAPI.ReviveAPI.CharacterMaster_TryReviveOnBodyDeath added by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.TryReviveOnBodyDeath
+[Info   :   BepInEx] TS Manifest: KingEnderBrine-ProperSave-3.1.2
+[Info   :   BepInEx] Loading [Proper Save 3.1.2]
+[Info   :   BepInEx] TS Manifest: Goorakh-RetryButton-1.0.2
+[Info   :   BepInEx] Loading [RespawnButton 1.0.2]
+[Debug  :RoR2BepInExPack] OnHook RespawnButton.RespawnButtonPlugin.GameEndReportPanelController_Awake added by assembly: RespawnButton.dll for: RoR2.UI.GameEndReportPanelController.Awake
+[Debug  :RoR2BepInExPack] OnHook RespawnButton.RespawnButtonPlugin.GameEndReportPanelController_SetDisplayData added by assembly: RespawnButton.dll for: RoR2.UI.GameEndReportPanelController.SetDisplayData
+[Info   :RespawnButton] Initialized in 0.01 seconds
+[Info   :   BepInEx] Loading [Second Chance 0.7.16]
+[Info   :Second Chance] Second Chance 0.7.16 loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.
+[Info   :Second Chance] Second Chance revival test registered.
+[Info   :   BepInEx] TS Manifest: IHarbHD-DebugToolkit-3.24.0
+[Info   :   BepInEx] Loading [DebugToolkit 3.24.0]
+[Info   :DebugToolkit] Created by Harb, iDeathHD and . Based on RoR2Cheats by Morris1927.
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.UnlockConsole added by assembly: DebugToolkit.dll for: RoR2.Console+<AwakeCoroutine>d__59.MoveNext
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.InitCommandsAndFreeConvars added by assembly: DebugToolkit.dll for: RoR2.Console.AwakeCoroutine
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.LogNetworkCommandsAndCheckPermissions added by assembly: DebugToolkit.dll for: RoR2.Console.RunCmd
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.WarnUserOfServerCommandOffline modifier by assembly: DebugToolkit.dll for: RoR2.Console.RunCmd
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.ToggleConsoleWindowWithCustomKey modifier by assembly: DebugToolkit.dll for: RoR2.UI.ConsoleWindow.CheckConsoleKey
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.BetterAutoCompletion added by assembly: DebugToolkit.dll for: RoR2.Console+AutoComplete.SetSearchString
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.AddConCommandSignatureHint added by assembly: DebugToolkit.dll for: RoR2.UI.ConsoleWindow.Start
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.UpdateCommandSignature added by assembly: DebugToolkit.dll for: RoR2.UI.ConsoleWindow.OnInputFieldValueChanged
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.ApplyTextWithoutColorTags modifier by assembly: DebugToolkit.dll for: RoR2.UI.ConsoleWindow.ApplyAutoComplete
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.SmoothDropDownSuggestionNavigation modifier by assembly: DebugToolkit.dll for: RoR2.UI.ConsoleWindow.Update
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.AllowTabAutocompleteConCommands modifier by assembly: DebugToolkit.dll for: RoR2.UI.HUD.Update
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.EnableCheatsInCCSetScene modifier by assembly: DebugToolkit.dll for: RoR2.Networking.NetworkManagerSystem.CCSetScene
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.OverrideVanillaSceneList added by assembly: DebugToolkit.dll for: RoR2.Networking.NetworkManagerSystem.CCSceneList
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Commands.Profile.PreventSave added by assembly: DebugToolkit.dll for: RoR2.SaveSystem.Save
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.InterceptPing added by assembly: DebugToolkit.dll for: RoR2.PingerController.RebuildPing
+[Debug  :RoR2BepInExPack] ILHook DebugToolkit.Hooks.InfiniteTowerRun_BeginNextWave modifier by assembly: DebugToolkit.dll for: RoR2.InfiniteTowerRun.BeginNextWave
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.SetNextBossForDirector added by assembly: DebugToolkit.dll for: RoR2.CombatDirector.SetNextSpawnAsBoss
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.SetNextBossForSimulacrumDirector added by assembly: DebugToolkit.dll for: RoR2.InfiniteTowerExplicitSpawnWaveController.Initialize
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.OverrideBossCombatDirectorSpawnResult added by assembly: DebugToolkit.dll for: RoR2.CombatDirector.AttemptSpawnOnTarget
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.ForceFamilyEvent added by assembly: DebugToolkit.dll for: RoR2.ClassicStageInfo.RebuildCards
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.ForceFamilyEventForDccsPoolStages added by assembly: DebugToolkit.dll for: RoR2.DccsPool.GenerateWeightedCategorySelection
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.ForceFamilyDirectorCardCategorySelectionToBeAvailable added by assembly: DebugToolkit.dll for: RoR2.FamilyDirectorCardCategorySelection.IsAvailable
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.DenyMapSpawns added by assembly: DebugToolkit.dll for: RoR2.CombatDirector.SpendAllCreditsOnMapSpawns
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.DenyExperience added by assembly: DebugToolkit.dll for: RoR2.ExperienceManager.AwardExperience
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.NetworkManager.CreateNetworkObject added by assembly: DebugToolkit.dll for: RoR2.NetworkSession.Start
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.NetworkManager.DestroyNetworkObject added by assembly: DebugToolkit.dll for: RoR2.NetworkSession.OnDestroy
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Commands.Command_Noclip.DisableOnStopClient added by assembly: DebugToolkit.dll for: RoR2.Networking.NetworkManagerSystem.OnStopClient
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Commands.Command_Noclip.DisableOOBCheck added by assembly: DebugToolkit.dll for: RoR2.MapZone.TeleportBody
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.NonLethalDamage added by assembly: DebugToolkit.dll for: RoR2.HealthComponent.TakeDamage
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.Hooks.SetGodMode added by assembly: DebugToolkit.dll for: RoR2.CharacterMaster.Awake
+[Debug  :RoR2BepInExPack] OnHook R2API.PrefabAPI+<>c.<GetParent>b__19_0 added by assembly: R2API.Prefab.dll for: RoR2.Util.IsPrefab
+[Info   :R2API.ContentManagement] Created a SerializableContentPack for mod iHarbHD.DebugToolkit
+[Message:   BepInEx] Chainloader startup complete
+[Info   : Unity Log] SCANNING ASSEMBLIES (not using cached searchables/assemblies!)
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] Should any problems arise, please check for a new version before reporting issues.
+[Warning: Unity Log] Could not find scene with name "loadingbasic".
+[Debug  :RoR2BepInExPack] OnHook ProperSave.Saving.StageOnStageStartGlobal added by assembly: ProperSave.dll for: RoR2.Run.BeginStage
+[Debug  :RoR2BepInExPack] OnHook ProperSave.Saving.RunAdvanceStage added by assembly: ProperSave.dll for: RoR2.Run.AdvanceStage
+[Debug  :RoR2BepInExPack] ILHook ProperSave.Saving.IssueQuitCommandIL modifier by assembly: ProperSave.dll for: RoR2.QuitConfirmationHelper.IssueQuitCommand
+[Debug  :RoR2BepInExPack] OnHook ProperSave.Loading.NetworkSessionBeginRun added by assembly: ProperSave.dll for: RoR2.NetworkSession.BeginRun
+[Debug  :RoR2BepInExPack] ILHook ProperSave.Loading.RunStart modifier by assembly: ProperSave.dll for: RoR2.Run.Start
+[Debug  :RoR2BepInExPack] ILHook ProperSave.Loading.DLC4ProgressionControllerStart modifier by assembly: ProperSave.dll for: RoR2.DLC4ProgressionController.Start
+[Debug  :RoR2BepInExPack] OnHook ProperSave.Loading.KarmaManagerStart added by assembly: ProperSave.dll for: RoR2.KarmaManager.Start
+[Debug  :RoR2BepInExPack] OnHook ProperSave.Loading.TeamManagerStart added by assembly: ProperSave.dll for: RoR2.TeamManager.Start
+[Debug  :RoR2BepInExPack] OnHook ProperSave.LobbyUI.CharacterSelectControllerAwake added by assembly: ProperSave.dll for: RoR2.UI.CharacterSelectController.Awake
+[Debug  :RoR2BepInExPack] OnHook DebugToolkit.StringFinder.AddCurrentStageIscsToCache added by assembly: DebugToolkit.dll for: RoR2.ClassicStageInfo.Start
+[Info   :   Console] Facepunch.Steamworks Unity: WindowsPlayer
+[Info   :   Console] Facepunch.Steamworks Os: Windows
+[Info   :   Console] Facepunch.Steamworks Arch: x64
+[Info   : Unity Log] WwiseUnity: Wwise(R) SDK Version 2023.1.8 Build 8601.
+[Info   : Unity Log] WwiseUnity: Setting Plugin DLL path to: C:/Program Files (x86)/Steam/steamapps/common/Risk of Rain 2/Risk of Rain 2_Data\Plugins\x86_64
+[Info   : Unity Log] WwiseUnity: Sound engine initialized successfully.
+[Info   : Unity Log] Initializing Mod System...
+[Info   : Unity Log] Mod System initialized.
+[Warning: Unity Log] The referenced script on this Behaviour (Game Object '<null>') is missing!
+[Warning: Unity Log] The referenced script (Rewired.Platforms.Switch.NintendoSwitchInputManager) on this Behaviour is missing!
+[Warning: Unity Log] The referenced script on this Behaviour (Game Object 'Rewired Input Manager') is missing!
+[Info   : Unity Log] Loaded bank: Global
+[Info   : Unity Log] Loaded bank: antiHeal
+[Info   : Unity Log] Loaded bank: ghost
+[Info   : Unity Log] Loaded bank: proc_armorReduction
+[Info   : Unity Log] Loaded bank: proc_guillotine
+[Info   : Unity Log] Loaded bank: proc_nearbyDamageBonus
+[Info   : Unity Log] Loaded bank: proc_TPhealingNova
+[Info   : Unity Log] Loaded bank: proc_warhorn
+[Info   : Unity Log] Loaded bank: use_cleanse
+[Info   : Unity Log] Loaded bank: use_fireballDash
+[Info   : Unity Log] Loaded bank: use_gateway
+[Info   : Unity Log] Loaded bank: use_lunar_utilityReplacement
+[Info   : Unity Log] Loaded bank: use_tonic
+[Info   : Unity Log] Loaded bank: Music
+[Info   : Unity Log] Loaded bank: char_engineer_walkingTurret
+[Info   : Unity Log] Loaded bank: proc_thorns
+[Info   : Unity Log] Loaded bank: proc_regenOnKill
+[Info   : Unity Log] Loaded bank: proc_moneyOnKill
+[Info   : Unity Log] Loaded bank: proc_laserTurbine
+[Info   : Unity Log] Loaded bank: proc_boss_vagrantNova
+[Info   : Unity Log] Loaded bank: use_gainArmor
+[Info   : Unity Log] Loaded bank: item_lunar_primaryReplace
+[Info   : Unity Log] Loaded bank: Mob_nullifier
+[Info   : Unity Log] Loaded bank: obj_lunarPool
+[Info   : Unity Log] Loaded bank: obj_nullWard
+[Info   : Unity Log] Loaded bank: drone_emergencyHealing
+[Info   : Unity Log] Loaded bank: Mob_parent
+[Info   : Unity Log] Loaded bank: Mob_miniMushroom
+[Info   : Unity Log] Loaded bank: proc_deathmark
+[Info   : Unity Log] Loaded bank: proc_interstellarDeskPlant
+[Info   : Unity Log] Loaded bank: use_sawmerang
+[Info   : Unity Log] Loaded bank: use_recycler
+[Info   : Unity Log] Loaded bank: proc_repulsionArmor
+[Info   : Unity Log] Loaded bank: proc_squidTurret
+[Info   : Unity Log] Loaded bank: item_lunar_FocusedConverence
+[Info   : Unity Log] Loaded bank: use_lifestealOnhit
+[Info   : Unity Log] Loaded bank: use_teamWarCry
+[Info   : Unity Log] Loaded bank: use_deathProjectile
+[Info   : Unity Log] Loaded bank: proc_bleedOnCritAndExplode
+[Info   : Unity Log] Loaded bank: proc_fireballsOnHit
+[Info   : Unity Log] Loaded bank: item_lunar_MonstersOnShrineUse
+[Info   : Unity Log] Loaded bank: item_lunar_randomDamageZone
+[Info   : Unity Log] Loaded bank: proc_siphonOnLowHealth
+[Info   : Unity Log] Loaded bank: Mob_lunarExploder
+[Info   : Unity Log] Loaded bank: obj_lunarReroller
+[Info   : Unity Log] Loaded bank: item_lunar_secondaryReplace
+[Info   : Unity Log] Loaded bank: item_lunar_specialReplace
+[Info   : Unity Log] Loaded bank: Mob_acidLarva
+[Info   : Unity Log] Loaded bank: proc_goldOnHurt
+[Info   : Unity Log] Loaded bank: proc_healingPotion
+[Info   : Unity Log] Loaded bank: proc_moveSpeedOnKill
+[Info   : Unity Log] Loaded bank: proc_attackAndMoveBuff
+[Info   : Unity Log] Loaded bank: proc_regenScrap
+[Info   : Unity Log] Loaded bank: proc_premDebuffOnHit
+[Info   : Unity Log] Loaded bank: use_bossHunter
+[Info   : Unity Log] Loaded bank: use_gummyClone
+[Info   : Unity Log] Loaded bank: use_molotov
+[Info   : Unity Log] Loaded bank: void_bleedOnHit
+[Info   : Unity Log] Loaded bank: void_mushroom
+[Info   : Unity Log] Loaded bank: void_critGlasses
+[Info   : Unity Log] Loaded bank: void_bear
+[Info   : Unity Log] Loaded bank: void_treasureCache
+[Info   : Unity Log] Loaded bank: void_missile
+[Info   : Unity Log] Loaded bank: void_chainLightning
+[Info   : Unity Log] Loaded bank: void_extraLife
+[Info   : Unity Log] Loaded bank: void_explodeOnDeath
+[Info   : Unity Log] Loaded bank: void_clover
+[Info   : Unity Log] Loaded bank: Mob_flyingVermin
+[Info   : Unity Log] Loaded bank: Mob_blindVermin
+[Info   : Unity Log] Loaded bank: proc_strengthenBurn
+[Info   : Unity Log] Loaded bank: Mob_gup
+[Info   : Unity Log] Loaded bank: obj_eradicator
+[Info   : Unity Log] Loaded bank: obj_voidCradle
+[Info   : Unity Log] Loaded bank: Mob_minorConstruct
+[Info   : Unity Log] Loaded bank: Mob_voidDevastator
+[Info   : Unity Log] Loaded bank: mending
+[Info   : Unity Log] Loaded bank: void
+[Info   : Unity Log] Loaded bank: Mob_arenaCrab
+[Info   : Unity Log] Loaded bank: proc_delicateWatch
+[Info   : Unity Log] Loaded bank: proc_scrapGoop
+[Info   : Unity Log] Loaded bank: obj_itemShip
+[Info   : Unity Log] Loaded bank: obj_devotion_egg
+[Info   : Unity Log] Loaded bank: artifact_delusion
+[Info   : Unity Log] Loaded bank: item_lunar_onLevelUpFreeUnlock
+[Info   : Unity Log] Loaded bank: item_proc_boostAllStats
+[Info   : Unity Log] Loaded bank: item_proc_delayedDamage
+[Info   : Unity Log] Loaded bank: item_proc_extraShrineItem
+[Info   : Unity Log] Loaded bank: item_proc_extraStatsOnLevelUp
+[Info   : Unity Log] Loaded bank: item_proc_goldOnStageStart
+[Info   : Unity Log] Loaded bank: item_proc_increaseDamageMultiKill
+[Info   : Unity Log] Loaded bank: item_proc_increasePrimaryDamage
+[Info   : Unity Log] Loaded bank: item_proc_knockBackHitEnemies
+[Info   : Unity Log] Loaded bank: item_proc_lowerHealthHigherDamage
+[Info   : Unity Log] Loaded bank: item_proc_lowerPricedChest
+[Info   : Unity Log] Loaded bank: item_proc_meteorAttackOnHighDamage
+[Info   : Unity Log] Loaded bank: item_proc_negateAttack
+[Info   : Unity Log] Loaded bank: item_proc_stunAndPierce
+[Info   : Unity Log] Loaded bank: item_proc_teleportOnLowHealth
+[Info   : Unity Log] Loaded bank: item_proc_triggerEnemyDebuffs
+[Info   : Unity Log] Loaded bank: item_use_healAndRevive
+[Info   : Unity Log] Loaded bank: obj_shrineHalcyonite
+[Info   : Unity Log] Loaded bank: obj_falseSonCore
+[Info   : Unity Log] Loaded bank: obj_shrineColossus
+[Info   : Unity Log] Loaded bank: Mob_scorchling
+[Info   : Unity Log] Loaded bank: obj_shrineShaping
+[Info   : Unity Log] Loaded bank: DLC2_Items
+[Info   : Unity Log] Loaded bank: DLC2_Mobs
+[Info   : Unity Log] Loaded bank: Boss_SolusAmalgamator
+[Info   : Unity Log] Loaded bank: DLC3_Equipment
+[Info   : Unity Log] Loaded bank: DLC3_Global
+[Info   : Unity Log] Loaded bank: DLC3_Interactables
+[Info   : Unity Log] Loaded bank: DLC3_Monster_MinePod
+[Info   : Unity Log] Loaded bank: DLC3_Monster_TankerUnit
+[Info   : Unity Log] Loaded bank: DLC3_Monsters
+[Info   : Unity Log] Loaded bank: DLC3_Stages_Global
+[Info   : Unity Log] Loaded bank: DLC3_Stages_RemovingGrounds
+[Info   : Unity Log] Loaded bank: DLC3_Items
+[Info   : Unity Log] Loaded bank: Boss_SolusVendor
+[Info   : Unity Log] Loaded bank: DLC3_Item_SharedSuffering
+[Info   : Unity Log] Loaded bank: DLC3_Item_DropDroneDynamite
+[Info   : Unity Log] Loaded bank: DLC3_Item_BarrierOnCooldown
+[Info   : Unity Log] Loaded bank: DLC3_Item_ShieldBooster
+[Info   : Unity Log] Loaded bank: DLC3_Item_JumpDamageStriike
+[Info   : Unity Log] Loaded bank: DLC3_Item_SpeedOnPickup
+[Info   : Unity Log] Loaded bank: DLC3_Item_ShockDamageAura
+[Info   : Unity Log] Loaded bank: DLC3_Item_TransferDebuffOnHit
+[Info   : Unity Log] Loaded bank: DLC3_Item_FriendUnit
+[Info   : Unity Log] Loaded bank: DLC3_Items_SauteedWorms
+[Info   : Unity Log] Loaded bank: DLC3_Items_UltimateMeal
+[Info   : Unity Log] Loaded bank: DLC3_Item_CritAtLowerElevation
+[Info   : Unity Log] Loaded bank: Boss_SolusWing
+[Info   : Unity Log] Loaded bank: DLC4_Acrid
+[Info   : Unity Log] Loaded bank: DLC4_Affixes
+[Info   : Unity Log] Loaded bank: DLC4_Buffs
+[Info   : Unity Log] Loaded bank: DLC4_Champions
+[Info   : Unity Log] Loaded bank: DLC4_ChampRush
+[Info   : Unity Log] Loaded bank: DLC4_CursedBook
+[Info   : Unity Log] Loaded bank: DLC4_DeBuffs
+[Info   : Unity Log] Loaded bank: DLC4_Engineer
+[Info   : Unity Log] Loaded bank: DLC4_Equipment
+[Info   : Unity Log] Loaded bank: DLC4_Interactables
+[Info   : Unity Log] Loaded bank: DLC4_Insight
+[Info   : Unity Log] Loaded bank: DLC4_Items
+[Info   : Unity Log] Loaded bank: DLC4_Monsters
+[Info   : Unity Log] Loaded bank: DLC4_Monster_PlantMush
+[Info   : Unity Log] Loaded bank: DLC4_Paths
+[Info   : Unity Log] Loaded bank: DLC4_Projectiles
+[Info   : Unity Log] Loaded bank: DLC4_Rex
+[Info   : Unity Log] Loaded bank: DLC4_StageEvent_Wake
+[Info   : Unity Log] Loaded bank: DLC4_StageEvents
+[Info   : Unity Log] Loaded bank: DLC4_Stages
+[Info   : Unity Log] Loaded bank: DLC4_Systems
+[Info   : Unity Log] Loaded bank: DLC4_Weather
+[Debug  :RoR2BepInExPack] Not scanning R2API.Utils.EmbeddedResources for ConVars due to it containing delegate pointer field(s)
+[Warning: Unity Log] Layer "SplitscreenPlayerMain" is defined in this project's "Tags and Layers" settings but is not defined in LayerIndex!
+[Warning: Unity Log] Layer "SplitscreenPlayer2" is defined in this project's "Tags and Layers" settings but is not defined in LayerIndex!
+[Warning: Unity Log] Layer "SplitscreenPlayer3" is defined in this project's "Tags and Layers" settings but is not defined in LayerIndex!
+[Warning: Unity Log] Layer "SplitscreenPlayer4" is defined in this project's "Tags and Layers" settings but is not defined in LayerIndex!
+[Info   : Unity Log] Command "memhudbudget" cannot be used while cheats are disabled.
+[Info   : Unity Log] Loaded archived convars.
+[Info   : Unity Log] Setting current language to "en"
+[Info   : Unity Log] Begin Shader Loading
+[Error  : Unity Log] UnityEngine.AddressableAssets.InvalidKeyException: Exception of type 'UnityEngine.AddressableAssets.InvalidKeyException' was thrown., Key=86212504c7e9f468db2300dc5932dc17, Type=UnityEngine.Shader
+[Info   : Unity Log] Error loading shader: Hidden/ProBuilder/EdgePicker / 86212504c7e9f468db2300dc5932dc17
+[Info   : Unity Log] End Shader Loading
+[Info   :R2API.ContentManagement] Generating a total of 1 ContentPacks...
+[Warning: Unity Log] Could not find scene with name "splash".
+[Warning: Unity Log] Network message MsgType.Highest + 22 is unregistered.
+[Warning: Unity Log] Internal: JobTempAlloc has allocations that are more than 4 frames old - this is not allowed and likely a leak
+[Warning: Unity Log] Internal: JobTempAlloc has allocations that are more than 4 frames old - this is not allowed and likely a leak
+[Warning: Unity Log] PopulateTypeFields issues found within RoR2.DLC2Content+Items
+Failed to assign Items.NegateAttack: Asset "NegateAttack" not found.
+Failed to assign Items.LowerHealthHigherDamage: Asset "LowerHealthHigherDamage" not found.
+Failed to assign Items.GoldOnStageStart: Asset "GoldOnStageStart" not found.
+Failed to assign Items.ResetChests: Asset "ResetChests" not found.
+
+[Warning: Unity Log] PopulateTypeFields issues found within RoR2.DLC2Content+Buffs
+Failed to assign Buffs.LowerHealthHigherDamageBuff: Asset "bdLowerHealthHigherDamageBuff" not found.
+
+[Debug  :R2API.ContentManagement] Content added from iHarbHD.DebugToolkit:
+DebugToolKitComponentsNetworked (GameObject)
+[Warning: Unity Log] Duplicate skin name: skinCommandoDefault
+[Warning: Unity Log] Duplicate SkillDef name: FireTrackingLaser
+[Warning: Unity Log] Duplicate SkillDef name: SpawnMinorConstructs
+[Warning: Unity Log] Duplicate SkillDef name: Ult
+[Warning: Unity Log] Duplicate SkillFamily name: FalseSonBossSpecialFamily
+[Warning: Unity Log] Duplicate SkillFamily name: FalseSonBossUtilityFamily
+[Warning: Unity Log] Duplicate SkillFamily name: FalseSonBossUtilityFamily
+[Debug  :RoR2BepInExPack] ILHook RespawnButton.Patches.OverridePostRunDestinationPatch+<>c.<Init>b__2_0 modifier by assembly: RespawnButton.dll for: RoR2.Run.OnDestroy
+[Debug  :RoR2BepInExPack] OnHook RespawnButton.Patches.ProperSave_SaveFileDeletionHook.Saving_RunOnServerGameOver added by assembly: RespawnButton.dll for: ProperSave.Saving.RunOnServerGameOver
+[Warning: Unity Log] [AkGameObjManager] Attempting to manage a non-registered object Scene Camera (UnityEngine.GameObject)
+[Warning: Unity Log] Internal: deleting an allocation that is older than its permitted lifetime of 4 frames (age = 6)
+[Warning: Unity Log] Internal: deleting an allocation that is older than its permitted lifetime of 4 frames (age = 6)
+[Info   : Unity Log] Unrecognized UserProfile version "" in UserProfile "Survivor".
+[Info   : Unity Log] Attempting to load user profile /UserProfiles/2d31bcad-2122-47f9-9930-1d79dfcfc370.xml
+[Info   : Unity Log] stream.Length=483948
+[Info   : Unity Log] UserProfile "SecondChanceContourTest" is already up-to-date.
+[Info   : Unity Log] Attempting to load user profile /UserProfiles/4f3ac055-59a1-4230-8526-5cf82e635243.xml
+[Info   : Unity Log] stream.Length=631257
+[Info   : Unity Log] UserProfile "TrashCanMan" is already up-to-date.
+[Info   : Unity Log] Setting current language to "en"
+[Info   : Unity Log] LoadSteamImage(Facepunch.Steamworks.Image)
+[Info   : Unity Log] Command "memhudbudget" cannot be used while cheats are disabled.
+[Info   : Unity Log] Loaded archived convars.
+[Info   : Unity Log] LoadSteamImage(Facepunch.Steamworks.Image)
+[Info   : Unity Log] LoadSteamImage(Facepunch.Steamworks.Image)
+[Info   : Unity Log] loading RunReport /RunReports/History/cd8c7f53-44fe-45a2-8c28-39a808fda0e3.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/ea7e66b8-3e4a-4564-a3b8-bf67b81003b6.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/21ce910a-0333-4d4a-8031-f22941c90703.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/8c1a810c-ab38-4635-96f7-28d0813b8381.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/629cc29c-95a1-4f16-910d-fe6ed04c646d.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/c584d36a-248e-4af7-a910-4175d6988c2c.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/a78e686d-2131-4a7f-906a-17b34adce0e9.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/5647db3c-97fb-4d03-8d1d-0436a6bd87bc.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/e55efe71-7660-4467-a271-07c110707be0.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/05a873b4-723d-47b0-b40a-0c79fea51cd8.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/f83602d2-2a2f-4f7f-a78e-84d5c903628a.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/50618d31-b65e-4b6c-a4b6-dec14cc07397.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/b7efb9da-2e3f-4b75-acea-f721296c8369.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/c660b550-c95e-4407-a511-8938bea0e215.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/e08a579c-54ba-490a-81de-9d93c6a1495c.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/9287eda2-ff9a-45e8-a1aa-6b3447be412c.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/73ec4366-2a83-4f60-81d7-e7bfc80bf23d.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/0055fdaf-76ae-4d20-98d9-7d7950fee4c8.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/5efcd0fa-272b-494c-8fc8-3a29042687f5.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/63513229-f65b-42e7-b669-679ed54763a9.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/92f09a78-7144-4cbe-b249-ebbb7c67c6dc.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/fd299b19-8a31-44ae-8704-78d794c9d80c.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/ccaef170-bf92-4cc9-a887-347c87b1b7ef.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/5e7fe604-6eb9-44db-a8dc-5bc48c5379d0.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/6420c732-1737-4686-83b8-6cfa139a2b4c.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/460fece3-923d-4947-b263-b49411377735.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/d8b0ac19-1809-4371-b17b-e67f6cadc5c9.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/aeac44fb-97fc-4a2a-9e4f-c2d3d7ec49bb.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/f0cb0efa-82f8-4e94-9ad4-146524d478da.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/1ee0e2ba-48ee-4fad-8493-4a38f604095e.xml
+[Info   : Unity Log] loading RunReport /RunReports/History/99af8f13-c05e-420a-9902-d600fe84db04.xml
+[Info   : Unity Log] The ConCommand or ConVar "cheats" requires a network session.
+[Info   : Unity Log] Setting offline scene to title
+[Warning: Unity Log] [AkGameObjManager] Attempting to manage a non-registered object Scene Camera (UnityEngine.GameObject)
+[Info   : Unity Log] BaseMainMenuScreen: OnEnter()
+[Info   : Unity Log] Risk of Rain 2 build: ver. 1.5.0#1224*
+[Info   : Unity Log] NetworkManagerSystem.desiredHost={ hostType=Self listen=False maxPlayers=4 }
+[Info   :R2API.Networking] Server Handlers registered
+[Warning: Unity Log] The prefab 'SolusWingLogbookBody' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'ArenaMissionController' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'Moon2DropshipZone' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'HOLDER_ Gauntlets' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'VoidCamp' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'MeridianEventTriggerCore' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'ShrineHalcyonite' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'ShrineHalcyonite_Stage1 Variant' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'Access Codes Node' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'AffixCollectiveBodyAttachment' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'DroneCombinerStation' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'SolusWingLogbookBody' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'ChampRushWaveController' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'Champrush_DoorPortal' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'DreadFogVFX' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'DreadFogVFX_opt' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'ManifestFogVFX' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'PostTrialIsland' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'RiftSystem' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'RiftSystemVertical' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'SoulCheckpoint' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Warning: Unity Log] The prefab 'SummonFogVFX' has multiple NetworkIdentity components. There can only be one NetworkIdentity on a prefab, and it must be on the root object.
+[Info   :R2API.Networking] Client Handlers registered
+[Warning: Unity Log] [AkGameObjManager] Attempting to manage a non-registered object Scene Camera (UnityEngine.GameObject)
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] Should any problems arise, please check for a new version before reporting issues.
+[Info   : Unity Log] Adding local player controller 0 on connection hostId: -1 connectionId: 0 isReady: False channel count: 0
+[Info   : Unity Log] NetworkManagerSystem.AddPlayerInternal(conn=hostId: -1 connectionId: 0 isReady: False channel count: 0, playerControllerId=0, extraMessageReader=NetBuf sz:280 pos:280
+[Error  : Unity Log] A connection has already been set as ready. There can only be one.
+[Info   : Unity Log] Player 0 already added, aborting.
+[Info   : Unity Log] Could not load config /Config/server_pregame.cfg: Could not find file "C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Config\server_pregame.cfg"
+[Info   : Unity Log] Attempting to generate PreGameVoteController for TrashCanMan
+[Info   : Unity Log] Received vote from TrashCanMan
+[Info   : Unity Log] Accepting vote from TrashCanMan
+[Warning: Unity Log] Internal: JobTempAlloc has allocations that are more than 4 frames old - this is not allowed and likely a leak
+[Info   : Unity Log] Run Seed:  3594943418453076570
+[Info   :Proper Save] Loading save file 67f6705f-f906-4136-b7c9-8b0b77b24820
+[Warning: Unity Log] [AkGameObjManager] Attempting to manage a non-registered object Scene Camera (UnityEngine.GameObject)
+[Warning: Unity Log] Internal: deleting an allocation that is older than its permitted lifetime of 4 frames (age = 10)
+[Warning: Unity Log] Internal: deleting an allocation that is older than its permitted lifetime of 4 frames (age = 10)
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] Should any problems arise, please check for a new version before reporting issues.
+[Info   : Unity Log] Player 0 already added, aborting.
+[Info   : Unity Log] Spending 220 credits on interactables...
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 0
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   : Unity Log] Risk of Rain 2 build: ver. 1.5.0#1224*
+[Info   :Second Chance] Stage starting position saved: (194.96, -121.24, -18.23)
+[Info   : Unity Log] Killed 10 enemies.
+[Info   : Unity Log] no_enemies <color=green>enabled</color>.
+[Info   : Unity Log] God mode <color=green>enabled</color>.
+[Info   : Unity Log] [TERRAIN POINT] (171.52, -122.30, -40.33)
+[Info   : Unity Log] [TERRAIN POINT] (171.52, -121.42, -34.33)
+[Info   : Unity Log] [TERRAIN POINT] (171.52, -120.67, -28.33)
+[Info   : Unity Log] [TERRAIN POINT] (171.52, -119.87, -22.33)
+[Info   : Unity Log] [TERRAIN POINT] (171.52, -119.41, -16.33)
+[Info   : Unity Log] [TERRAIN SCAN] Found 80 ground points out of 81. Height range: -122.7 to -105.7 | Stored: 867 | Rendered: 0 | Floor links: 162 (0 drawn) | Floor patches: 492 (487 drawn) | Wide floor patches: 352 (347 drawn) | Wall patches: 143 (69 drawn) | Wall strips: 98 (6 drawn) | Contours: 0 floor, 0 wall | Continuous paths: 336 | Contour interval: 4m | Height tiers: 6620 floor, 0 wall | Silhouettes: 125 | Style: Holographic | Mesh: 160.2ms (worst 172.7ms, builds 18) | Worst mesh slice: 5.8ms | View: Cutaway | Underpass hits: 94 | Hidden roofs: 0 patches, 0 dots | Muted roofs: 4 | Sheltered floor: 29 | Hidden walls: 74 patches, 49 strips, 0 dots
+[Info   :Second Chance] [CONTOURS] Exported 492 floor faces, 286 wall faces; readable meshes 32, unreadable 0; cached native meshes 54, segments 170126; explored terrain cells 1516; complete chunks 460; native surface faces 61811; structure strokes 180; interactables 3/9; icon error px 0.015; visited volumes 28881. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
+[Info   : Unity Log] Stage advanced to dampcavesimple.
+[Info   : Unity Log] Transfered 3.6 monster credits from Director (UnityEngine.GameObject) to Director (UnityEngine.GameObject)
+[Info   : Unity Log] Transfered 20.24 monster credits from Director (UnityEngine.GameObject) to Camp 2 - Flavor Props (Outer Radius) (UnityEngine.GameObject)
+[Info   : Unity Log] Transfered 0 monster credits from Camp 1 - Flavor Props (Inner Radius) (UnityEngine.GameObject) to Camp 2 - Flavor Props (Outer Radius) (UnityEngine.GameObject)
+[Warning: Unity Log] [AkGameObjManager] Attempting to manage a non-registered object Scene Camera (UnityEngine.GameObject)
+[Error  : Unity Log] GenericPool: ReleasePools called on non-empty pool GenericPool<RoR2.EffectManagerHelper>
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] Should any problems arise, please check for a new version before reporting issues.
+[Info   : Unity Log] Player 0 already added, aborting.
+[Info   : Unity Log] Spending 560 credits on interactables...
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   : Unity Log] Risk of Rain 2 build: ver. 1.5.0#1224*
+[Info   :Second Chance] Stage starting position saved: (-128.26, -125.99, -278.79)
+[Info   : Unity Log] [TERRAIN POINT] (-107.95, -118.09, -283.58)
+[Info   : Unity Log] [TERRAIN POINT] (-107.95, -121.50, -277.58)
+[Info   : Unity Log] [TERRAIN POINT] (-107.95, -151.47, -271.58)
+[Info   : Unity Log] [TERRAIN POINT] (-107.95, -151.49, -265.58)
+[Info   : Unity Log] [TERRAIN POINT] (-107.95, -151.58, -259.58)
+[Info   : Unity Log] [TERRAIN SCAN] Found 80 ground points out of 81. Height range: -181.9 to -118.1 | Stored: 3005 | Rendered: 0 | Floor links: 556 (0 drawn) | Floor patches: 1046 (1012 drawn) | Wide floor patches: 580 (580 drawn) | Wall patches: 400 (25 drawn) | Wall strips: 390 (25 drawn) | Contours: 0 floor, 0 wall | Continuous paths: 530 | Contour interval: 4m | Height tiers: 12000 floor, 0 wall | Silhouettes: 129 | Style: Holographic | Mesh: 65.2ms (worst 81.6ms, builds 115) | Worst mesh slice: 6.5ms | View: Cutaway | Underpass hits: 255 | Hidden roofs: 34 patches, 0 dots | Muted roofs: 145 | Sheltered floor: 123 | Hidden walls: 375 patches, 337 strips, 0 dots
+[Info   :Second Chance] [CONTOURS] Exported 1046 floor faces, 800 wall faces; readable meshes 78, unreadable 0; cached native meshes 187, segments 90275; explored terrain cells 1832; complete chunks 1292; native surface faces 1944; structure strokes 180; interactables 25/25; icon error px 0.017; visited volumes 49602. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
+[Info   :Second Chance] [UNSTUCK INPUT] F8 detected at time 522.932 | Player position: (-83.95, -149.34, -259.58)
+[Info   :Second Chance] Unstuck teleport completed.

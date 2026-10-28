@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.15";
+        public const string PluginVersion = "0.7.16";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -90,8 +90,8 @@ namespace SecondChance
         // 0-16: proven terrain materials; 17-18: contour underlay.
         // 19 = recessed overhead slab; 20 = sheltered lower walking floor.
         // Every material uses the same known-working Hopoo shader.
-        private readonly Material[] _minimapTerrainMaterials = new Material[21];
-        private readonly Color[] _minimapClassicPalette = new Color[21];
+        private readonly Material[] _minimapTerrainMaterials = new Material[MapElevation.MaterialCount];
+        private readonly Color[] _minimapClassicPalette = new Color[MapElevation.MaterialCount];
         private static readonly Color[] MinimapHolographicPalette =
         {
             new Color(0.018f, 0.055f, 0.064f, 1f),
@@ -127,6 +127,7 @@ namespace SecondChance
         private const int MaxContourRibbonSegments = 12000;
         private int _minimapContourPathsRendered;
         private bool _minimapHolographicStyle = true;
+        private MinimapRadarPulse _minimapRadarPulse;
         private GameObject _minimapRadarObject;
         private Mesh _minimapRadarMesh;
         private Material _minimapRadarMaterial;
@@ -156,7 +157,7 @@ namespace SecondChance
 
         private static List<int>[] CreateMinimapTriangleLists()
         {
-            var lists = new List<int>[21];
+            var lists = new List<int>[MapElevation.MaterialCount];
             for (int i = 0; i < lists.Length; i++)
                 lists[i] = new List<int>(10000);
             return lists;
@@ -1563,6 +1564,17 @@ namespace SecondChance
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
+            var pulseMask=new GameObject("SecondChanceRadarPulseMask",typeof(RectTransform),typeof(RectMask2D));
+            var maskRect=pulseMask.GetComponent<RectTransform>();maskRect.SetParent(rawRect,false);
+            maskRect.anchorMin=Vector2.zero;maskRect.anchorMax=Vector2.one;maskRect.offsetMin=Vector2.zero;maskRect.offsetMax=Vector2.zero;
+            var pulseObject=new GameObject("SecondChanceRadarPulse",typeof(RectTransform),typeof(MinimapRadarPulse));
+            var pulseRect=pulseObject.GetComponent<RectTransform>();pulseRect.SetParent(maskRect,false);
+            pulseRect.anchorMin=Vector2.zero;pulseRect.anchorMax=Vector2.one;pulseRect.offsetMin=Vector2.zero;pulseRect.offsetMax=Vector2.zero;
+            _minimapRadarPulse=pulseObject.GetComponent<MinimapRadarPulse>();_minimapRadarPulse.raycastTarget=false;
+            var playerArrow=new GameObject("SecondChancePlayerHudArrow",typeof(RectTransform),typeof(MinimapPlayerArrow));
+            var arrowRect=playerArrow.GetComponent<RectTransform>();arrowRect.SetParent(rawRect,false);
+            arrowRect.anchorMin=arrowRect.anchorMax=new Vector2(0.5f,0.5f);arrowRect.anchoredPosition=Vector2.zero;
+            arrowRect.sizeDelta=new Vector2(20,24);playerArrow.GetComponent<MinimapPlayerArrow>().raycastTarget=false;
         }
         private static Vector2 MinimapPanelSize(bool expanded)
         {
@@ -1650,7 +1662,7 @@ namespace SecondChance
             // built-in "Unlit/Color" shader. Use the already-proven shader.
             for (int i = 0; i < _minimapTerrainMaterials.Length; i++)
             {
-                _minimapClassicPalette[i] = terrainColors[i];
+                _minimapClassicPalette[i] = i<terrainColors.Length?terrainColors[i]:ElevationColor(i);
                 _minimapTerrainMaterials[i] = new Material(terrainShader);
             }
             terrainRenderer.sharedMaterials = _minimapTerrainMaterials;
@@ -1712,6 +1724,7 @@ namespace SecondChance
             _minimapMarkerMaterial = new Material(terrainShader);
             _minimapMarkerMaterial.color = new Color(1f, 0.85f, 0.2f, 1f);
             markerRenderer.sharedMaterial = _minimapMarkerMaterial;
+            _minimapPlayerMarker.SetActive(false); // The HUD arrow remains visible through upper layers.
 
             // Static world-unit distance rings give the hologram a readable
             // spatial reference. They are centered on the player, not on an
@@ -1767,18 +1780,30 @@ namespace SecondChance
                 Material material = _minimapTerrainMaterials[i];
                 if (material)
                 {
-                    material.color = colors[i];
+                    Color tint=i<colors.Length?colors[i]:ElevationColor(i);
+                    material.color = tint;
                     // Same proven shader; optional supported emission keeps contour
                     // cores readable without introducing another shader lookup.
-                    bool contour = _minimapHolographicStyle && i >= 15 && i <= 18;
+                    bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || i>=MapElevation.ContourMaterial);
                     if (material.HasProperty("_EmColor"))
-                        material.SetColor("_EmColor", contour ? colors[i] : Color.black);
+                        material.SetColor("_EmColor", contour ? tint : Color.black);
                     if (material.HasProperty("_EmPower"))
                         material.SetFloat("_EmPower", contour ? 1f : 0f);
                 }
             }
             if (_minimapRadarObject)
                 _minimapRadarObject.SetActive(false);
+        }
+
+        private static Color ElevationColor(int material)
+        {
+            bool contour=material>=MapElevation.ContourMaterial;
+            int band=material-(contour?MapElevation.ContourMaterial:MapElevation.FillMaterial);
+            float t=band/(float)(MapElevation.Bands-1);
+            Color low=contour?new Color(0.24f,0.55f,1f,1f):new Color(0.075f,0.19f,0.34f,1f);
+            Color level=contour?new Color(0.42f,1f,0.90f,1f):new Color(0.12f,0.37f,0.37f,1f);
+            Color high=contour?new Color(1f,0.72f,0.32f,1f):new Color(0.48f,0.36f,0.18f,1f);
+            return t<=0.5f?Color.Lerp(low,level,t*2):Color.Lerp(level,high,(t-0.5f)*2);
         }
 
         // Range guides are a separate, tiny mesh; their vertices never get
@@ -1880,7 +1905,7 @@ namespace SecondChance
         {
             return new Vector3(
                 worldPoint.x * MinimapWorldScale,
-                worldPoint.y * (_minimapHolographicStyle ? MinimapWorldScale : MinimapVerticalScale),
+                worldPoint.y * (_minimapHolographicStyle ? MapElevation.VerticalScale : MinimapVerticalScale),
                 worldPoint.z * MinimapWorldScale
             );
         }
@@ -2863,9 +2888,10 @@ namespace SecondChance
                 ToContourPoint(_minimapWorldPoints[b]), ToContourPoint(_minimapWorldPoints[c]));
         }
 
-        private void AppendContinuousTerrainContours(Vector3 playerPosition)
+        private IEnumerable<int> AppendContinuousTerrainContours(Vector3 playerPosition)
         {
-            _terrainContours.Stitch();
+            _terrainContours.Stitch(_nativeTerrainContours.SegmentCount==0);
+            yield return 0;
             // Draw complete paths. A line budget must never slice a closed loop
             // halfway through as the former per-triangle stripe budget did.
             _terrainContours.Paths.Sort((a, b) =>
@@ -2882,6 +2908,7 @@ namespace SecondChance
             _minimapRenderedWallElevationContours = 0;
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
+                yield return 0;
                 // Skip alternating minor tiers at the compact HUD scale.
                 if (path.Level % 2 != 0) continue;
                 if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
@@ -2916,7 +2943,7 @@ namespace SecondChance
                 AppendContourRibbon(path.Closed, facing, major ? 0.060f : 0.038f,
                     major ? 17 : 18, 0.020f);
                 AppendContourRibbon(path.Closed, facing, major ? 0.027f : 0.014f,
-                    major ? 15 : 16, 0.025f);
+                    MapElevation.ContourMaterial+MapElevation.Band(path.Level*_minimapContourInterval.Value-playerPosition.y), 0.025f);
                 segmentsLeft -= segmentCount;
                 _minimapContourPathsRendered++;
                 _minimapRenderedFloorElevationContours += segmentCount;
@@ -3018,6 +3045,7 @@ namespace SecondChance
             _minimapWorstSliceMs = Mathf.Max(_minimapWorstSliceMs, elapsed);
             if (more) return;
             _minimapBuild.Dispose(); _minimapBuild = null;
+            if(_minimapRadarPulse) _minimapRadarPulse.Trigger();
             _minimapLastMeshBuildMs = _minimapBuildCpuMs;
             _minimapWorstMeshBuildMs = Mathf.Max(_minimapWorstMeshBuildMs,_minimapBuildCpuMs);
             _lastMinimapMeshPosition = _minimapBuildPosition;
@@ -3112,7 +3140,7 @@ namespace SecondChance
                 _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
                 _minimapSurfaceRenderer.Begin();
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
-                    (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale)))
+                    (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
                     yield return step;
                 _minimapSurfaceRenderer.End();
             }
@@ -3339,7 +3367,7 @@ namespace SecondChance
                 if (_nativeTerrainContours.SegmentCount > 0)
                     foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
                         yield return step;
-                AppendContinuousTerrainContours(playerPosition);
+                foreach(int step in AppendContinuousTerrainContours(playerPosition)) yield return step;
                 _minimapStructureSegments = 0;
                 _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
                     AppendMinimapStructureEdge);

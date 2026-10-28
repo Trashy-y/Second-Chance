@@ -39,6 +39,27 @@ class Program
             (a,b,c)=>roofArea+=1);
         Check(roofArea==0,"spatial cutaway still hides the confirmed overhead surface itself");
         cutaway.Clear();Check(cutaway.Ceiling(0,0,0)==32,"stage reset clears ceiling evidence");
+        var allHeights=new TerrainCutaway {AllElevations=true};
+        float deepArea=0,highArea=0;
+        allHeights.VisitClipped(new(0,-160,0),new(12,-160,0),new(0,-160,12),0,0,0,float.MaxValue,
+            (a,b,c)=>deepArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))/2);
+        allHeights.VisitClipped(new(0,180,0),new(12,180,0),new(0,180,12),0,0,0,float.MaxValue,
+            (a,b,c)=>highArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))/2);
+        Check(deepArea==72 && highArea==72,"all-elevation mode retains floors far below cliffs and above the player");
+        allHeights.Add(1,0,1);allHeights.Add(1,40,1);
+        Check(allHeights.CeilingAt(1,1,0)==8 && allHeights.CeilingAt(9,9,0)==float.MaxValue,
+            "all-elevation mode cuts only a confirmed local roof and leaves other heights visible");
+        Check(MapElevation.Band(-10000)==0 && MapElevation.Band(0)==6 && MapElevation.Band(10000)==12,
+            "height gradient covers the entire elevation range without an overflow or missing band");
+        var context=new ElevationContext();float contextArea=0,nearArea=0;bool exactContextHeight=true;
+        context.Visit(new(0,100,0),new(12,100,0),new(0,100,12),0,(a,b,c)=>{
+            contextArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))/2;
+            exactContextHeight &= a.Y==100 && b.Y==100 && c.Y==100;
+        });
+        context.Visit(new(0,-100,0),new(12,-100,0),new(0,-100,12),0,(a,b,c)=>
+            nearArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))/2);
+        Check(contextArea>0 && contextArea<25 && exactContextHeight,"upper floors remain at their exact height with sparse hatching to expose routes below");
+        Check(nearArea==72,"all lower floor area remains solid in the height-context view");
         var explored=new TerrainExploration();explored.Visit(-2,-2);
         Check(explored.Contains(-1,-1) && explored.Contains(0,0),"continuous exploration fills nearby cells across negative coordinates");
         Check(!explored.Contains(20,0),"continuous exploration does not reveal distant terrain");
