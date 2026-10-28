@@ -1,0 +1,37 @@
+[
+  {
+    "Path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Risk of Rain 2\\Risk of Rain 2_Data\\Managed\\RoR2.dll",
+    "Assembly": "RoR2, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "48F2758CCCBE1A5EFBA88CFFE0A68631953F489A71A92726572C15A4C57FF90C"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\core\\BepInEx.dll",
+    "Assembly": "BepInEx, Version=5.4.21.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "D021965B0FE61EE2BA8F68D931DFE4ADF172075038D220950D811B12A036CA0E"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\plugins\\Brynzananas-Revive_API\\ReviveAPI.dll",
+    "Assembly": "ReviveAPI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "B230E6B10B2FE499AF012C8CCD0AD108ED240D738539F9D842706ACA5F494FFA"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\plugins\\KingEnderBrine-ProperSave\\ProperSave\\ProperSave.dll",
+    "Assembly": "ProperSave, Version=3.1.2.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "171CBD7EF7B9F6238AF2449CC5726AB8BEDD4DB1DBAB051497943A9F33AD25A3"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\plugins\\Goorakh-RetryButton\\RespawnButton\\RespawnButton.dll",
+    "Assembly": "RespawnButton, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "BE6DF2B800AE5881BA903A2DCC5B5DBC6B5F788FE985970DB8DF33B30761C9AF"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\plugins\\Rune580-Risk_Of_Options\\RiskOfOptions\\RiskOfOptions.dll",
+    "Assembly": "RiskOfOptions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "CEBB4C0275BF5A4107F0F773394BCF5E4676CEDBFE5C80F59AC05C2F2EA44D4D"
+  },
+  {
+    "Path": "C:\\Users\\evolu\\AppData\\Roaming\\Thunderstore Mod Manager\\DataFolder\\RiskOfRain2\\profiles\\SecondChance-Dev2\\BepInEx\\plugins\\IHarbHD-DebugToolkit\\DebugToolkit.dll",
+    "Assembly": "DebugToolkit, Version=3.24.0.0, Culture=neutral, PublicKeyToken=null",
+    "SHA256": "7D7054B7F76058F07518C0E03861763B6729905D4808A98C6B5FB349E0219331"
+  }
+]

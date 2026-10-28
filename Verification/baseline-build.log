@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  Restored C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\work\LocalAudit.csproj (in 166 ms).
+C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\outputs\SecondChance\SecondChance\SecondChancePlugin.cs(36,31): error CS0122: 'ChestRevealer.RevealedObject' is inaccessible due to its protection level [C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\work\LocalAudit.csproj]
+
+Build FAILED.
+
+C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\outputs\SecondChance\SecondChance\SecondChancePlugin.cs(36,31): error CS0122: 'ChestRevealer.RevealedObject' is inaccessible due to its protection level [C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\work\LocalAudit.csproj]
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:05.19

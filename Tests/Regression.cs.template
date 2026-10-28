@@ -1,0 +1,157 @@
+// Tests run the production methods extracted by RunRegression.ps1 against small
+// engine doubles. They check ownership/control flow, not Unity rendering or saves.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+namespace UnityEngine {
+    public class Object {
+        public bool destroyed;
+        public static implicit operator bool(Object o) => o is not null && !o.destroyed;
+        public static void Destroy(Object o) { if (o is not null) o.destroyed = true; }
+        public static GameObject Instantiate(GameObject prefab, Vector3 p, object rotation) {
+            var go = new GameObject(); go.transform.position = p;
+            if (!prefab.BadPrefab) go.Indicator = new PositionIndicator { gameObject = go };
+            return go;
+        }
+        public static T FindObjectOfType<T>() where T : class => GameEndReportPanelController.Current as T;
+    }
+}
+public struct Vector3 {
+    public float x;
+    public Vector3(float x) { this.x = x; }
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x);
+    public float sqrMagnitude => x*x;
+}
+public class Transform : UnityEngine.Object {
+    public GameObject gameObject; public Vector3 position; public object rotation;
+    public Transform(GameObject go) { gameObject = go; }
+}
+public class GameObject : UnityEngine.Object {
+    static int next; readonly int id = ++next;
+    public Transform transform; public bool activeSelf = true, Native, BadPrefab;
+    public PositionIndicator Indicator;
+    public SpriteRenderer Sprite = new();
+    public GameObject() { transform = new Transform(this); }
+    public int GetInstanceID() => id;
+    public void SetActive(bool value) { activeSelf = value; }
+    public T GetComponent<T>() where T:class => (typeof(T) == typeof(PositionIndicator) ? (object)Indicator : Sprite) as T;
+    public UnityEngine.Object GetComponent(Type type) => Native ? this : null;
+}
+public class MonoBehaviour : UnityEngine.Object {
+    public bool isActiveAndEnabled = true;
+    public GameObject gameObject = new();
+}
+public class PositionIndicator : MonoBehaviour {
+    public Transform targetTransform;
+    public GameObject insideViewObject = new();
+}
+public class SpriteRenderer { public object sprite; }
+public static class PingIndicator { public static object GetInteractableIcon(GameObject target) => new object(); }
+public class ChestRevealer { private class RevealedObject {} }
+public static class LegacyResourcesAPI {
+    public static GameObject Prefab = new();
+    public static T Load<T>(string path) where T:class => Prefab as T;
+}
+public static class InterfaceInstanceTracker<T> { public static List<T> Items = new(); public static List<T> GetInstancesList() => Items; }
+public interface IInteractable { bool ShouldShowOnScanner(); }
+public class Interactable : MonoBehaviour, IInteractable { public bool Eligible = true; public bool ShouldShowOnScanner() => Eligible; }
+public class CharacterBody : MonoBehaviour { public Health healthComponent = new(); public Vector3 corePosition; }
+public class Health : UnityEngine.Object { public bool alive = true; }
+public static class NetworkServer { public static bool active = true; }
+public class Run : UnityEngine.Object { public static Run instance = new(); public int participatingPlayerCount = 1; }
+public class Config<T> { public T Value; public Config(T value) { Value = value; } }
+public static class Mathf { public static int Max(int a, int b) => Math.Max(a,b); }
+public class Button {
+    public class ButtonClickedEvent {
+        Action action; public void AddListener(Action callback) { action += callback; }
+        public void Invoke() { action?.Invoke(); }
+    }
+}
+public class HGButton : MonoBehaviour {
+    public string name = "RespawnButton"; public bool interactable = true;
+    public Button.ButtonClickedEvent onClick = new();
+}
+public class GameEndReportPanelController : MonoBehaviour {
+    public static GameEndReportPanelController Current;
+    public HGButton[] Buttons = Array.Empty<HGButton>();
+    public T[] GetComponentsInChildren<T>(bool includeInactive) => Buttons as T[];
+}
+public static class Time { public static float time, realtimeSinceStartup; }
+public static class Logger { public static void LogInfo(string s) {} public static void LogWarning(string s) {} }
+public class Camera : MonoBehaviour { public bool enabled; }
+public sealed class TestPlugin : MonoBehaviour {
+    readonly List<PositionIndicator> _ownedRadarMarkers = new();
+    readonly HashSet<int> _radarVisibleIds = new();
+    GameObject _radarIndicatorPrefab; Type _nativeRadarMarkerType;
+    const float RadarRevealRadius = 500f;
+    float _nextRadarRefreshTime;
+    HGButton _guardedRetryButton;
+    Button.ButtonClickedEvent _originalRetryClick, _guardedRetryClick;
+    bool _pendingAutomaticRetry, _hideRetryButtonForThisDefeat;
+    float _automaticRetryRequestedAt;
+    Config<int> _maxStageRetries = new(2), _usedStageRetries = new(0);
+    GameObject _minimapPanelObject, _minimapSceneRoot;
+    Camera _minimapCamera;
+    bool _minimapRuntimeActive, _minimapDisabledAfterError, _minimapMeshDirty;
+    float _nextMinimapVisualRefreshTime, _nextMinimapScanTime;
+    /* ACTUAL METHODS */
+    static int checks;
+    static void Check(bool result, string name) {
+        if (!result) throw new Exception("FAIL: " + name);
+        Console.WriteLine("PASS: " + name); checks++;
+    }
+    public static void Main() {
+        var p = new TestPlugin(); var body = new CharacterBody();
+        var a = new Interactable();
+        InterfaceInstanceTracker<IInteractable>.Items.Add(a);
+        p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 1, "eligible target receives owned native indicator");
+        var first = p._ownedRadarMarkers[0];
+        p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 1 && p._ownedRadarMarkers[0] == first, "refresh does not duplicate indicators");
+        a.gameObject.Native = true;
+        p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0 && first.gameObject.destroyed && a.gameObject.Native, "real scanner takes precedence and remains untouched");
+        a.gameObject.Native = false;
+        p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 1, "radar returns after real scanner expires");
+        a.Eligible = false; p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "opened interactable loses owned indicator");
+        a.Eligible = true; a.gameObject.transform.position = new(501); p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "targets beyond 500 units are excluded");
+        a.gameObject.transform.position = new(500); p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 1, "500-unit boundary is included");
+        var removed = p._ownedRadarMarkers[0]; p.ClearOwnedRadarMarkers();
+        Check(!removed.gameObject.activeSelf && removed.gameObject.destroyed && p._ownedRadarMarkers.Count == 0 && p._nextRadarRefreshTime == 0, "toggle-off immediately hides and destroys owned objects");
+        a.isActiveAndEnabled = false; p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "inactive interactable is excluded");
+        a.isActiveAndEnabled = true; p.RefreshOwnedRadarMarkers(body); NetworkServer.active = false; p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "loss of server authority clears markers");
+        NetworkServer.active = true; p.RefreshOwnedRadarMarkers(body); body.healthComponent.alive = false; p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "death clears markers");
+        body.healthComponent.alive = true; p.RefreshOwnedRadarMarkers(body); a.gameObject.transform.destroyed = true; p.RefreshOwnedRadarMarkers(body);
+        Check(p._ownedRadarMarkers.Count == 0, "destroyed targets are cleaned up");
+        int loads = 0; var button = new HGButton(); bool persisted = true;
+        button.onClick.AddListener(() => { loads++; persisted &= p._usedStageRetries.Value == loads; });
+        var original = button.onClick;
+        GameEndReportPanelController.Current = new() { Buttons = new[] { button } };
+        p.GuardRetryButton(); p.GuardRetryButton();
+        p._automaticRetryRequestedAt = 0; p._pendingAutomaticRetry = true; p.TryAutomaticRetry();
+        Check(loads == 1 && p._usedStageRetries.Value == 1 && persisted && !p._pendingAutomaticRetry, "automatic retry counted exactly once before loader");
+        p._pendingAutomaticRetry = true; Time.realtimeSinceStartup = 16; p.TryAutomaticRetry(); button.onClick.Invoke();
+        Check(loads == 2 && p._usedStageRetries.Value == 2 && persisted, "manual retry after timeout is counted before loader");
+        button.onClick.Invoke();
+        Check(loads == 2 && !button.interactable && !button.gameObject.activeSelf, "third click cannot load a checkpoint");
+        p.RestoreRetryButton();
+        Check(button.onClick == original, "disabling restores original button event");
+        var replacement = new HGButton(); GameEndReportPanelController.Current.Buttons = new[] { replacement };
+        p.GuardRetryButton(); replacement.onClick.Invoke();
+        Check(loads == 2 && !replacement.gameObject.activeSelf, "recreated defeat button cannot bypass exhausted limit");
+        p._minimapPanelObject = new(); p._minimapSceneRoot = new(); p._minimapCamera = new();
+        p.ApplyMinimapRuntimeState(false);
+        Check(!p._minimapPanelObject.activeSelf && !p._minimapSceneRoot.activeSelf && !p._minimapCamera.enabled, "minimap off hides panel, root and camera");
+        p.ApplyMinimapRuntimeState(true); p._nextMinimapScanTime = 42; p.ApplyMinimapRuntimeState(true);
+        Check(p._minimapPanelObject.activeSelf && p._minimapSceneRoot.activeSelf && p._minimapCamera.enabled && p._nextMinimapScanTime == 42 && p._nextMinimapVisualRefreshTime == 0 && p._minimapMeshDirty && !p._minimapDisabledAfterError, "reenabling restores visuals without resetting scan throttle each frame");
+        Console.WriteLine($"{checks} regression checks passed (engine doubles; in-game validation still required).");
+    }
+}

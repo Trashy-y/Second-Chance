@@ -1,52 +1,53 @@
-# Second Chance — Risk of Rain 2 (SOURCE STARTER)
+# Second Chance v0.7.9 — audited experimental build
 
-Version 0.1.0 / Milestone 1: **F8 emergency unstuck**.
+Risk of Rain 2 / BepInEx 5, for local single-player use. This is a working copy of the existing Visual Studio project; the original Downloads project and installed profile were not modified.
 
-This zip contains **editable C# source**, not a compiled mod. A DLL must be built on your Windows PC using Visual Studio 2026. It has **not yet been compiled or tested in the game**; changes to game APIs may require adjustments.
+The unmodified v0.7.9 failed to compile against the installed game because `ChestRevealer.RevealedObject` is private. This patch compiles with zero warnings/errors. **In-game validation is still pending.** See [AUDIT.md](AUDIT.md) for findings, exact changes, dependencies and the test checklist.
 
-## Setup (Windows)
+## Build
 
-1. Install Visual Studio Community 2026 with the **.NET desktop development** workload.
-2. In **r2modman**, select Risk of Rain 2 and create a separate profile called `SecondChance-Dev`.
-3. In that profile install **BepInExPack**. If building hooks in later milestones, also install **HookGenPatcher** and the needed **R2API** components. Version 0.1.0 has no hooks and does not require those extra runtime packages.
-4. Extract this zip to a normal work folder, e.g. `Documents\RoR2-Modding\SecondChance-Starter` (not inside the game).
-5. Open `SecondChance\SecondChance.csproj` with Visual Studio. Allow NuGet package restore to complete. The project draws its compiler reference assemblies from NuGet rather than copying game DLLs.
-6. Choose **Build > Build Solution** (or `Ctrl+Shift+B`). If Visual Studio reports a package-restore or missing-method problem, save the exact error and fix it before continuing.
-7. From `SecondChance\bin\Debug\netstandard2.1\`, copy `SecondChance.dll` into the *test profile's* `BepInEx\plugins\SecondChance\` directory. In r2modman, find the profile location under **Settings > Browse profile folder**. Copy the `.pdb` alongside it if available (helps debugging).
-8. Add Enforcer and its dependencies to your test profile; use **Start modded**.
-9. In a private single-player run, wait until the chat reports a safe stage-start position, walk a short distance, and press **F8**. You should return to the saved start location.
-10. Do not test it for the first time during a multi-hour run. Validate it on at least two stages and with Enforcer's dash / ground slam.
+Open `SecondChance/SecondChance.csproj` in Visual Studio, or run from this directory:
 
-## How it works
+```powershell
+dotnet build .\SecondChance\SecondChance.csproj -c Release -p:NuGetAudit=false
+```
 
-- `Update()` runs once per Unity frame.
-- `Stage.instance` identifies a newly loaded stage and resets our stored coordinates.
-- `LocalUserManager.GetFirstLocalUser().cachedBody` identifies your survivor.
-- `body.characterMotor.isGrounded` tells us when the survivor is standing on terrain.
-- `body.footPosition` is recorded **only once** in a new stage after 0.30 seconds grounded. It is a practical approximation of the stage start (not an engine-provided spawn marker). If you run before it saves, it may differ slightly from the true spawn.
-- `Input.GetKeyDown(F8)` requests recovery, while `TeleportHelper.TeleportBody()` performs the actual teleport.
-- We zero out survivor velocity immediately after teleporting to avoid repeated clipping.
+Requires the installed .NET SDK (verified with 10.0.402). Plugin output targets `netstandard2.1`. There are no NuGet package dependencies or floating assembly versions. Builds use the installed game's Unity/RoR2 libraries and the profile's BepInEx/ReviveAPI DLLs; referenced libraries are not copied to output.
 
-## Limitations / safety
+Defaults match this PC:
 
-- `F8` cannot rescue a survivor who has *already died*. Death recovery is a later milestone.
-- In unusual stages or with altered characters, a safe grounded position might not be captured within the first 30 seconds. The feature then refuses to teleport rather than guessing.
-- If the game has a special stage entrance or scripted spawn, the saved first grounded point may not be usable. Test before relying on it.
-- This is built for offline/single-player use and not designed or tested for multiplayer.
-- Other mods using F8 might conflict. Change `Key` in `BepInEx/config/com.secondchance.ror2.cfg` after first launch if needed.
-- This version does not yet have automated checkpoint backups, and should not be trusted to preserve a run.
+- Game: `C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Managed`
+- Profile: `%USERPROFILE%\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-Dev2`
 
-## Planned features (not implemented yet)
+Override paths when needed:
 
-1. F8 unstuck to stage-start position — **first prototype in this zip**.
-2. Revive from Void / one-shot death near last safe death position, with brief invulnerability and unlimited uses.
-3. Regular-death restart at protected stage-start checkpoint, unlimited retries.
-4. ProperSave integration; protect a stage checkpoint separately from a Continue / Save & Quit save; explore exact mid-stage snapshots later.
-5. Minimap: fog of war ON, discovery radius **50 m**, discovered chests / shrines / teleporter ON, nearby enemies ON; map toggle M; persist exploration if mid-stage saving becomes available.
+```powershell
+dotnet build .\SecondChance\SecondChance.csproj -c Release -p:GameManagedDir="D:\Games\Risk of Rain 2\Risk of Rain 2_Data\Managed" -p:ModProfileDir="D:\Profiles\SecondChance-Dev"
+```
 
-## Sources / references
+ProperSave and RetryButton are required for stage retry behavior. Build warnings identify their absence. Runtime soft dependencies establish their loading order and log missing plugins without blocking F8. ReviveAPI remains a hard dependency. RiskOfOptions and DebugToolkit are optional and are not compiled into this mod.
 
-- Risk of Thunder First Mod: https://risk-of-thunder.github.io/R2Wiki/Mod-Creation/Getting-Started/First-Mod/
-- Assembly references: https://risk-of-thunder.github.io/R2Wiki/Mod-Creation/C%23-Programming/Assembly-References/
-- Official example plugin: https://github.com/risk-of-thunder/ExamplePlugin
-- BepInExPack: https://thunderstore.io/c/riskofrain2/p/bbepis/BepInExPack/
+## Controls and defaults
+
+- F8: captured safe spawn teleport; cancels motor velocity.
+- Void/near-full-health one-shot death: existing ReviveAPI route; 3 seconds of invulnerability on the new body.
+- Regular deaths: two stage retries per run using the existing RetryButton/ProperSave loader. Both automatic and manual clicks consume the persistent counter. Two pink HUD hearts track the balance.
+- F5: native scanner-style interactable indicators within 500 units. Off on fresh config, remembered on toggle. The inspected Dev2 profile already has radar enabled.
+- F6: experimental minimap, **off by default**. Stored `Minimap/Enabled=true` explicitly opts in on subsequent launches. The inspected Dev2 config has it false.
+- F7/F9/F10/F11: existing minimap style/zoom/surfaces/size controls while the minimap is enabled.
+
+The unfinished minimap is retained. Disabled means no map panel creation, camera creation/rendering, terrain scans, point growth or mesh rebuilds. Previously created visuals are deactivated on disable, stage exit, lost body or plugin disable. Its original shaders and terrain algorithms are unchanged.
+
+Radar uses the same game indicator prefab and icon lookup as Radar Scanner with independently owned objects. It does not add private `RevealedObject` components or modify their shared lifetime. Existing native scanner components take precedence. Cleanup affects only this mod's objects; real scanner effects may remain after F5 is turned off.
+
+## Verification and installation
+
+```powershell
+.\Tests\RunRegression.ps1
+```
+
+This runs 19 ownership, retry and minimap lifecycle checks using extracted production methods with engine doubles. It does not run Unity or load a save. Logs and assembly hashes are under `Verification/`.
+
+`dist/SecondChance.dll` and its PDB contain the verified Release build. For an in-game test, back up the profile's existing DLL and config, then replace only the existing SecondChance DLL in `BepInEx/plugins/SecondChance/`. Do not install a second copy. No installation has been performed by this audit.
+
+Git baseline: `0ee7e14`, tag `baseline-v0.7.9`. The patched changes are committed separately. Source plugin version remains `0.7.9`; use the commit and DLL SHA256 in AUDIT.md to identify this experimental patch.

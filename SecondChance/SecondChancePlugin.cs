@@ -7,7 +7,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.UI;
-using static RoR2.ChestRevealer;
 using ReviveLibrary = ReviveAPI.ReviveAPI;
 [assembly: HG.Reflection.SearchableAttribute.OptIn]
 
@@ -19,6 +18,8 @@ namespace SecondChance
         "com.brynzananas.reviveapi",
         BepInDependency.DependencyFlags.HardDependency)]
 
+    [BepInDependency("com.KingEnderBrine.ProperSave", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("Gorakh.RespawnButton", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class SecondChancePlugin : BaseUnityPlugin
     {
         public const string PluginGuid = "com.secondchance.ror2";
@@ -33,8 +34,10 @@ namespace SecondChance
         private ConfigEntry<bool> _radarRevealEnabled;
         private ConfigEntry<KeyCode> _radarToggleKey;
         private float _nextRadarRefreshTime;
-        private readonly List<RevealedObject> _ownedRadarMarkers =
-            new List<RevealedObject>();
+        private readonly List<PositionIndicator> _ownedRadarMarkers =
+            new List<PositionIndicator>();
+        private GameObject _radarIndicatorPrefab;
+        private System.Type _nativeRadarMarkerType;
         private readonly HashSet<int> _radarVisibleIds = new HashSet<int>();
         private const float RadarRevealRadius = 500f;
         private const float RadarRefreshInterval = 0.75f;
@@ -373,6 +376,7 @@ namespace SecondChance
         private bool _minimapExpanded;
         // Isolate future minimap failures so F8, revives, and retries still run.
         private bool _minimapDisabledAfterError;
+        private bool _minimapRuntimeActive;
         private const float MinimapNormalSize = 200f;
         private const float MinimapExpandedSize = 320f;
 
@@ -417,6 +421,10 @@ namespace SecondChance
         private Run _observedRun;
         private bool _hideRetryButtonForThisDefeat;
 
+        private HGButton _guardedRetryButton;
+        private Button.ButtonClickedEvent _originalRetryClick;
+        private Button.ButtonClickedEvent _guardedRetryClick;
+        private bool _watchRetryButtonForThisDefeat;
         private bool _pendingAutomaticRetry;
         private float _automaticRetryRequestedAt;
 
@@ -460,7 +468,7 @@ namespace SecondChance
                 "Stage Retry",
                 "MaximumRetries",
                 2,
-                "Maximum stage retries allowed per run."
+                new ConfigDescription("Exactly two stage retries per run.", new AcceptableValueList<int>(2))
             );
 
             _usedStageRetries = Config.Bind(
@@ -476,6 +484,10 @@ namespace SecondChance
                 "",
                 "Identifies the run associated with the retry counter."
             );
+
+            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("com.KingEnderBrine.ProperSave") ||
+                !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("Gorakh.RespawnButton"))
+                Logger.LogWarning("[RETRY] ProperSave and RetryButton must both be loaded for stage retries.");
 
             GlobalEventManager.onCharacterDeathServer += OnCharacterDeath;
 
@@ -496,6 +508,13 @@ namespace SecondChance
 
         private void Update()
         {
+            if (Run.instance && (!NetworkServer.active || Run.instance.participatingPlayerCount != 1))
+            {
+                _pendingAutomaticRetry = false;
+                _watchRetryButtonForThisDefeat = false;
+                ClearStageState();
+                return;
+            }
             if (!Run.instance)
                 _observedRun = null;
 
@@ -524,8 +543,12 @@ namespace SecondChance
                 }
 
                 _hideRetryButtonForThisDefeat = false;
+                _watchRetryButtonForThisDefeat = false;
+                _pendingAutomaticRetry = false;
             }
 
+            if (_watchRetryButtonForThisDefeat)
+                GuardRetryButton();
 
             if (_pendingAutomaticRetry)
                 TryAutomaticRetry();
@@ -536,7 +559,6 @@ namespace SecondChance
             // This early version is intentionally restricted to local solo play.
             if (!Run.instance || !Stage.instance)
             {
-                SetRetryHeartsHudVisible(false);
                 ClearStageState();
                 return;
             }
@@ -554,18 +576,41 @@ namespace SecondChance
 
             LocalUser localUser = LocalUserManager.GetFirstLocalUser();
             if (localUser == null)
+            {
+                HideOptionalVisuals();
                 return;
+            }
 
-            EnsureRetryHeartsHud(localUser);
-            RefreshRetryHeartsHud();
-            SetRetryHeartsHudVisible(true);
             CharacterBody body = localUser.cachedBody;
             if (!body)
+            {
+                HideOptionalVisuals();
                 return;
+            }
 
             if (body.master)
                 _playerMaster = body.master;
 
+            // Recovery runs first, outside optional visual code and error paths.
+            UpdateRecovery(localUser, body);
+            try
+            {
+                UpdateOptionalVisuals(localUser, body);
+            }
+            catch (System.Exception ex)
+            {
+                _radarRevealEnabled.Value = false;
+                _minimapDisabledAfterError = true;
+                HideOptionalVisuals();
+                Logger.LogError("[VISUALS] Optional visuals disabled; recovery remains active. " + ex);
+            }
+        }
+
+        private void UpdateOptionalVisuals(LocalUser localUser, CharacterBody body)
+        {
+            EnsureRetryHeartsHud(localUser);
+            RefreshRetryHeartsHud();
+            SetRetryHeartsHudVisible(true);
             // Recovery input must remain outside the experimental minimap.
             // F5 uses RoR2's own revealed-interactable markers, not raycasts.
             if (!localUser.isUIFocused && Input.GetKeyDown(_radarToggleKey.Value))
@@ -582,6 +627,7 @@ namespace SecondChance
             if (!localUser.isUIFocused && Input.GetKeyDown(_minimapToggleKey.Value))
             {
                 _minimapEnabled.Value = !_minimapEnabled.Value;
+                _minimapDisabledAfterError = false;
                 ApplyMinimapRuntimeState(_minimapEnabled.Value);
                 Chat.AddMessage("[Second Chance] Experimental minimap: " +
                     (_minimapEnabled.Value ? "ON" : "OFF") + " (F6).");
@@ -608,8 +654,7 @@ namespace SecondChance
             }
 
             // Do not merely hide the panel: stop its camera and all scans.
-            if (!_minimapEnabled.Value && _minimapSceneRoot &&
-                _minimapSceneRoot.activeSelf)
+            if (!_minimapEnabled.Value)
                 ApplyMinimapRuntimeState(false);
 
             if (_minimapEnabled.Value && !_minimapDisabledAfterError)
@@ -618,6 +663,7 @@ namespace SecondChance
                 {
                     EnsureMinimapHud(localUser);
                     EnsureMinimapScene();
+                    ApplyMinimapRuntimeState(true);
 
                     // Always use cutaway: no view-mode switching or F6 handler.
 
@@ -807,6 +853,10 @@ namespace SecondChance
             }
 
 
+        }
+
+        private void UpdateRecovery(LocalUser localUser, CharacterBody body)
+        {
             if (_currentBody != body)
             {
                 _currentBody = body;
@@ -902,72 +952,103 @@ namespace SecondChance
                 _minimapSceneRoot.SetActive(enabled);
             if (_minimapCamera)
                 _minimapCamera.enabled = enabled;
-            if (enabled)
+            if (enabled && !_minimapRuntimeActive)
             {
                 _minimapDisabledAfterError = false;
                 _minimapMeshDirty = true;
                 _nextMinimapVisualRefreshTime = 0f;
                 _nextMinimapScanTime = 0f;
             }
+            _minimapRuntimeActive = enabled;
         }
 
-        // Mimics Radar Scanner interactable icons, but the effect lasts until
-        // toggled off. Only manage markers we created; never remove vanilla
-        // scanner markers or another mod's RevealedObject components.
+        // Native scanner visuals, separately owned: never mutate the private
+        // RevealedObject component shared by real equipment and other mods.
         private void RefreshOwnedRadarMarkers(CharacterBody body)
         {
-            if (!NetworkServer.active || !body)
-                return; // The plugin's gameplay features target solo/host.
+            if (!NetworkServer.active || !body || !body.healthComponent ||
+                !body.healthComponent.alive)
+            {
+                ClearOwnedRadarMarkers();
+                return;
+            }
+            if (_nativeRadarMarkerType == null)
+                _nativeRadarMarkerType = typeof(ChestRevealer).GetNestedType(
+                    "RevealedObject", System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Public) ??
+                    throw new System.InvalidOperationException("Native scanner marker type not found.");
+            if (!_radarIndicatorPrefab)
+                _radarIndicatorPrefab = LegacyResourcesAPI.Load<GameObject>(
+                    "Prefabs/PositionIndicators/PoiPositionIndicator");
+            if (!_radarIndicatorPrefab)
+                throw new System.InvalidOperationException("Native scanner indicator prefab not found.");
 
             _radarVisibleIds.Clear();
             List<IInteractable> interactables =
                 InterfaceInstanceTracker<IInteractable>.GetInstancesList();
             if (interactables == null)
+            {
+                ClearOwnedRadarMarkers();
                 return;
-
+            }
             Vector3 origin = body.corePosition;
             float maxDistanceSq = RadarRevealRadius * RadarRevealRadius;
             for (int i = 0; i < interactables.Count; i++)
             {
                 IInteractable interactable = interactables[i];
                 MonoBehaviour component = interactable as MonoBehaviour;
-                if (!component || !component.gameObject ||
+                if (!component || !component.isActiveAndEnabled ||
                     !interactable.ShouldShowOnScanner())
                     continue;
-
                 GameObject target = component.gameObject;
-                if ((target.transform.position - origin).sqrMagnitude >
-                    maxDistanceSq)
+                if ((target.transform.position - origin).sqrMagnitude > maxDistanceSq)
+                    continue;
+                // Yield to native scanner markers without taking ownership.
+                if (target.GetComponent(_nativeRadarMarkerType))
+                    continue;
+                if (!_radarVisibleIds.Add(target.GetInstanceID()))
+                    continue;
+                if (_ownedRadarMarkers.Exists(m => m && m.targetTransform == target.transform))
                     continue;
 
-                _radarVisibleIds.Add(target.GetInstanceID());
-                if (target.GetComponent<RevealedObject>())
-                    continue; // Existing (unowned) radar marker: leave it alone.
-
-                RevealedObject marker = target.AddComponent<RevealedObject>();
-                marker.lifetime = float.PositiveInfinity;
+                GameObject indicatorObject = Instantiate(_radarIndicatorPrefab,
+                    target.transform.position, target.transform.rotation);
+                PositionIndicator marker = indicatorObject.GetComponent<PositionIndicator>();
+                if (!marker)
+                {
+                    Destroy(indicatorObject);
+                    throw new System.InvalidOperationException("Scanner prefab has no PositionIndicator.");
+                }
+                // Track before configuring so error cleanup owns partial creation too.
                 _ownedRadarMarkers.Add(marker);
+                marker.targetTransform = target.transform;
+                marker.insideViewObject.GetComponent<SpriteRenderer>().sprite =
+                    PingIndicator.GetInteractableIcon(target);
             }
-
-            // Drop markers for opened chests, gone objects, and distant targets.
             for (int i = _ownedRadarMarkers.Count - 1; i >= 0; i--)
             {
-                RevealedObject marker = _ownedRadarMarkers[i];
-                if (!marker || !marker.gameObject ||
-                    !_radarVisibleIds.Contains(marker.gameObject.GetInstanceID()))
+                PositionIndicator marker = _ownedRadarMarkers[i];
+                if (!marker || !marker.targetTransform ||
+                    !_radarVisibleIds.Contains(marker.targetTransform.gameObject.GetInstanceID()))
                 {
-                    if (marker)
-                        Destroy(marker);
+                    DestroyOwnedRadarMarker(marker);
                     _ownedRadarMarkers.RemoveAt(i);
                 }
             }
         }
 
+        private void DestroyOwnedRadarMarker(PositionIndicator marker)
+        {
+            if (!marker)
+                return;
+            marker.gameObject.SetActive(false);
+            Destroy(marker.gameObject);
+        }
+
         private void ClearOwnedRadarMarkers()
         {
-            foreach (RevealedObject marker in _ownedRadarMarkers)
-                if (marker)
-                    Destroy(marker);
+            foreach (PositionIndicator marker in _ownedRadarMarkers)
+                DestroyOwnedRadarMarker(marker);
             _ownedRadarMarkers.Clear();
             _radarVisibleIds.Clear();
             _nextRadarRefreshTime = 0f;
@@ -975,8 +1056,7 @@ namespace SecondChance
 
         private void ClearStageState()
         {
-            if (_ownedRadarMarkers.Count > 0)
-                ClearOwnedRadarMarkers();
+            HideOptionalVisuals();
             _currentStage = null;
             _currentBody = null;
             _hasSafeStageSpawn = false;
@@ -986,7 +1066,8 @@ namespace SecondChance
             _playerMaster = null;
             _waitingForRevivedBody = false;
             _reviveThisDeath = false;
-            ClearMinimapPoints();
+            try { ClearMinimapPoints(); }
+            catch (System.Exception ex) { Logger.LogError("[MINIMAP] Clear failed: " + ex); }
             _nextMinimapScanTime = 0f;
             // Start with close terrain; spread heavier scans out across
             // subsequent frames to avoid a large stage-entry frame spike.
@@ -1007,7 +1088,9 @@ namespace SecondChance
         private void OnCharacterDeath(DamageReport report)
         {
             // Only investigate deaths of our own survivor.
-            if (report == null || !_currentBody ||
+            if (!isActiveAndEnabled || !NetworkServer.active || !Run.instance ||
+                Run.instance.participatingPlayerCount != 1 ||
+                report == null || !_currentBody ||
                 report.victimBody != _currentBody)
                 return;
 
@@ -1063,6 +1146,7 @@ namespace SecondChance
             _pendingAutomaticRetry = false;
             _hideRetryButtonForThisDefeat = false;
 
+            _watchRetryButtonForThisDefeat = !_reviveThisDeath;
             if (!_reviveThisDeath)
             {
                 if (_usedStageRetries.Value < _maxStageRetries.Value)
@@ -1132,6 +1216,52 @@ namespace SecondChance
 
 
 
+        private void GuardRetryButton()
+        {
+            GameEndReportPanelController report =
+                UnityEngine.Object.FindObjectOfType<GameEndReportPanelController>();
+            if (!report)
+                return;
+            foreach (HGButton button in report.GetComponentsInChildren<HGButton>(true))
+            {
+                if (!button || button.name != "RespawnButton" || button == _guardedRetryButton)
+                    continue;
+                RestoreRetryButton();
+                _guardedRetryButton = button;
+                _originalRetryClick = button.onClick;
+                Button.ButtonClickedEvent originalClick = _originalRetryClick;
+                _guardedRetryClick = new Button.ButtonClickedEvent();
+                _guardedRetryClick.AddListener(() =>
+                {
+                    if (!isActiveAndEnabled || !Run.instance || !NetworkServer.active ||
+                        Run.instance.participatingPlayerCount != 1)
+                        return;
+                    if (GetRemainingStageRetries() <= 0)
+                    {
+                        _hideRetryButtonForThisDefeat = true;
+                        HideRetryButton();
+                        return;
+                    }
+                    // Persist before RetryButton replaces the run via ProperSave.
+                    _usedStageRetries.Value++;
+                    _pendingAutomaticRetry = false;
+                    _hideRetryButtonForThisDefeat = GetRemainingStageRetries() == 0;
+                    Logger.LogInfo("[RETRY LIMIT] Retry consumed: " + _usedStageRetries.Value + "/2");
+                    originalClick.Invoke();
+                });
+                button.onClick = _guardedRetryClick;
+            }
+        }
+
+        private void RestoreRetryButton()
+        {
+            if (_guardedRetryButton && _guardedRetryButton.onClick == _guardedRetryClick)
+                _guardedRetryButton.onClick = _originalRetryClick;
+            _guardedRetryButton = null;
+            _originalRetryClick = null;
+            _guardedRetryClick = null;
+        }
+
         private void TryAutomaticRetry()
         {
             if (Time.realtimeSinceStartup -
@@ -1161,16 +1291,15 @@ namespace SecondChance
                 {
                     _pendingAutomaticRetry = false;
 
-                    // Record this retry before loading the checkpoint.
-                    _usedStageRetries.Value++;
+                    // The guarded click counts both automatic and manual retries.
 
                     Logger.LogInfo(
                         "[AUTO RETRY] Activating RetryButton. " +
-                        "Retries used: " + _usedStageRetries.Value +
+                        "Retries used before this click: " + _usedStageRetries.Value +
                         "/" + _maxStageRetries.Value
                     );
 
-                    // Trigger the already-tested RetryButton logic.
+                    // Invoke RetryButton through the counter guard.
 
                     button.onClick.Invoke();
                     return;
@@ -1192,12 +1321,10 @@ namespace SecondChance
 
             foreach (HGButton button in buttons)
             {
-                if (button && button.name == "RespawnButton")
+                if (button && button.name == "RespawnButton" && (button.interactable || button.gameObject.activeSelf))
                 {
                     button.interactable = false;
                     button.gameObject.SetActive(false);
-
-                    _hideRetryButtonForThisDefeat = false;
 
                     Logger.LogInfo(
                         "[RETRY LIMIT] Manual RetryButton disabled."
@@ -3436,7 +3563,8 @@ namespace SecondChance
         {
             info = new ReviveLibrary.CanReviveInfo();
 
-            return Run.instance != null &&
+            return isActiveAndEnabled && _instance == this && NetworkServer.active &&
+                   Run.instance != null && Run.instance.participatingPlayerCount == 1 &&
                    Stage.instance != null &&
                    _playerMaster != null &&
                    master == _playerMaster &&
@@ -3642,8 +3770,25 @@ namespace SecondChance
             );
         }
 
+        private void HideOptionalVisuals()
+        {
+            // Cleanup failures must never prevent stage capture, F8 or revival.
+            try { ClearOwnedRadarMarkers(); }
+            catch (System.Exception ex) { Logger.LogError("[RADAR] Cleanup failed: " + ex); }
+            try { ApplyMinimapRuntimeState(false); }
+            catch (System.Exception ex) { Logger.LogError("[MINIMAP] Cleanup failed: " + ex); }
+            SetRetryHeartsHudVisible(false);
+        }
+
+        private void OnDisable()
+        {
+            RestoreRetryButton();
+            HideOptionalVisuals();
+        }
+
         private void OnDestroy()
         {
+            RestoreRetryButton();
             ClearOwnedRadarMarkers();
             GlobalEventManager.onCharacterDeathServer -= OnCharacterDeath;
             if (_instance == this)
