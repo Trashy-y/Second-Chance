@@ -1,4 +1,4 @@
-# Second Chance v0.7.10 — experimental contour minimap
+# Second Chance v0.7.11 — experimental isometric minimap
 
 Single-player Risk of Rain 2 / BepInEx 5 mod. The recovery systems from the audited v0.7.9 baseline are retained. The original Downloads project and Dev profiles are untouched; live tests use **SecondChance-ContourTest** in **Thunderstore Mod Manager**.
 
@@ -6,7 +6,7 @@ Single-player Risk of Rain 2 / BepInEx 5 mod. The recovery systems from the audi
 
 F6 toggles the minimap, which remains **disabled by default**. Explicitly enabling it is remembered in the profile config. F7 selects the retained classic view, F9 changes zoom, F10 toggles surfaces, and F11 expands the panel.
 
-The holographic view draws connected cyan elevation contours on an absolute height grid, displays alternate minor tiers (8m at the default spacing), and emphasizes 16m tiers, and simplifies detail below the display scale. It slices readable collision meshes in bounded batches and uses raycast discoveries for fog of war. An orthographic isometric camera and equal horizontal/vertical scale restore visible depth. Contours retain a nearby elevation window (24m below / 32m above the survivor), while sparse collision-mesh boundaries and sharp folds identify structures up to 72m above/below. Coplanar triangulation diagonals are discarded. Confirmed ceilings are hidden while below them. Walkable floor patches provide a quiet background. The panel is on the **upper left, below currency**, leaving objectives clear.
+The holographic view draws connected cyan elevation contours on an absolute height grid, displays alternate minor tiers (8m at the default spacing), emphasizes 16m tiers, and simplifies detail below the display scale. It slices readable collision meshes in bounded batches and uses raycast discoveries for fog of war. An orthographic isometric camera and equal horizontal/vertical scale restore visible depth. Contours retain a nearby elevation window (24m below / 32m above the survivor), while sparse collision-mesh boundaries and sharp folds identify structures up to 72m above/below. Coplanar triangulation diagonals are discarded. Confirmed ceilings are hidden while below them. Walkable floor patches provide a quiet background. The panel is on the **upper left, below currency**, leaving objectives clear.
 
 Map icons use native RoR2 ping sprites in warm ivory, revealed only after visiting nearby volumes (roughly 32m horizontally and 16m vertically). Discovery persists on return and resets at a stage change. Scanner-eligible chests, shrines, printers, teleporters and other interactables are included; opened/inactive targets are removed every half-second. Icon position follows map rotation, zoom and panel size. F5 does not control these map icons.
 
@@ -31,7 +31,7 @@ dotnet run --project .\Tests\ContourTests\ContourTests.csproj -c Release -- .\wo
 
 The plugin targets netstandard2.1 and builds against installed local game/mod assemblies, without distributing those assemblies. Override `GameManagedDir` and `ModProfileDir` MSBuild properties on another PC. The default paths match this installation's game and SecondChance-Dev2 profile.
 
-Verification: 35 contour/discovery/structure checks and 19 radar/retry/lifecycle checks pass. The latter use engine doubles. Live testing confirmed objective clearance and automatic checkpoint retry. The previous v0.7.10 live timing was 11.5ms per throttled rebuild (12.3ms maximum in that sample), reduced from approximately 71ms during development; this is not a guarantee for every stage. See `ISOMETRIC.md` for v0.7.11 changes and validation. `CONTOURS.md` records the historical v0.7.10 results.
+Verification: 35 contour/discovery/structure checks and 19 radar/retry/lifecycle checks pass. The latter use engine doubles. Live v0.7.11 testing confirmed objective clearance, discovered chest icons and removal after opening, F5/F6 toggle independence, and F8 return from a distant structure. Automatic checkpoint retry was checked in the preceding v0.7.10 pass; it was not repeated in peaceful v0.7.11 testing. The previous v0.7.10 live timing was 11.5ms per throttled rebuild (12.3ms maximum in that sample), reduced from approximately 71ms during development; this is not a guarantee for every stage. See `ISOMETRIC.md` for v0.7.11 changes and validation. `CONTOURS.md` records the historical v0.7.10 results.
 
 `sc_export_contours` writes diagnostic JSON and a PNG of the minimap RenderTexture into the active profile's BepInEx directory. It requires an enabled map and an active run.
 

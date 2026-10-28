@@ -1,6 +1,6 @@
 # v0.7.11 isometric map pass
 
-Baseline tag: `before-isometric-interactable-map` at `2ffebdf` (v0.7.10). Implementation commits: `f5b6592`, `c60d007`.
+Baseline tag: `before-isometric-interactable-map` at `2ffebdf` (v0.7.10). Implementation commits: `f5b6592`, `c60d007`, `c2a3f96`.
 
 ## Exact production changes
 
@@ -29,4 +29,20 @@ Test 1 loaded v0.7.11, SHA256 `C2BDE136DB6181150C5BD30FCC6EF3F5131BC58BA8CF166C0
 
 Revised candidate installed and launched for test 2: SHA256 `85D047EDA78362D7BF43E6448FE06451CEDA9A4995A7A1499794CE3325DD715D`.
 
-Test 2 showed stronger floor contrast and recognizable structure edges, but reached 900 structure strokes on a dense stage (147 cached meshes / 31,913 contour segments). Picture: `Verification/isometric-test2.png`. The survivor died during setup before peaceful mode was enabled; DebugToolkit respawn/peace restored it for the terrain export, with the report overlay still active. This is not a successful recovery test. A final readability patch reduces small structure edges (<6m), halves the structure/rim budgets, and skips alternating minor tiers. Live validation of that patch is ongoing. Do not interpret the automated checks as complete gameplay coverage. Installed R2API targets game 1.4.1 while this game is 1.5.0; ReviveAPI reports three existing IL-hook failures. Special-death revival remains a dependency compatibility limitation.
+Test 2 showed stronger floor contrast and recognizable structure edges, but reached 900 structure strokes on a dense stage (147 cached meshes / 31,913 contour segments). Picture: `Verification/isometric-test2.png`. The survivor died during setup before peaceful mode was enabled; DebugToolkit respawn/peace restored it for the terrain export, with the report overlay still active. This is not a successful recovery test. A final readability patch reduces small structure edges (<6m), halves the structure/rim budgets, and skips alternating minor tiers. Test 3 validated that patch as recorded below. Do not interpret the automated checks as complete gameplay coverage. Installed R2API targets game 1.4.1 while this game is 1.5.0; ReviveAPI reports three existing IL-hook failures. Special-death revival remains a dependency compatibility limitation.
+
+
+## Final candidate and live results
+
+Final tested DLL SHA256: `A1DD76E87A54C1EE032D7CA6E60973EE320D65DA60584EC72560B612563F952C`. The packaged DLL is byte-identical to the DLL loaded for test 3. No configuration that enables the minimap is included.
+
+Test 3 launched through Thunderstore with peaceful mode enabled before leaving the initial pod. On Titanic Plains (stage 2), native collision slicing reached 68 cached meshes / 156,990 cached contour segments; the 450-stroke structure render cap held. Final terrain contained 1,347 floor faces and 140 wall faces. Visited discovery volumes increased from 245 to 694 after moving to a nearby large structure and returning. These are diagnostic geometry counts, not draw-call or frame-time measurements.
+
+- The panel stayed below currency and clear of objectives. Full HUD pictures: `Verification/isometric-test3-chest-opened-hud.png`, `Verification/isometric-test3-final-hud.png`.
+- Two nearby native chest symbols appeared with F5 off. Opening the spawned $25 chest removed its icon after refresh; the other chest stayed marked. Export counts changed from 2/2 to 1/1. This directly tests chests; other object types follow the game's scanner eligibility and native ping sprites but have not each been manually exercised.
+- F6 hid the map and all map icons, then restored discovery. F5 revealed world indicators while the map was off, and a second F5 removed those indicators. Restoring F6 did not restore the F5 world reveal.
+- F8 completed with the map active, including return from (108.12,-150.49,-149.95) to the saved (-56.95,-150.25,-305.18) spawn. Both pink hearts remained visible. Recovery source comparison and 19 regression checks remain passing; special-death revival is not newly certified.
+- The game displayed approximately 59–61 FPS at the observed static views with peaceful mode enabled. This does not establish combat performance or worst-case stage timing.
+- Blue floor contrast and sparse elevation tiers improved readability. Large structure contours remain dense in overlapping areas and some raycast patches are visibly angular; this is an experimental navigation view, with partial structure coverage for unreadable shipped collision meshes.
+
+Pictures were posted in chat for each live test iteration. `isometric-test3-start.png`, `isometric-test3-titanic.png`, and `isometric-test3-final.png` are terrain RenderTexture exports, which omit the overlaid HUD interactable symbols; the `*-hud.png` pictures include them. `Verification/isometric-test3-live.log` preserves Second Chance and dependency evidence. The isolated test run was left paused in peaceful mode, with F5 off and the experimental map on for inspection.

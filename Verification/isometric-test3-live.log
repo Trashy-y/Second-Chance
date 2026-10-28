@@ -1,0 +1,23 @@
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.TeamDeathArtifactManager_OnServerCharacterDeathGlobal modifier by assembly: ReviveAPI.dll for: RoR2.Artifacts.TeamDeathArtifactManager.OnServerCharacterDeathGlobal
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.DoppelgangerInvasionManager_OnCharacterDeathGlobal modifier by assembly: ReviveAPI.dll for: RoR2.Artifacts.DoppelgangerInvasionManager.OnCharacterDeathGlobal
+[Debug  :RoR2BepInExPack] ILHook ReviveAPI.ReviveAPI.CharacterMaster_IsDeadAndOutOfLivesServer modifier by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.IsDeadAndOutOfLivesServer
+[Debug  :RoR2BepInExPack] OnHook ReviveAPI.ReviveAPI.CharacterMaster_IsExtraLifePendingServer added by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.IsExtraLifePendingServer
+[Debug  :RoR2BepInExPack] OnHook ReviveAPI.ReviveAPI.CharacterMaster_TryReviveOnBodyDeath added by assembly: ReviveAPI.dll for: RoR2.CharacterMaster.TryReviveOnBodyDeath
+[Info   :   BepInEx] Loading [Second Chance 0.7.11]
+[Info   :Second Chance] Second Chance 0.7.11 loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.
+[Info   :Second Chance] Second Chance revival test registered.
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Info   :Second Chance] [RETRY LIMIT] New run detected. Counter reset.
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   :Second Chance] [CONTOURS] Exported 131 floor faces, 86 wall faces; readable meshes 10, unreadable 0; cached native meshes 18, segments 44298; structure strokes 52; interactables 2/2; visited volumes 1715. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
+[Warning:     R2API] This version of R2API was built for build id "1.4.1", you are running "1.5.0".
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   :Second Chance] Stage starting position saved: (-56.95, -150.25, -305.18)
+[Info   :Second Chance] [CONTOURS] Exported 495 floor faces, 80 wall faces; readable meshes 11, unreadable 0; cached native meshes 20, segments 83118; structure strokes 450; interactables 2/2; visited volumes 245. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
+[Info   :Second Chance] [UNSTUCK INPUT] F8 detected at time 975.7034 | Player position: (-56.95, -150.25, -305.18)
+[Info   :Second Chance] Unstuck teleport completed.
+[Info   :Second Chance] [UNSTUCK INPUT] F8 detected at time 1051.523 | Player position: (108.12, -150.49, -149.95)
+[Info   :Second Chance] Unstuck teleport completed.
+[Info   :Second Chance] [CONTOURS] Exported 1347 floor faces, 140 wall faces; readable meshes 11, unreadable 0; cached native meshes 68, segments 156990; structure strokes 450; interactables 1/1; visited volumes 694. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
