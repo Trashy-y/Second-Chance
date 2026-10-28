@@ -101,9 +101,9 @@ namespace SecondChance
             new Color(0.018f, 0.055f, 0.064f, 1f),
             new Color(0.020f, 0.070f, 0.074f, 1f),
             new Color(0.024f, 0.065f, 0.070f, 1f),
-            new Color(0.014f, 0.046f, 0.054f, 1f), // Dark supporting terrain
-            new Color(0.018f, 0.058f, 0.062f, 1f),
-            new Color(0.020f, 0.052f, 0.060f, 1f),
+            new Color(0.09f, 0.25f, 0.32f, 1f), // Muted blue supporting terrain
+            new Color(0.12f, 0.36f, 0.40f, 1f),
+            new Color(0.20f, 0.39f, 0.41f, 1f),
             new Color(0.008f, 0.025f, 0.034f, 1f),
             new Color(0.010f, 0.033f, 0.040f, 1f),
             new Color(0.012f, 0.037f, 0.042f, 1f),
@@ -112,7 +112,7 @@ namespace SecondChance
             new Color(0.025f, 0.23f, 0.24f, 1f), // Major contour soft underlay
             new Color(0.012f, 0.14f, 0.17f, 1f), // Minor contour soft underlay
             new Color(0.006f, 0.019f, 0.030f, 1f),
-            new Color(0.018f, 0.070f, 0.067f, 1f)
+            new Color(0.13f, 0.39f, 0.37f, 1f)
         };
         private ConfigEntry<float> _minimapContourInterval;
         private readonly TerrainContours _terrainContours = new TerrainContours();
@@ -447,7 +447,7 @@ namespace SecondChance
                 KeyCode.F8,
                 "Teleport to your captured stage-start position (single player)."
             );
-            Logger.LogInfo("Second Chance 0.7.10 loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
+            Logger.LogInfo("Second Chance " + PluginVersion + " loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
 
             // These toggles are independent. When Minimap/Enabled is false,
             // no minimap HUD, camera, raycasts or terrain mesh are created.
@@ -699,7 +699,7 @@ namespace SecondChance
                     if (!localUser.isUIFocused && Input.GetKeyDown(KeyCode.F9) && _minimapCamera)
                     {
                         bool overview = _minimapCamera.orthographicSize < 9f;
-                        _minimapCamera.orthographicSize = overview ? 12f : 7f;
+                        _minimapCamera.orthographicSize = overview ? 12f : 5f;
                         RebuildMinimapMesh(body.footPosition);
                         Chat.AddMessage("[Second Chance] Minimap: " +
                             (overview ? "Overview" : "Close-up"));
@@ -1677,7 +1677,7 @@ namespace SecondChance
 
             _minimapCamera = cameraObject.AddComponent<Camera>();
             _minimapCamera.orthographic = true;
-            _minimapCamera.orthographicSize = 7f;
+            _minimapCamera.orthographicSize = 5f;
             _minimapCamera.clearFlags = CameraClearFlags.SolidColor;
             _minimapCamera.backgroundColor = new Color(0.008f, 0.018f, 0.022f, 1f);
             _minimapCamera.nearClipPlane = 0.1f;
@@ -3200,6 +3200,8 @@ namespace SecondChance
                     AppendMinimapStructureEdge);
             }
 
+            // Keep validated raycast platform rims even when native terrain is
+            // available: many shipped bridge meshes are CPU-unreadable.
             // Restore sparse platform silhouettes in Holographic style.
             // Fixed-Y elevation contours alone omit entire flat platforms,
             // since a level surface cannot cross an elevation plane.
@@ -3210,8 +3212,7 @@ namespace SecondChance
             //      excluding standalone triangles and random scan islands,
             //   4) its physical length is plausible for our 4m/12m grids.
             // The former floor-link mesh remains OFF in Holographic style.
-            if (_minimapShowFloorLinks && _minimapHolographicStyle &&
-                _nativeTerrainContours.SegmentCount == 0)
+            if (_minimapShowFloorLinks && _minimapHolographicStyle)
             {
                 // Track endpoints of edges shared by two rendered triangles.
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
@@ -3242,8 +3243,8 @@ namespace SecondChance
                     int b = (int)(edge.Key & 0xFFFFFFFFUL);
                     // Modest glow-like underlay and narrow silhouette crest.
                     // Less visually dominant than 0.7.5's exposed edges.
-                    AppendMinimapContour(a, b, 18, 0.025f, 0.024f);
-                    AppendMinimapContour(a, b, 18, 0.009f, 0.035f);
+                    AppendMinimapContour(a, b, 17, 0.035f, 0.024f);
+                    AppendMinimapContour(a, b, 16, 0.017f, 0.035f);
                     _minimapRenderedHolographicSilhouettes++;
                 }
             }
