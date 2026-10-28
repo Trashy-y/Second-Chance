@@ -22,6 +22,17 @@ class Program
         31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
     static void Main(string[] args)
     {
+        var clipper=new SurfaceClipper();
+        var clipped=clipper.Clip(new(-10,-10,-10),new(30,30,-10),new(-10,-10,30),0,12,0,12,-5,20);
+        Check(clipped.Count>=3 && clipped.All(p=>p.X>=0 && p.X<=12 && p.Z>=0 && p.Z<=12),"native surface is clipped exactly at explored cell boundaries");
+        Check(clipped.All(p=>Math.Abs(p.Y-p.X)<0.0001f),"surface clipping preserves the source slope rather than flattening terrain");
+        clipped=clipper.Clip(new(0,0,0),new(20,20,0),new(0,0,20),0,20,0,20,4,8);
+        Check(clipped.Count>=3 && clipped.All(p=>p.Y>=4 && p.Y<=8),"cutaway clips crossing faces at the elevation window");
+        Check(clipper.Clip(new(100,0,100),new(110,0,100),new(100,0,110),0,12,0,12,-5,5).Count==0,"unexplored native geometry produces no filled surface");
+        Check(clipper.Clip(new(float.NaN,0,0),new(1,0,0),new(0,0,1),0,12,0,12,-5,5).Count==0,"invalid mesh positions are rejected by the surface clipper");
+        Check(SurfaceClipper.Covers(new(0,0,0),new(12,12,0),new(0,0,12),new(3,3,3)) &&
+            !SurfaceClipper.Covers(new(0,0,0),new(12,12,0),new(0,0,12),new(3,15,3)),"fallback coverage distinguishes stacked floors at the same horizontal position");
+        Check(!SurfaceClipper.Covers(new(0,0,0),new(12,0,0),new(0,0,12),new(11,0,11)),"native triangle bounds do not fill holes outside the triangle");
         var discovery=new MapDiscovery();
         Check(!discovery.Contains(0,0,0), "unvisited stage has no known interactables");
         discovery.Visit(-2,-20,-2);

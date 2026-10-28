@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.11";
+        public const string PluginVersion = "0.7.12";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -1445,9 +1445,9 @@ namespace SecondChance
                     hearts += "\n";
 
                 if (i < remaining)
-                    hearts += "<color=#ff5f7a>♥</color>";
+                    hearts += "<color=#ff5f7a>\u2665</color>";
                 else
-                    hearts += "<color=#555555>♥</color>";
+                    hearts += "<color=#555555>\u2665</color>";
             }
 
             _retryHeartsText.text = hearts;
@@ -2834,7 +2834,7 @@ namespace SecondChance
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
                 // Skip alternating minor tiers at the compact HUD scale.
-                if (path.Level % 2 != 0) continue;
+                if (path.Level % (_nativeTerrainContours.VisibleSurfaceCount>0 ? 4 : 2) != 0) continue;
                 if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
@@ -2873,6 +2873,22 @@ namespace SecondChance
                 _minimapRenderedFloorElevationContours += segmentCount;
             }
         }
+
+        private void AppendMinimapNativeSurface(Vector3 a,Vector3 b,Vector3 c)
+        {
+            Vector3 normal=Vector3.Cross(b-a,c-a).normalized;
+            float y=(a.y+b.y+c.y)/3f-_minimapPlayerPosition.y;
+            int material=y<-12f?9:y>12f?11:10;
+            int start=_minimapVertices.Count;
+            _minimapVertices.Add(ScaleWorldPoint(a));
+            _minimapVertices.Add(ScaleWorldPoint(b));
+            _minimapVertices.Add(ScaleWorldPoint(c));
+            for(int i=0;i<3;i++) { _minimapNormals.Add(normal); _minimapUVs.Add(Vector2.zero); }
+            var triangles=_minimapTriangles[material];
+            triangles.Add(start); triangles.Add(start+1); triangles.Add(start+2);
+            triangles.Add(start+2); triangles.Add(start+1); triangles.Add(start);
+        }
+        private Vector3 _minimapPlayerPosition;
 
         private void AppendMinimapStructureEdge(Vector3 a, Vector3 b)
         {
@@ -2986,6 +3002,13 @@ namespace SecondChance
             _minimapMutedOverheadPatches = 0;
             _minimapHighlightedUnderpassPatches = 0;
 
+            _minimapPlayerPosition=playerPosition;
+            if (_minimapHolographicStyle && _minimapShowFloorLinks)
+            {
+                _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
+                _nativeTerrainContours.VisitVisibleSurfaces(playerPosition,visibleRadius,AppendMinimapNativeSurface);
+            }
+
             // Draw actual 3D triangles only where an entire scan cell
             // passed its physics checks. Sample across all discovered patches
             // so late-game scans do not erase older explored floor areas.
@@ -3048,7 +3071,7 @@ namespace SecondChance
                     // a dark roof material; the sheltered path gets teal.
                     int material = stackLayer == 2 ? 19 :
                         stackLayer == 1 ? 20 : -1;
-                    if (!_minimapHolographicStyle || stackLayer != 2)
+                    if (!_minimapHolographicStyle || (stackLayer != 2 && !_nativeTerrainContours.HasVisibleFloor(center)))
                         AppendMinimapFloorPatch(patch, band, material);
                     if (stackLayer == 2)
                         _minimapMutedOverheadPatches++;
@@ -3194,8 +3217,7 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 if (_nativeTerrainContours.SegmentCount > 0)
-                    _nativeTerrainContours.AppendVisible(_terrainContours, _minimapWorldPoints, _minimapSurfaceNormals,
-                        playerPosition, visibleRadius);
+                    _nativeTerrainContours.AppendVisible(_terrainContours, playerPosition, visibleRadius);
                 AppendContinuousTerrainContours(playerPosition);
                 _minimapStructureSegments = 0;
                 _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
@@ -3227,7 +3249,9 @@ namespace SecondChance
 
                 int eligibleSilhouettes = 0;
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
-                    if (IsValidMinimapSilhouetteEdge(edge.Key, edge.Value))
+                    if (IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) &&
+                        !_nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
+                            _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
                         eligibleSilhouettes++;
 
                 int silhouetteStride = Mathf.Max(1, Mathf.CeilToInt(
@@ -3235,7 +3259,9 @@ namespace SecondChance
                 int silhouetteSequence = 0;
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
                 {
-                    if (!IsValidMinimapSilhouetteEdge(edge.Key, edge.Value))
+                    if (!IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) ||
+                        _nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
+                            _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
                         continue;
                     if (silhouetteSequence++ % silhouetteStride != 0 ||
                         _minimapRenderedHolographicSilhouettes >=
@@ -3974,6 +4000,7 @@ namespace SecondChance
         private sealed class ContourSnapshot
         {
             public Vector3[] points;
+            public int nativeSurfaceFaces;
             public int[] floorTriangles;
             public int[] wallTriangles;
             public float interval;
@@ -4016,6 +4043,7 @@ namespace SecondChance
                 }
                 ContourSnapshot snapshot = new ContourSnapshot {
                     points = _instance._minimapWorldPoints.ToArray(),
+                    nativeSurfaceFaces = _instance._nativeTerrainContours.VisibleSurfaceCount,
                     floorTriangles = floors.ToArray(), wallTriangles = walls.ToArray(),
                     interval = _instance._minimapContourInterval.Value, player = body.footPosition,
                     nativeMeshes = _instance._nativeTerrainContours.MeshCount,
@@ -4052,7 +4080,7 @@ namespace SecondChance
                 _instance.Logger.LogInfo("[CONTOURS] Exported " + floors.Count / 3 + " floor faces, " +
                     walls.Count / 3 + " wall faces; readable meshes " + readable +
                     ", unreadable " + unreadable + "; cached native meshes " + snapshot.nativeMeshes +
-                    ", segments " + snapshot.nativeSegments + "; structure strokes " + snapshot.structureSegments +
+                    ", segments " + snapshot.nativeSegments + "; native surface faces " + snapshot.nativeSurfaceFaces + "; structure strokes " + snapshot.structureSegments +
                     "; interactables " + snapshot.visibleInteractables + "/" + snapshot.knownInteractables +
                     "; visited volumes " + snapshot.discoveredVolumes + ". " + file);
             }

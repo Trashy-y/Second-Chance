@@ -1,0 +1,31 @@
+[Info   :   BepInEx] Loading [Second Chance 0.7.12]
+[Info   :Second Chance] Second Chance 0.7.12 loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.
+[Info   :Second Chance] Second Chance revival test registered.
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 0
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   :Second Chance] Stage starting position saved: (-56.95, -150.25, -305.18)
+[Info   :Second Chance] [RECOVERY ROUTE] RETRY STAGE
+[Info   :Second Chance] [AUTO RETRY] Waiting for RetryButton. Retries remaining: 2
+[Info   :Second Chance] [DEATH CLASSIFIER] Result: ORDINARY / UNKNOWN | Health before: 38.91339 | Max health: 110 | Fatal damage: 76.42265 | Damage type: DamageType: AOE, DamageTypeExtended: Electrical, Source: NoneSpecified, DamageMacro: None | Position: (-44.18, -147.67, -283.69)
+[Info   :Second Chance] [DEATH SOURCE] Killer: Jellyfish | Inflictor: JellyfishBody(Clone) | Void Death: False
+[Info   :Second Chance] [AUTO RETRY] Activating RetryButton. Retries used before this click: 0/2
+[Info   :Second Chance] [RETRY LIMIT] Retry consumed: 1/2
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 1
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   :Second Chance] Stage starting position saved: (-56.95, -150.25, -305.18)
+[Info   :Second Chance] [RECOVERY ROUTE] RETRY STAGE
+[Info   :Second Chance] [AUTO RETRY] Waiting for RetryButton. Retries remaining: 1
+[Info   :Second Chance] [DEATH CLASSIFIER] Result: ORDINARY / UNKNOWN | Health before: 40.92241 | Max health: 110 | Fatal damage: 77.09919 | Damage type: DamageType: AOE, DamageTypeExtended: Electrical, Source: NoneSpecified, DamageMacro: None | Position: (-45.72, -147.81, -284.40)
+[Info   :Second Chance] [DEATH SOURCE] Killer: Jellyfish | Inflictor: JellyfishBody(Clone) | Void Death: False
+[Info   :Second Chance] [AUTO RETRY] Activating RetryButton. Retries used before this click: 1/2
+[Info   :Second Chance] [RETRY LIMIT] Retry consumed: 2/2
+[Info   :Second Chance] [RETRY LIMIT] Manual RetryButton disabled.
+[Info   :Second Chance] [RETRY LIMIT] Existing run restored. Retries used: 2
+[Info   :Second Chance] New stage detected. Waiting for a safe starting position.
+[Info   :Second Chance] Stage starting position saved: (-56.95, -150.25, -305.18)
+[Info   :Second Chance] [RECOVERY ROUTE] RETRY STAGE
+[Info   :Second Chance] [RETRY LIMIT] No retries remaining. Run ends.
+[Info   :Second Chance] [DEATH CLASSIFIER] Result: ORDINARY / UNKNOWN | Health before: 38.39655 | Max health: 110 | Fatal damage: 76.91177 | Damage type: DamageType: AOE, DamageTypeExtended: Electrical, Source: NoneSpecified, DamageMacro: None | Position: (-42.31, -147.31, -280.70)
+[Info   :Second Chance] [DEATH SOURCE] Killer: Jellyfish | Inflictor: JellyfishBody(Clone) | Void Death: False
+[Info   :Second Chance] [RETRY LIMIT] Manual RetryButton disabled.
+[Info   :Second Chance] [CONTOURS] Exported 767 floor faces, 140 wall faces; readable meshes 19, unreadable 0; cached native meshes 30, segments 83844; native surface faces 8328; structure strokes 180; interactables 1/1; visited volumes 385. C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx\SecondChance-contour-snapshot.json
