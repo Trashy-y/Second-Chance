@@ -14,6 +14,7 @@ namespace SecondChance
         private sealed class CachedMesh
         {
             public int Id;
+            public SourceDiagnostic Diagnostic;
             public List<Segment> Segments = new List<Segment>();
             public List<Feature> Features = new List<Feature>();
             public List<SurfaceChunkCache.Face> Faces = new List<SurfaceChunkCache.Face>();
@@ -21,6 +22,23 @@ namespace SecondChance
         private readonly Queue<CachedMesh> cached = new Queue<CachedMesh>();
         private readonly StructureEdges structureEdges = new StructureEdges();
         private int segmentCount, featureCount, faceCount, activeId;
+        [Serializable]
+        internal sealed class SourceDiagnostic
+        {
+            public int id, triangles, floors, downward;
+            public string name;
+            public float determinant;
+        }
+        private SourceDiagnostic activeDiagnostic;
+        public int SourceFaces=>faceCount;
+        public int Evictions {get;private set;}
+        public int PendingMeshes=>pending.Count+(indices==null?0:1);
+        public SourceDiagnostic[] Diagnostics()
+        {
+            var result=new List<SourceDiagnostic>();
+            foreach(var mesh in cached) result.Add(mesh.Diagnostic);
+            return result.ToArray();
+        }
         private readonly List<SurfaceChunkCache.Face> activeFaces = new List<SurfaceChunkCache.Face>();
         private readonly TerrainExploration exploration=new TerrainExploration();
         private readonly SurfaceChunkCache surfaceChunks=new SurfaceChunkCache();
@@ -28,6 +46,7 @@ namespace SecondChance
         private readonly List<Face> displayCell=new List<Face>();
         private readonly ElevationContext elevationContext=new ElevationContext();
         private float nextSurfaceRequest;
+        private bool sourcesDirty;
         public int CompletedChunks=>surfaceChunks.CompletedCount;
         public int ExploredCells=>exploration.Count;
         public bool IsExplored(Vector3 p)=>exploration.Contains(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
@@ -49,9 +68,9 @@ namespace SecondChance
 
         public void Clear(float step)
         {
-            cached.Clear(); segmentCount=0; featureCount=0; faceCount=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
+            cached.Clear(); segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
-            ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
+            ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
 
         public bool Update(Vector3 player, float step, float revealRadius, float viewRadius)
@@ -88,13 +107,14 @@ namespace SecondChance
                         Mesh mesh = collider.sharedMesh;
                         vertices = mesh.vertices; indices = mesh.triangles;
                         matrix = collider.transform.localToWorldMatrix;
+                        activeDiagnostic=new SourceDiagnostic {id=collider.GetInstanceID(),name=collider.name+"/"+mesh.name,determinant=matrix.determinant};
                         cursor = 0; activeFaces.Clear(); activeId=collider.GetInstanceID(); slicer.Clear(step); structureEdges.Clear();
                     }
                     catch (Exception) { vertices = null; indices = null; continue; }
                 }
                 if (cursor + 2 >= indices.Length)
                 {
-                    CachedMesh complete = new CachedMesh { Id=activeId };
+                    CachedMesh complete = new CachedMesh { Id=activeId,Diagnostic=activeDiagnostic };
                     slicer.VisitSegments((a,b,level) => complete.Segments.Add(new Segment { A=a, B=b, Level=level }));
                     structureEdges.Visit((a,b) => complete.Features.Add(new Feature {
                         A=new Vector3(a.X,a.Y,a.Z), B=new Vector3(b.X,b.Y,b.Z) }));
@@ -103,14 +123,17 @@ namespace SecondChance
                     segmentCount+=complete.Segments.Count; featureCount+=complete.Features.Count;
                     // Eviction allows subsequent areas and revisits to be scanned;
                     // a full cache must never permanently stop the stage scanner.
-                    while ((segmentCount>240000 || featureCount>32000 || faceCount>100000) && cached.Count>1)
+                    // The central Abyssal footprint exceeds 100k upward faces.
+                    // That former limit evicted and immediately rescanned floors
+                    // hundreds of times. 200k keeps that measured working set,
+                    // while remaining bounded (about 7.2 MB of source vertices).
+                    while ((segmentCount>240000 || featureCount>32000 || faceCount>200000) && cached.Count>1)
                     {
                         CachedMesh old=cached.Dequeue(); seen.Remove(old.Id);
+                        Evictions++;
                         segmentCount-=old.Segments.Count; featureCount-=old.Features.Count; faceCount-=old.Faces.Count;
                     }
-                    var sources=new List<IReadOnlyList<SurfaceChunkCache.Face>>();
-                    foreach(var entry in cached) sources.Add(entry.Faces);
-                    surfaceChunks.SetSources(sources);nextSurfaceRequest=0;
+                    sourcesDirty=true;
                     vertices = null; indices = null; changed = true;
                     continue;
                 }
@@ -119,11 +142,22 @@ namespace SecondChance
                 Vector3 c0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
                 // Downward-facing undersides are hidden terrain, not extra hills.
                 Vector3 normal = Vector3.Cross(b0-a0,c0-a0).normalized;
+                activeDiagnostic.triangles++;
+                if(normal.y>0.01f) activeDiagnostic.floors++;
+                else if(normal.y< -0.01f) activeDiagnostic.downward++;
                 if (normal.y >= -0.15f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
                 structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
                 if (normal.y>0.01f && activeFaces.Count<100000)
                     activeFaces.Add(new SurfaceChunkCache.Face(Point(a0),Point(b0),Point(c0)));
                 if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
+            }
+            // Publish a completed scan batch. Restarting the spatial index for
+            // every small collider can starve all floor cells during rescans.
+            if(sourcesDirty && pending.Count==0 && indices==null)
+            {
+                var sources=new List<IReadOnlyList<SurfaceChunkCache.Face>>();
+                foreach(var entry in cached) sources.Add(entry.Faces);
+                surfaceChunks.SetSources(sources);nextSurfaceRequest=0;sourcesDirty=false;
             }
             if(Time.time>=nextSurfaceRequest)
             {

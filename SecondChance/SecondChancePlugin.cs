@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.16";
+        public const string PluginVersion = "0.7.17";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -688,6 +688,7 @@ namespace SecondChance
                 try
                 {
                     EnsureMinimapHud(localUser);
+                    PositionMinimapUnderCurrency();
                     EnsureMinimapScene();
                     ApplyMinimapRuntimeState(true);
                     _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks);
@@ -1496,6 +1497,37 @@ namespace SecondChance
             if (_retryHeartsObject)
                 _retryHeartsObject.SetActive(visible);
         }
+        private readonly Vector3[] _currencyCorners=new Vector3[4];
+        private void IncludeCurrencyRect(RectTransform rect,RectTransform parent,ref float left,ref float right,ref float bottom)
+        {
+            if(!rect || !rect.gameObject.activeInHierarchy) return;
+            rect.GetWorldCorners(_currencyCorners);
+            foreach(var corner in _currencyCorners)
+            {
+                var local=parent.InverseTransformPoint(corner);
+                left=Mathf.Min(left,local.x);right=Mathf.Max(right,local.x);bottom=Mathf.Min(bottom,local.y);
+            }
+        }
+        private void PositionMinimapUnderCurrency()
+        {
+            if(!_minimapPanelObject || !_cachedMinimapHud || !_cachedMinimapHud.moneyText) return;
+            var panel=_minimapPanelObject.GetComponent<RectTransform>();
+            var parent=panel.parent as RectTransform;
+            var money=_cachedMinimapHud.moneyText.transform as RectTransform;
+            if(!parent || !money) return;
+            float left=float.MaxValue,right=float.MinValue,bottom=float.MaxValue;
+            IncludeCurrencyRect(money,parent,ref left,ref right,ref bottom);
+            if(left==float.MaxValue) return;
+            // MoneyText is on the complete MoneyRoot row, not its number label.
+            // The surrounding cluster has layout padding; use the visible row
+            // for centering, and the active coin rows only for vertical clearance.
+            float centre=(left+right)*0.5f;
+            if(_cachedMinimapHud.lunarCoinContainer) IncludeCurrencyRect(_cachedMinimapHud.lunarCoinContainer.transform as RectTransform,parent,ref left,ref right,ref bottom);
+            if(_cachedMinimapHud.voidCoinContainer) IncludeCurrencyRect(_cachedMinimapHud.voidCoinContainer.transform as RectTransform,parent,ref left,ref right,ref bottom);
+            float x=Mathf.Clamp(centre-panel.rect.width*0.5f,parent.rect.xMin+8,parent.rect.xMax-panel.rect.width-8);
+            panel.anchoredPosition=new Vector2(x-parent.rect.xMin,bottom-parent.rect.yMax-12);
+        }
+
         private void EnsureMinimapHud(LocalUser localUser)
         {
             if (_minimapRawImage)
@@ -4150,6 +4182,10 @@ namespace SecondChance
         [System.Serializable]
         private sealed class ContourSnapshot
         {
+            public NativeTerrainContours.SourceDiagnostic[] terrainSources;
+            public int sourceFaces,sourceEvictions,pendingSourceMeshes;
+            public FloorProbe[] floorProbes;
+            public string[] currencyHierarchy;
             public Vector3[] points;
             public MinimapInteractables.MarkerSnapshot[] markers;
             public float maximumIconErrorPixels;
@@ -4168,6 +4204,79 @@ namespace SecondChance
             public int discoveredVolumes;
             public int readableMeshes;
             public int unreadableMeshes;
+        }
+
+        [System.Serializable]
+        private sealed class FloorProbe
+        {
+            public Vector3 point;
+            public int colliderId;
+            public string name;
+            public float physicsNormalY,windingNormalY,determinant;
+            public bool visibleFloor;
+        }
+
+        private FloorProbe[] ProbeMinimapFloors(Vector3 player)
+        {
+            var result=new List<FloorProbe>();
+            for(int x=-4;x<=4;x++) for(int z=-4;z<=4;z++)
+            {
+                if(!Physics.Raycast(player+new Vector3(x*20,12,z*20),Vector3.down,out RaycastHit hit,1000,
+                    LayerMask.GetMask("World"),QueryTriggerInteraction.Ignore)) continue;
+                var probe=new FloorProbe {point=hit.point,colliderId=hit.collider.GetInstanceID(),name=hit.collider.name,
+                    physicsNormalY=hit.normal.y,visibleFloor=_nativeTerrainContours.HasVisibleFloor(hit.point)};
+                var collider=hit.collider as MeshCollider;
+                if(collider && collider.sharedMesh && collider.sharedMesh.isReadable && hit.triangleIndex>=0)
+                {
+                    var mesh=collider.sharedMesh;var v=mesh.vertices;var t=mesh.triangles;int i=hit.triangleIndex*3;
+                    if(i+2<t.Length)
+                    {
+                        var m=collider.transform.localToWorldMatrix;probe.determinant=m.determinant;
+                        var a=m.MultiplyPoint3x4(v[t[i]]);var b=m.MultiplyPoint3x4(v[t[i+1]]);var c=m.MultiplyPoint3x4(v[t[i+2]]);
+                        probe.windingNormalY=Vector3.Cross(b-a,c-a).normalized.y;
+                    }
+                }
+                result.Add(probe);
+            }
+            return result.ToArray();
+        }
+
+        private string[] CurrencyHierarchy()
+        {
+            var result=new List<string>();
+            if(_cachedMinimapHud && _cachedMinimapHud.moneyText)
+                for(Transform t=_cachedMinimapHud.moneyText.transform;t && result.Count<5;t=t.parent)
+                {
+                    var rect=t as RectTransform;
+                    result.Add(t.name+" "+(rect?rect.rect.ToString():""));
+                }
+            if(_cachedMinimapHud && _cachedMinimapHud.moneyText && _cachedMinimapHud.mainContainer)
+                foreach(var rect in _cachedMinimapHud.moneyText.transform.parent.GetComponentsInChildren<RectTransform>(true))
+                {
+                    if(result.Count>=40) break;
+                    rect.GetWorldCorners(_currencyCorners);
+                    var a=_cachedMinimapHud.mainContainer.transform.InverseTransformPoint(_currencyCorners[0]);
+                    var b=_cachedMinimapHud.mainContainer.transform.InverseTransformPoint(_currencyCorners[2]);
+                    result.Add(rect.name+" active="+rect.gameObject.activeInHierarchy+" corners="+a+" / "+b);
+                }
+            return result.ToArray();
+        }
+
+        [ConCommand(commandName="sc_test_position",flags=ConVarFlags.SenderMustBeServer,
+            helpText="Debug: move the solo test survivor to world x y z for repeatable map comparisons.")]
+        private static void CCTestPosition(ConCommandArgs args)
+        {
+            if(!Run.instance || Run.instance.participatingPlayerCount!=1 || args.Count!=3) return;
+            var body=LocalUserManager.GetFirstLocalUser()?.cachedBody;
+            if(!body) return;
+            var culture=System.Globalization.CultureInfo.InvariantCulture;
+            var style=System.Globalization.NumberStyles.Float;
+            if(!float.TryParse(args[0],style,culture,out float x) ||
+                !float.TryParse(args[1],style,culture,out float y) ||
+                !float.TryParse(args[2],style,culture,out float z) ||
+                float.IsNaN(x+y+z) || float.IsInfinity(x+y+z)) return;
+            TeleportHelper.TeleportBody(body,new Vector3(x,y,z),false);
+            if(body.characterMotor) body.characterMotor.velocity=Vector3.zero;
         }
 
         [ConCommand(commandName = "sc_export_contours", flags = ConVarFlags.SenderMustBeServer,
@@ -4201,6 +4310,12 @@ namespace SecondChance
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
+                    terrainSources=_instance._nativeTerrainContours.Diagnostics(),
+                    sourceFaces=_instance._nativeTerrainContours.SourceFaces,
+                    sourceEvictions=_instance._nativeTerrainContours.Evictions,
+                    pendingSourceMeshes=_instance._nativeTerrainContours.PendingMeshes,
+                    floorProbes=_instance.ProbeMinimapFloors(body.footPosition),
+                    currencyHierarchy=_instance.CurrencyHierarchy(),
                     markers=markerSnapshots,maximumIconErrorPixels=_instance._minimapInteractables.MaximumProjectionErrorPixels,
                     points = _instance._minimapWorldPoints.ToArray(),
                     completedSurfaceChunks = _instance._nativeTerrainContours.CompletedChunks,
