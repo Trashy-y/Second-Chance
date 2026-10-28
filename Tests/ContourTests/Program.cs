@@ -128,6 +128,23 @@ class Program
         discovery.Visit(0,0,0,128);Check(!discovery.Contains(240,0,0),"small radius leaves far interactables undiscovered");
         discovery.Visit(0,0,0,256);Check(discovery.Contains(240,0,0),"increasing radius while stationary immediately reveals farther interactables");
         discovery.Visit(0,0,0,64);Check(discovery.Contains(240,0,0),"reducing radius preserves already discovered interactables");
+        var frontier=new MapDiscovery();
+        var expectedVolumes=new HashSet<(int,int,int)>();
+        var visits=new[]{(0,0,0,64),(1,0,1,64),(-2,1,3,64),(-2,1,3,128),
+            (-3,7,-2,64),(200,-10,-200,64),(0,0,0,512),(1,1,1,512),(1,1,1,64)};
+        bool exactFrontier=true;
+        foreach(var v in visits)
+        {
+            frontier.Visit(v.Item1*8,v.Item2*8,v.Item3*8,v.Item4);
+            int extent=v.Item4/8;
+            for(int x=-extent;x<=extent;x++) for(int z=-extent;z<=extent;z++)
+                if(x*x+z*z<=extent*extent) for(int y=-4;y<=4;y++)
+                    expectedVolumes.Add((v.Item1+x,v.Item2+y,v.Item3+z));
+            exactFrontier &= frontier.Count==expectedVolumes.Count && expectedVolumes.All(p=>frontier.Contains(p.Item1*8,p.Item2*8,p.Item3*8));
+        }
+        Check(exactFrontier,"frontier discovery exactly matches full disks across diagonal movement, elevation, teleports and radius edits");
+        frontier.Clear();frontier.Visit(0,0,0,64);
+        Check(frontier.Count==1773,"stage reset also resets frontier subtraction history");
         var edges=new StructureEdges(); var features=new List<(P,P)>();
         edges.AddTriangle(new(0,0,0),new(10,0,0),new(10,0,10));
         edges.AddTriangle(new(0,0,0),new(10,0,10),new(0,0,10));
