@@ -1,0 +1,93 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text.Json;
+using SecondChance;
+using P = SecondChance.TerrainContours.Point;
+class Program
+{
+    static int checks;
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS: " + message); }
+    static void Pyramid(TerrainContours map, float x = 0, float floor = 0)
+    {
+        P top = new(x, floor + 16, 0);
+        P[] rim = { new(x-16,floor,-16), new(x+16,floor,-16), new(x+16,floor,16), new(x-16,floor,16) };
+        for (int i=0; i<4; i++) map.AddTriangle(rim[i], rim[(i+1)%4], top);
+    }
+    static float Height(float x, float z) =>
+        4f + 76f*(float)Math.Exp(-((x+45)*(x+45)/2300f+(z+18)*(z+18)/1700f)) +
+        56f*(float)Math.Exp(-((x-42)*(x-42)/1600f+(z-30)*(z-30)/2000f)) +
+        31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
+    static void Main(string[] args)
+    {
+        var map = new TerrainContours(); map.Clear(4); Pyramid(map); map.Stitch();
+        Check(map.Paths.Count == 3 && map.Paths.All(p=>p.Closed), "adjacent triangles form three closed elevation rings");
+        Check(map.Paths.All(p=>p.Points.Count==4), "shared endpoints connect without duplicate closing vertex");
+        Check(map.Paths.All(p=>p.Points.All(v=>v.Y==p.Level*4)), "every point lies on an absolute 4m height plane");
+        Check(map.Paths.Select(p=>p.Level).Order().SequenceEqual(new[]{1,2,3}), "exact-height triangle vertices do not punch gaps or add peak spikes");
+        int segments=map.SegmentCount; Pyramid(map); map.Stitch();
+        Check(map.Paths.Count==3, "restitching existing terrain is stable");
+        // Stitch is called after all faces; Clear restarts the graph for each rebuild.
+        map.Clear(4); Pyramid(map); Pyramid(map); map.Stitch();
+        Check(map.SegmentCount==segments && map.Paths.Count==3, "duplicate scans do not duplicate contour strokes");
+        map.Clear(4);
+        map.AddTriangle(new(0,0,0),new(16,16,0),new(16,16,16));
+        map.AddTriangle(new(0,0,0),new(16,16,16),new(0,0,16));
+        for(int x=0;x<16;x+=4) for(int z=0;z<16;z+=4) {
+            map.AddTriangle(new(x,x,z),new(x+4,x+4,z),new(x+4,x+4,z+4));
+            map.AddTriangle(new(x,x,z),new(x+4,x+4,z+4),new(x,x,z+4));
+        }
+        map.Stitch();
+        Check(map.Paths.Count==4 && map.Paths.All(p=>!p.Closed && Math.Abs(p.Length-16)<0.01),
+            "overlapping wide and fine scans union into single continuous contours");
+        map.Clear(4); Pyramid(map, -40); Pyramid(map,40); map.Stitch();
+        Check(map.Paths.Count==6 && map.Paths.All(p=>p.Closed), "disconnected terrain islands never join across undiscovered space");
+        map.Clear(4); Pyramid(map,0,-20); map.Stitch();
+        Check(map.Paths.Count==3 && map.Paths.All(p=>p.Level<0), "negative world heights retain correctly aligned levels");
+        map.Clear(4);
+        map.AddTriangle(new(0,0,0),new(0,8,1),new(0.2f,0,0)); map.Stitch();
+        Check(map.SegmentCount==1 && map.Paths[0].Length<1.5f, "sub-1.5m intersections are retained for stitching");
+        map.Clear(4); map.AddTriangle(new(0,4,0),new(20,4,0),new(0,4,20)); map.Stitch();
+        Check(map.Paths.Count==0, "flat platforms do not receive fabricated contour layers");
+        map.Clear(4); map.AddTriangle(new(0,0,0),new(0,8,10),new(10,0,0)); map.Stitch();
+        Check(map.Paths.Count==1 && !map.Paths[0].Closed, "unexplored triangle boundary remains an open path");
+        var smooth=new List<P>(); var original=map.Paths[0]; TerrainContours.Smooth(original,smooth);
+        Check(smooth[0].X==original.Points[0].X && smooth[^1].Z==original.Points[^1].Z, "rounding preserves open endpoints");
+        map.Clear(4); Pyramid(map); map.Stitch(); TerrainContours.Smooth(map.Paths[0],smooth);
+        Check(smooth.All(p=>p.Y==map.Paths[0].Level*4), "rounding cannot drift between elevation levels");
+        map.Clear(4); map.AddTriangle(new(float.NaN,0,0),new(1,8,2),new(2,0,3)); map.Stitch();
+        Check(map.Paths.Count==0, "invalid physics samples are rejected safely");
+        bool invalid=false; try { map.Clear(0); } catch(ArgumentOutOfRangeException) { invalid=true; }
+        Check(invalid,"invalid contour spacing is rejected");
+        map.Clear(4); Pyramid(map); map.Stitch(); map.Clear(8); Pyramid(map); map.Stitch();
+        Check(map.Paths.Count==1 && map.Paths[0].Points.All(p=>p.Y==8), "stage reset and spacing changes discard old topology");
+        map.Clear(1); for(int i=0;i<30000 && !map.BudgetReached;i++)
+            map.AddTriangle(new(i*3,0,0),new(i*3,8,2),new(i*3+2,0,0));
+        Check(map.BudgetReached && map.SegmentCount==TerrainContours.MaximumSegments,"extreme input obeys bounded segment budget");
+        map.Clear(4); var watch=Stopwatch.StartNew();
+        var triangles=new List<float[]>();
+        const int n=96; const float step=2.5f;
+        for(int i=0;i<n;i++) for(int j=0;j<n;j++) {
+            float x=(i-n/2)*step,z=(j-n/2)*step;
+            // Leave an undiscovered swath on one side: its contour endpoints must stay open.
+            if(x>70 && z<-30) continue;
+            P a=new(x,Height(x,z),z),b=new(x+step,Height(x+step,z),z),
+              c=new(x+step,Height(x+step,z+step),z+step),d=new(x,Height(x,z+step),z+step);
+            map.AddTriangle(a,b,c); map.AddTriangle(a,c,d);
+            triangles.Add(new[]{a.X,a.Y,a.Z,b.X,b.Y,b.Z,c.X,c.Y,c.Z});
+            triangles.Add(new[]{a.X,a.Y,a.Z,c.X,c.Y,c.Z,d.X,d.Y,d.Z});
+        }
+        map.Stitch(); watch.Stop();
+        Check(map.Paths.Count>15 && map.Paths.Any(p=>p.Closed) && map.Paths.Any(p=>!p.Closed),"curved multi-hill terrain produces continuous rings and open fog edges");
+        Check(!map.BudgetReached,"representative 96x96 terrain stays inside geometry budget");
+        var export=map.Paths.Select(path=>{
+            var points=new List<P>(); TerrainContours.Smooth(path,points);
+            return new {path.Level,path.Closed,path.Length,Points=points.Select(p=>new[]{p.X,p.Y,p.Z}).ToArray()};
+        }).ToArray();
+        Directory.CreateDirectory(args[0]);
+        File.WriteAllText(Path.Combine(args[0],"contours.json"),JsonSerializer.Serialize(new{Paths=export,Triangles=triangles}));
+        Console.WriteLine($"{checks} contour checks passed. Synthetic terrain: {triangles.Count} triangles, {map.SegmentCount} segments, {map.Paths.Count} paths, {watch.Elapsed.TotalMilliseconds:F2} ms (desktop .NET, not Unity).");
+    }
+}
