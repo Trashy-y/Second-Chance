@@ -116,6 +116,7 @@ namespace SecondChance
         };
         private ConfigEntry<float> _minimapContourInterval;
         private readonly TerrainContours _terrainContours = new TerrainContours();
+        private readonly NativeTerrainContours _nativeTerrainContours = new NativeTerrainContours();
         private readonly List<TerrainContours.Point> _smoothedContour = new List<TerrainContours.Point>();
         private readonly List<Vector3> _contourPositions = new List<Vector3>();
         private readonly List<Vector3> _contourSides = new List<Vector3>();
@@ -728,6 +729,10 @@ namespace SecondChance
                         Chat.AddMessage("[Second Chance] Map panel: " +
                             (_minimapExpanded ? "Expanded" : "Compact"));
                     }
+
+                    if (_minimapHolographicStyle && _nativeTerrainContours.Update(
+                        body.footPosition, _minimapContourInterval.Value))
+                        _minimapMeshDirty = true;
 
                     if (_minimapRawImage && _minimapTexture &&
                         _minimapRawImage.texture != _minimapTexture)
@@ -2741,6 +2746,7 @@ namespace SecondChance
         private void ClearMinimapPoints()
         {
             _terrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
+            _nativeTerrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
             _minimapContourPathsRendered = 0;
             _minimapPointIndices.Clear();
             _minimapLowestWalkableByColumn.Clear();
@@ -2970,6 +2976,7 @@ namespace SecondChance
                         // Slice every visible validated face BEFORE fill sampling;
                         // striding triangles must never punch gaps in a contour.
                         if (_minimapHolographicStyle &&
+                            _nativeTerrainContours.SegmentCount == 0 &&
                             GetMinimapOverhangLayer(center, playerPosition.y) != 2)
                             AddContourTriangle(patch.A, patch.B, patch.C);
                     }
@@ -3053,7 +3060,7 @@ namespace SecondChance
                         else
                         {
                             visibleWalls++;
-                            if (_minimapHolographicStyle)
+                            if (_minimapHolographicStyle && _nativeTerrainContours.SegmentCount == 0)
                             {
                                 AddContourTriangle(patch.A, patch.B, patch.C);
                                 AddContourTriangle(patch.A, patch.C, patch.D);
@@ -3151,7 +3158,12 @@ namespace SecondChance
             }
 
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
+            {
+                if (_nativeTerrainContours.SegmentCount > 0)
+                    _nativeTerrainContours.AppendVisible(_terrainContours, _minimapWorldPoints,
+                        playerPosition, visibleRadius);
                 AppendContinuousTerrainContours(playerPosition);
+            }
 
             // Restore sparse platform silhouettes in Holographic style.
             // Fixed-Y elevation contours alone omit entire flat platforms,
@@ -3163,7 +3175,8 @@ namespace SecondChance
             //      excluding standalone triangles and random scan islands,
             //   4) its physical length is plausible for our 4m/12m grids.
             // The former floor-link mesh remains OFF in Holographic style.
-            if (_minimapShowFloorLinks && _minimapHolographicStyle)
+            if (_minimapShowFloorLinks && _minimapHolographicStyle &&
+                _nativeTerrainContours.SegmentCount == 0)
             {
                 // Track endpoints of edges shared by two rendered triangles.
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
@@ -3927,6 +3940,8 @@ namespace SecondChance
             public int[] wallTriangles;
             public float interval;
             public Vector3 player;
+            public int nativeMeshes;
+            public int nativeSegments;
             public int readableMeshes;
             public int unreadableMeshes;
         }
@@ -3961,13 +3976,37 @@ namespace SecondChance
                     points = _instance._minimapWorldPoints.ToArray(),
                     floorTriangles = floors.ToArray(), wallTriangles = walls.ToArray(),
                     interval = _instance._minimapContourInterval.Value, player = body.footPosition,
+                    nativeMeshes = _instance._nativeTerrainContours.MeshCount,
+                    nativeSegments = _instance._nativeTerrainContours.SegmentCount,
                     readableMeshes = readable, unreadableMeshes = unreadable
                 };
                 string file = System.IO.Path.Combine(Paths.BepInExRootPath, "SecondChance-contour-snapshot.json");
                 System.IO.File.WriteAllText(file, JsonUtility.ToJson(snapshot));
+                // Capture the mod's own RenderTexture, not the desktop or game HUD.
+                if (_instance._minimapTexture && _instance._minimapCamera)
+                {
+                    RenderTexture previous = RenderTexture.active;
+                    Texture2D capture = null;
+                    try
+                    {
+                        _instance._minimapCamera.Render();
+                        RenderTexture.active = _instance._minimapTexture;
+                        capture = new Texture2D(_instance._minimapTexture.width,
+                            _instance._minimapTexture.height, TextureFormat.RGB24, false);
+                        capture.ReadPixels(new Rect(0, 0, capture.width, capture.height), 0, 0);
+                        capture.Apply();
+                        System.IO.File.WriteAllBytes(System.IO.Path.ChangeExtension(file, ".png"), capture.EncodeToPNG());
+                    }
+                    finally
+                    {
+                        RenderTexture.active = previous;
+                        if (capture) Destroy(capture);
+                    }
+                }
                 _instance.Logger.LogInfo("[CONTOURS] Exported " + floors.Count / 3 + " floor faces, " +
                     walls.Count / 3 + " wall faces; readable meshes " + readable +
-                    ", unreadable " + unreadable + ". " + file);
+                    ", unreadable " + unreadable + "; cached native meshes " + snapshot.nativeMeshes +
+                    ", segments " + snapshot.nativeSegments + ". " + file);
             }
             catch (System.Exception ex)
             { _instance.Logger.LogError("[CONTOURS] Diagnostic export failed: " + ex); }

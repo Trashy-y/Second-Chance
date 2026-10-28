@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SecondChance
+{
+    // Slice readable collision geometry incrementally. No objects, materials or
+    // game meshes are modified. Raycast discoveries still determine fog of war.
+    internal sealed class NativeTerrainContours
+    {
+        private struct Segment { public TerrainContours.Point A, B; public int Level; }
+        private readonly List<Segment> segments = new List<Segment>();
+        private readonly HashSet<int> seen = new HashSet<int>();
+        private readonly Queue<MeshCollider> pending = new Queue<MeshCollider>();
+        private readonly HashSet<Vector2Int> discovered = new HashSet<Vector2Int>();
+        private readonly TerrainContours slicer = new TerrainContours();
+        private Vector3[] vertices;
+        private int[] indices;
+        private Matrix4x4 matrix;
+        private int cursor;
+        private float interval, nextQuery;
+        public int SegmentCount => segments.Count;
+        public int MeshCount { get; private set; }
+
+        public void Clear(float step)
+        {
+            segments.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
+            vertices = null; indices = null; cursor = 0; interval = step;
+            nextQuery = 0; MeshCount = 0; slicer.Clear(step);
+        }
+
+        public bool Update(Vector3 player, float step)
+        {
+            if (interval != step) Clear(step);
+            if (Time.time >= nextQuery)
+            {
+                nextQuery = Time.time + 2f;
+                foreach (Collider collider in Physics.OverlapSphere(player, 180f,
+                    LayerMask.GetMask("World"), QueryTriggerInteraction.Ignore))
+                {
+                    MeshCollider mesh = collider as MeshCollider;
+                    if (mesh && mesh.sharedMesh && mesh.sharedMesh.isReadable &&
+                        seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
+                }
+            }
+            bool changed = false;
+            // Hard cap plus elapsed-time cap limits optional work per frame.
+            float start = Time.realtimeSinceStartup;
+            for (int budget = 0; budget < 2048 && segments.Count < 180000; budget++)
+            {
+                if (indices == null)
+                {
+                    if (pending.Count == 0) break;
+                    MeshCollider collider = pending.Dequeue();
+                    if (!collider || !collider.enabled || !collider.sharedMesh) continue;
+                    try
+                    {
+                        Mesh mesh = collider.sharedMesh;
+                        vertices = mesh.vertices; indices = mesh.triangles;
+                        matrix = collider.transform.localToWorldMatrix;
+                        cursor = 0; slicer.Clear(step);
+                    }
+                    catch (Exception) { vertices = null; indices = null; continue; }
+                }
+                if (cursor + 2 >= indices.Length || slicer.BudgetReached)
+                {
+                    slicer.VisitSegments((a,b,level) => segments.Add(new Segment { A=a, B=b, Level=level }));
+                    vertices = null; indices = null; MeshCount++; changed = true;
+                    continue;
+                }
+                Vector3 a0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
+                Vector3 b0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
+                Vector3 c0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
+                slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
+                if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
+            }
+            return changed;
+        }
+
+        private static TerrainContours.Point Point(Vector3 p) => new TerrainContours.Point(p.x,p.y,p.z);
+        private static Vector2Int Cell(float x,float z) => new Vector2Int(Mathf.FloorToInt(x/12f),Mathf.FloorToInt(z/12f));
+        public void AppendVisible(TerrainContours target, List<Vector3> samples, Vector3 player, float radius)
+        {
+            discovered.Clear();
+            foreach (Vector3 sample in samples) discovered.Add(Cell(sample.x,sample.z));
+            float radiusSquared = radius*radius;
+            foreach (Segment segment in segments)
+            {
+                float dx=segment.B.X-segment.A.X, dz=segment.B.Z-segment.A.Z;
+                // Split only at fog boundaries. Shared endpoints remain exact,
+                // so fully discovered triangles stitch across collider seams.
+                int count=Mathf.Max(1,Mathf.CeilToInt(Mathf.Sqrt(dx*dx+dz*dz)/4f));
+                count=Mathf.Min(count,512);
+                for (int i=0;i<count;i++)
+                {
+                    float t0=(float)i/count,t1=(float)(i+1)/count,tm=(t0+t1)*0.5f;
+                    float x=segment.A.X+dx*tm,z=segment.A.Z+dz*tm;
+                    float px=x-player.x,pz=z-player.z;
+                    if(px*px+pz*pz>radiusSquared || !discovered.Contains(Cell(x,z))) continue;
+                    target.AddSegment(new TerrainContours.Point(segment.A.X+dx*t0,segment.A.Y,segment.A.Z+dz*t0),
+                        new TerrainContours.Point(segment.A.X+dx*t1,segment.A.Y,segment.A.Z+dz*t1),segment.Level);
+                    if(target.BudgetReached) return;
+                }
+            }
+        }
+    }
+}

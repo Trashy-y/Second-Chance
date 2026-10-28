@@ -1,3 +1,18 @@
+# Second Chance v0.7.10 — contour development build
+
+The current source adds continuous cyan height contours to the optional F6 minimap. This remains experimental and disabled by default. Launch modded tests through **Thunderstore Mod Manager**, using the isolated **SecondChance-ContourTest** profile.
+
+The contour engine slices terrain at 4m intervals, joins shared endpoints, removes duplicate strokes, rounds corners, and emphasizes every fourth elevation. Readable native collision meshes are processed in bounded batches; raycast discoveries mask unexplored regions. The classic map and raycast reconstruction are retained. F8, radar and recovery logic are separate from this work.
+
+Build: `dotnet build .\SecondChance\SecondChance.csproj -c Release`. Latest build: zero warnings and errors. The 20 contour topology checks and 19 recovery/radar/lifecycle engine-double checks pass. These checks do not prove in-game appearance or ReviveAPI compatibility.
+
+**Live visual verification is in progress.** Earlier raycast-only contours were visibly fragmented. A live export found 32 readable nearby collider meshes, motivating the native geometry implementation. Do not treat the older `dist/` binaries or audit ZIP as v0.7.10 releases.
+
+`sc_export_contours` exports diagnostic JSON and the minimap's own PNG to the test profile's BepInEx folder. It is available only with an active run and enabled minimap.
+
+The v0.7.9 audit below is historical; its installation and validation status describe that earlier build.
+
+---
 # Second Chance v0.7.9 — audited experimental build
 
 Risk of Rain 2 / BepInEx 5, for local single-player use. This is a working copy of the existing Visual Studio project; the original Downloads project and installed profile were not modified.

@@ -146,8 +146,15 @@ namespace SecondChance
             return index;
         }
 
-        private void AddSegment(Point a, Point b, int level)
+        internal void VisitSegments(Action<Point, Point, int> visitor)
         {
+            foreach (Edge edge in edges)
+                visitor(nodes[edge.A].Position, nodes[edge.B].Position, nodes[edge.A].Level);
+        }
+
+        internal void AddSegment(Point a, Point b, int level)
+        {
+            if (BudgetReached || !Finite(a) || !Finite(b)) return;
             float dx = a.X - b.X, dz = a.Z - b.Z;
             if (dx * dx + dz * dz < 0.000001f) return;
             int first = GetNode(a, level), second = GetNode(b, level);
