@@ -84,7 +84,7 @@ namespace SecondChance
                     // Old generation records must not keep replaced face lists alive indefinitely.
                     if(eviction.Count>complete.Count*2+64)
                     {eviction.Clear();foreach(var pair in complete) eviction.Enqueue((pair.Key,pair.Value));}
-                    while((storedFaces>240000 || complete.Count>1024) && eviction.Count>0)
+                    while((storedFaces>240000 || complete.Count>2048) && eviction.Count>0)
                     {
                         var item=eviction.Dequeue();
                         if(complete.TryGetValue(item.Key,out var entry) && ReferenceEquals(entry,item.Value))

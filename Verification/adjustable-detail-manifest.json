@@ -1,0 +1,17 @@
+{
+  "version": "0.7.15",
+  "dllSha256": "ACEE9749D0AFA0DB5BE63575781859EF805BC8996F89ED90036E14602E950387",
+  "releaseBuild": {
+    "warnings": 0,
+    "errors": 0
+  },
+  "terrainChecks": 79,
+  "regressionChecks": 20,
+  "cachedRendererChecks": 8,
+  "liveStatus": "Final candidate launched through Thunderstore; F6 hide/reenable, F9 zoom, F11 expansion passed",
+  "nativeSurfaceFaces": 41444,
+  "completeChunks": 835,
+  "iconErrorPixels": 0.02,
+  "worstCpuSliceMilliseconds": 6.6,
+  "limitations": "Sustained walking performance and stage recognition require further user gameplay feedback; installed ReviveAPI compatibility warnings remain."
+}

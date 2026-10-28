@@ -10,7 +10,7 @@ namespace SecondChance
     {
         private struct Segment { public TerrainContours.Point A, B; public int Level; }
         private struct Feature { public Vector3 A, B; }
-        private struct Face { public Vector3 A, B, C; }
+        internal struct Face { public Vector3 A, B, C; }
         private sealed class CachedMesh
         {
             public int Id;
@@ -53,13 +53,13 @@ namespace SecondChance
             ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
 
-        public bool Update(Vector3 player, float step)
+        public bool Update(Vector3 player, float step, float revealRadius, float viewRadius)
         {
             if (interval != step) Clear(step);
             if (Time.time >= nextQuery)
             {
                 nextQuery = Time.time + 2f;
-                foreach (Collider collider in Physics.OverlapSphere(player, 180f,
+                foreach (Collider collider in Physics.OverlapSphere(player, Mathf.Max(180f,viewRadius+24f),
                     LayerMask.GetMask("World"), QueryTriggerInteraction.Ignore))
                 {
                     MeshCollider mesh = collider as MeshCollider;
@@ -67,6 +67,7 @@ namespace SecondChance
                         seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
                 }
             }
+            exploration.RevealRadius=revealRadius;
             bool changed = exploration.Visit(player.x,player.z);
             // Hard cap plus elapsed-time cap limits optional work per frame.
             float start = Time.realtimeSinceStartup;
@@ -121,7 +122,7 @@ namespace SecondChance
             }
             if(Time.time>=nextSurfaceRequest)
             {
-                exploration.Visible(player.x,player.z,145f,visibleCells);
+                exploration.Visible(player.x,player.z,viewRadius,visibleCells);
                 surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.15f;
             }
             start=Time.realtimeSinceStartup;
@@ -201,7 +202,7 @@ namespace SecondChance
                 ceilingCache[cell]=height=cutaway.Ceiling(cell.x,cell.y,player.y);
             return height;
         }
-        public IEnumerable<int> BuildVisibleSurfaces(Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
+        public IEnumerable<int> BuildVisibleSurfaces(Vector3 player,float radius,Action<int,int,IReadOnlyList<Face>> visitor)
         {
             visibleFloors.Clear();VisibleSurfaceCount=0;
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
@@ -211,7 +212,7 @@ namespace SecondChance
             {
                 yield return 0;
                 var faces=surfaceChunks.Get(key);
-                if(faces==null) continue; // Validated fallback remains until this whole cell is ready.
+                if(faces==null) {visitor(key.X,key.Z,null);continue;} // Retain previous complete display cell.
                 Vector2Int cell=new Vector2Int(key.X,key.Z);
                 displayCell.Clear();
                 int work=0;
@@ -220,9 +221,8 @@ namespace SecondChance
                     if ((work++ & 31)==0) yield return 0;
                     cutaway.VisitClipped(face.A,face.B,face.C,key.X,key.Z,player.y,Ceiling(cell,player),collect);
                 }
-                if(VisibleSurfaceCount+displayCell.Count>24000) continue; // Defer the whole cell.
                 visibleFloors.Add(cell,new List<Face>(displayCell));
-                foreach(var face in displayCell) {visitor(face.A,face.B,face.C);VisibleSurfaceCount++;}
+                visitor(key.X,key.Z,displayCell);VisibleSurfaceCount+=displayCell.Count;
             }
         }
         public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)

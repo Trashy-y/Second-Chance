@@ -24,12 +24,14 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.14";
+        public const string PluginVersion = "0.7.15";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
         private ConfigEntry<KeyCode> _unstuckKey;
         private ConfigEntry<bool> _minimapEnabled;
+        private ConfigEntry<float> _minimapRevealRadius;
+        private ConfigEntry<KeyCode> _minimapRadiusDecreaseKey, _minimapRadiusIncreaseKey;
         private ConfigEntry<KeyCode> _minimapToggleKey;
         private ConfigEntry<bool> _radarRevealEnabled;
         private ConfigEntry<KeyCode> _radarToggleKey;
@@ -414,6 +416,7 @@ namespace SecondChance
         private float _nextMinimapVisualRefreshTime;
         private bool _minimapMeshDirty;
         private IEnumerator<int> _minimapBuild;
+        private MinimapSurfaceRenderer _minimapSurfaceRenderer;
         private float _minimapBuildCpuMs, _minimapWorstSliceMs;
         private Vector3 _minimapBuildPosition;
         private int _minimapMeshBuildCount;
@@ -457,6 +460,11 @@ namespace SecondChance
                 "Minimap", "Enabled", false,
                 "Enable the experimental 3D terrain minimap. Off by default. Toggle with F6."
             );
+            _minimapRevealRadius = Config.Bind("Minimap", "RevealRadiusMeters", 256f,
+                new ConfigDescription("Persistent terrain and interactable reveal radius. [ decreases / ] increases by 64m while the map is enabled. F9 changes visible zoom.",
+                    new AcceptableValueRange<float>(64f,512f)));
+            _minimapRadiusDecreaseKey = Config.Bind("Minimap","RadiusDecreaseKey",KeyCode.LeftBracket,"Decrease reveal radius by 64m.");
+            _minimapRadiusIncreaseKey = Config.Bind("Minimap","RadiusIncreaseKey",KeyCode.RightBracket,"Increase reveal radius by 64m.");
             _minimapToggleKey = Config.Bind(
                 "Minimap", "ToggleKey", KeyCode.F6,
                 "Show or completely pause the experimental 3D terrain minimap."
@@ -681,8 +689,21 @@ namespace SecondChance
                     EnsureMinimapHud(localUser);
                     EnsureMinimapScene();
                     ApplyMinimapRuntimeState(true);
+                    _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks);
 
                     // Always use cutaway: no view-mode switching or F6 handler.
+
+                    if (!localUser.isUIFocused)
+                    {
+                        int radiusStep=(Input.GetKeyDown(_minimapRadiusIncreaseKey.Value)?1:0)-
+                            (Input.GetKeyDown(_minimapRadiusDecreaseKey.Value)?1:0);
+                        if(radiusStep!=0)
+                        {
+                            _minimapRevealRadius.Value=Mathf.Clamp(_minimapRevealRadius.Value+radiusStep*64f,64f,512f);
+                            _minimapMeshDirty=true;
+                            Chat.AddMessage("[Second Chance] Reveal radius: "+_minimapRevealRadius.Value.ToString("F0")+"m. [ / ] adjust; F9 zooms.");
+                        }
+                    }
 
                     // F7 compares our stable classic rendering with the holographic
                     // palette, layered terrain outlines, and distance guides.
@@ -735,7 +756,8 @@ namespace SecondChance
                     }
 
                     if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
-                        body.footPosition, _minimapContourInterval.Value))
+                        body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
+                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f))
                         _minimapMeshDirty = true;
 
                     if (_minimapRawImage && _minimapTexture &&
@@ -881,7 +903,7 @@ namespace SecondChance
             {
                 LocalUser user=LocalUserManager.GetFirstLocalUser();
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
-                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody);
+                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value);
             }
             catch(System.Exception ex)
             {
@@ -1632,6 +1654,7 @@ namespace SecondChance
                 _minimapTerrainMaterials[i] = new Material(terrainShader);
             }
             terrainRenderer.sharedMaterials = _minimapTerrainMaterials;
+            _minimapSurfaceRenderer=new MinimapSurfaceRenderer(_minimapPointsHolder,_minimapTerrainMaterials);
             ApplyMinimapVisualStyle();
 
             terrainRenderer.shadowCastingMode =
@@ -2780,6 +2803,7 @@ namespace SecondChance
         private void ClearMinimapPoints()
         {
             CancelMinimapBuild();
+            _minimapSurfaceRenderer?.Clear();
             _minimapInteractables.Clear();
             _minimapStructureSegments = 0;
             _terrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
@@ -2850,15 +2874,16 @@ namespace SecondChance
                 int major = (b.Level % 4 == 0).CompareTo(a.Level % 4 == 0);
                 return major != 0 ? major : b.Length.CompareTo(a.Length);
             });
-            Vector3 facing = _minimapPointsHolder.InverseTransformDirection(
-                -_minimapCamera.transform.forward).normalized;
+            // Height contours lie on horizontal planes. A stable up-facing ribbon
+            // remains visible as the map rotates, without rebuilding on heading changes.
+            Vector3 facing = Vector3.up;
             int segmentsLeft = MaxContourRibbonSegments;
             _minimapRenderedFloorElevationContours = 0;
             _minimapRenderedWallElevationContours = 0;
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
                 // Skip alternating minor tiers at the compact HUD scale.
-                if (path.Level % (_nativeTerrainContours.VisibleSurfaceCount>0 ? 4 : 2) != 0) continue;
+                if (path.Level % 2 != 0) continue;
                 if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
@@ -2925,18 +2950,25 @@ namespace SecondChance
 
         private void AppendMinimapStructureEdge(Vector3 a, Vector3 b)
         {
-            // Two camera-facing ribbons, using the existing terrain materials.
-            // No fills: bridges and arches remain legible above the floor.
-            Vector3 normal = _minimapPointsHolder.InverseTransformDirection(
-                -_minimapCamera.transform.forward).normalized;
+            // Crossed world-aligned ribbons retain structure edges from every
+            // heading. A camera-facing ribbon baked at the last rebuild can turn
+            // edge-on and disappear while the pivot rotates.
             Vector3 p0 = ScaleWorldPoint(a), p1 = ScaleWorldPoint(b);
-            Vector3 side = Vector3.Cross(p1 - p0, normal).normalized;
-            if (side.sqrMagnitude < 0.001f) return;
+            Vector3 direction=(p1-p0).normalized;
+            Vector3 side=Vector3.Cross(direction,Vector3.up);
+            if(side.sqrMagnitude<0.001f) side=Vector3.Cross(direction,Vector3.right);
+            if(side.sqrMagnitude<0.001f) return;
+            side.Normalize();
             _contourPositions.Clear(); _contourSides.Clear();
             _contourPositions.Add(p0); _contourPositions.Add(p1);
-            _contourSides.Add(side); _contourSides.Add(side);
-            AppendContourRibbon(false, normal, 0.043f, 17, 0.03f);
-            AppendContourRibbon(false, normal, 0.018f, 15, 0.035f);
+            for(int plane=0;plane<2;plane++)
+            {
+                Vector3 normal=Vector3.Cross(direction,side).normalized;
+                _contourSides.Clear();_contourSides.Add(side);_contourSides.Add(side);
+                AppendContourRibbon(false,normal,0.043f,17,0.03f);
+                AppendContourRibbon(false,normal,0.018f,15,0.035f);
+                side=normal;
+            }
             _minimapStructureSegments++;
         }
 
@@ -3078,8 +3110,11 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
-                foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,AppendMinimapNativeSurface))
+                _minimapSurfaceRenderer.Begin();
+                foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
+                    (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale)))
                     yield return step;
+                _minimapSurfaceRenderer.End();
             }
 
             yield return 0;
@@ -3338,9 +3373,7 @@ namespace SecondChance
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
                     if (_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key >> 32)]) &&
                         _nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)]) &&
-                        IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) &&
-                        !_nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
-                            _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
+                        IsValidMinimapSilhouetteEdge(edge.Key, edge.Value))
                         eligibleSilhouettes++;
 
                 int silhouetteStride = Mathf.Max(1, Mathf.CeilToInt(
@@ -3350,9 +3383,7 @@ namespace SecondChance
                 {
                     if (!_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key >> 32)]) ||
                         !_nativeTerrainContours.IsExplored(_minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)]) ||
-                        !IsValidMinimapSilhouetteEdge(edge.Key, edge.Value) ||
-                        _nativeTerrainContours.HasVisibleFloor((_minimapWorldPoints[(int)(edge.Key >> 32)]+
-                            _minimapWorldPoints[(int)(edge.Key & 0xFFFFFFFFUL)])*0.5f))
+                        !IsValidMinimapSilhouetteEdge(edge.Key, edge.Value))
                         continue;
                     if (silhouetteSequence++ % silhouetteStride != 0 ||
                         _minimapRenderedHolographicSilhouettes >=
@@ -4138,7 +4169,7 @@ namespace SecondChance
                     if (meshCollider.sharedMesh.isReadable) readable++; else unreadable++;
                 }
                 _instance._minimapInteractables.Update(_instance._minimapRawImage,_instance._minimapCamera,
-                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body);
+                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body,_instance._minimapRevealRadius.Value);
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
@@ -4209,6 +4240,8 @@ namespace SecondChance
 
         private void OnDestroy()
         {
+            CancelMinimapBuild();
+            _minimapSurfaceRenderer?.Clear();
             _minimapInteractables.Clear();
             RestoreRetryButton();
             ClearOwnedRadarMarkers();

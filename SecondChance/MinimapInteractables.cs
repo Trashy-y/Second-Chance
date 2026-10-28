@@ -41,7 +41,7 @@ namespace SecondChance
             markers.Clear(); VisibleCount=0;
         }
         public void Update(RawImage rawImage, Camera camera, Transform terrain,
-            Func<Vector3,Vector3> scale, CharacterBody body)
+            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius)
         {
             if (!rawImage || !camera || !terrain || !body) return;
             RectTransform imageRect=rawImage.rectTransform;
@@ -49,7 +49,7 @@ namespace SecondChance
             if (Time.time >= nextRefresh)
             {
                 nextRefresh = Time.time + 0.2f;
-                Vector3 p=body.footPosition; discovery.Visit(p.x,p.y,p.z);
+                Vector3 p=body.footPosition; discovery.Visit(p.x,p.y,p.z,revealRadius);
                 Refresh();
             }
             VisibleCount=0;

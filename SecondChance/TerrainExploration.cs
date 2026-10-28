@@ -5,10 +5,10 @@ namespace SecondChance
     internal sealed class TerrainExploration
     {
         public const float CellSize=12f;
-        public const float RevealRadius=128f;
+        public float RevealRadius=128f;
         private readonly HashSet<(int X,int Z)> cells=new HashSet<(int,int)>();
         private bool hasPrevious;
-        private float previousX,previousZ;
+        private float previousX,previousZ,previousRadius;
         public int Count=>cells.Count;
         public IEnumerable<(int X,int Z)> Cells=>cells;
         public bool Contains(int x,int z)=>cells.Contains((x,z));
@@ -19,6 +19,9 @@ namespace SecondChance
             int before=cells.Count;
             float dx=x-previousX,dz=z-previousZ;
             float distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            // A large reveal disk is unchanged at HUD scale after sub-metre steps.
+            // Accumulate movement from the last actual reveal, including radius edits.
+            if(hasPrevious && distance<1f && RevealRadius==previousRadius) return false;
             // Interpolate ordinary movement, but do not reveal a corridor across teleports.
             int steps=hasPrevious && distance<=96 ? Math.Max(1,(int)Math.Ceiling(distance/6)) : 1;
             for(int i=1;i<=steps;i++)
@@ -34,7 +37,7 @@ namespace SecondChance
                     if((nx-px)*(nx-px)+(nz-pz)*(nz-pz)<=RevealRadius*RevealRadius) cells.Add((a,b));
                 }
             }
-            hasPrevious=true; previousX=x; previousZ=z;
+            hasPrevious=true; previousX=x; previousZ=z; previousRadius=RevealRadius;
             return cells.Count!=before;
         }
         public void Visible(float x,float z,float radius,List<(int X,int Z)> output)

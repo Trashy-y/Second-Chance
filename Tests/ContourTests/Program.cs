@@ -51,6 +51,9 @@ class Program
         int exploredCount=explored.Count;explored.Visit(float.NaN,0);
         Check(explored.Count==exploredCount,"invalid exploration cannot add cells");
         explored.Clear();Check(explored.Count==0,"stage reset clears continuous terrain exploration");
+        explored.RevealRadius=256;explored.Visit(0,0);
+        Check(explored.Contains(20,0),"adjusted 256m reveal reaches terrain beyond the former radius");
+        explored.Clear();explored.RevealRadius=128;
         var chunks=new SurfaceChunkCache();
         var square=new List<SurfaceChunkCache.Face> {
             new(new(0,0,0),new(24,0,0),new(24,0,12)),new(new(0,0,0),new(24,0,12),new(0,0,12)) };
@@ -122,6 +125,9 @@ class Program
         Check(discovery.Contains(-10,-20,-10),"discovery persists after leaving an area");
         discovery.Clear(); Check(discovery.Count==0,"stage reset discards discovered volumes");
         discovery.Visit(float.NaN,0,0); Check(discovery.Count==0,"invalid positions cannot reveal terrain");
+        discovery.Visit(0,0,0,128);Check(!discovery.Contains(240,0,0),"small radius leaves far interactables undiscovered");
+        discovery.Visit(0,0,0,256);Check(discovery.Contains(240,0,0),"increasing radius while stationary immediately reveals farther interactables");
+        discovery.Visit(0,0,0,64);Check(discovery.Contains(240,0,0),"reducing radius preserves already discovered interactables");
         var edges=new StructureEdges(); var features=new List<(P,P)>();
         edges.AddTriangle(new(0,0,0),new(10,0,0),new(10,0,10));
         edges.AddTriangle(new(0,0,0),new(10,0,10),new(0,0,10));
