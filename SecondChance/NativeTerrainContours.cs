@@ -99,6 +99,9 @@ namespace SecondChance
             float radiusSquared = radius*radius;
             foreach (Segment segment in segments)
             {
+                // Keep nearby traversable elevations legible. Deep void cliffs
+                // and distant overhead structures stay cached for later views.
+                if (segment.A.Y < player.y-24f || segment.A.Y > player.y+32f) continue;
                 float dx=segment.B.X-segment.A.X, dz=segment.B.Z-segment.A.Z;
                 float mx=(segment.A.X+segment.B.X)*0.5f,mz=(segment.A.Z+segment.B.Z)*0.5f;
                 Vector2Int midCell=Cell(mx,mz);

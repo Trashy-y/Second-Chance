@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using BepInEx.Configuration;
 using RoR2;
 using RoR2.UI;
@@ -1485,17 +1485,21 @@ namespace SecondChance
 
             panelRect.SetParent(_cachedMinimapHud.mainContainer.transform, false);
 
-            panelRect.anchorMin = new Vector2(1f, 1f);
-            panelRect.anchorMax = new Vector2(1f, 1f);
-            panelRect.pivot = new Vector2(1f, 1f);
+            panelRect.anchorMin = new Vector2(0f, 1f);
+            panelRect.anchorMax = new Vector2(0f, 1f);
+            panelRect.pivot = new Vector2(0f, 1f);
 
-            // Temporary position: below the stage info area.
-            panelRect.anchoredPosition = new Vector2(-40f, -270f);
+            // Below currency on the left, clear of objectives and stage info.
+            panelRect.anchoredPosition = new Vector2(24f, -170f);
             panelRect.sizeDelta = Vector2.one *
                 (_minimapExpanded ? MinimapExpandedSize : MinimapNormalSize);
 
             Image bg = _minimapPanelObject.GetComponent<Image>();
-            bg.color = new Color(0.005f, 0.019f, 0.025f, 0.98f);
+            bg.color = new Color(0.11f, 0.16f, 0.19f, 0.94f);
+            bg.raycastTarget = false;
+            Outline frame = _minimapPanelObject.AddComponent<Outline>();
+            frame.effectColor = new Color(0.42f, 0.51f, 0.54f, 0.8f);
+            frame.effectDistance = new Vector2(1f, -1f);
 
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",
@@ -1513,6 +1517,7 @@ namespace SecondChance
             rawRect.offsetMax = new Vector2(-6f, -6f);
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
+            _minimapRawImage.raycastTarget = false;
         }
         private void EnsureMinimapScene()
         {
@@ -1668,7 +1673,7 @@ namespace SecondChance
             _minimapCamera.orthographic = true;
             _minimapCamera.orthographicSize = 7f;
             _minimapCamera.clearFlags = CameraClearFlags.SolidColor;
-            _minimapCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _minimapCamera.backgroundColor = new Color(0.008f, 0.018f, 0.022f, 1f);
             _minimapCamera.nearClipPlane = 0.1f;
             _minimapCamera.farClipPlane = 200f;
             _minimapCamera.allowHDR = false;
@@ -1798,7 +1803,7 @@ namespace SecondChance
                 return;
             // The proven cutaway viewpoint balances floors and far cliffs.
             _minimapCamera.transform.localPosition =
-                new Vector3(17f, 28f, -17f);
+                _minimapHolographicStyle ? new Vector3(8f, 40f, -8f) : new Vector3(17f, 28f, -17f);
             _minimapCamera.transform.LookAt(_minimapSceneRoot.transform.position);
         }
 
@@ -1823,7 +1828,7 @@ namespace SecondChance
         {
             return new Vector3(
                 worldPoint.x * MinimapWorldScale,
-                worldPoint.y * MinimapVerticalScale,
+                worldPoint.y * (_minimapHolographicStyle ? 0.025f : MinimapVerticalScale),
                 worldPoint.z * MinimapWorldScale
             );
         }
@@ -2804,7 +2809,7 @@ namespace SecondChance
 
         private void AppendContinuousTerrainContours(Vector3 playerPosition)
         {
-            _terrainContours.Stitch(_nativeTerrainContours.SegmentCount == 0);
+            _terrainContours.Stitch();
             // Draw complete paths. A line budget must never slice a closed loop
             // halfway through as the former per-triangle stripe budget did.
             _terrainContours.Paths.Sort((a, b) =>
@@ -2820,7 +2825,7 @@ namespace SecondChance
             _minimapRenderedWallElevationContours = 0;
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
-                if (path.Length < 3f || path.Points.Count < 2)
+                if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
                 if (path.Points.Count < 2) continue;
