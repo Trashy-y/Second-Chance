@@ -160,7 +160,7 @@ namespace SecondChance
         }
         public void VisitVisibleStructures(Vector3 player, float radius, Action<Vector3,Vector3> visitor)
         {
-            int budget=900;
+            int budget=450;
             float radiusSq=radius*radius;
             foreach (CachedMesh mesh in cached)
             foreach (Feature edge in mesh.Features)
@@ -168,6 +168,7 @@ namespace SecondChance
                 Vector3 middle=(edge.A+edge.B)*0.5f;
                 if (Mathf.Abs(middle.y-player.y)>72f) continue;
                 Vector3 delta=edge.B-edge.A;
+                if (delta.sqrMagnitude < 36f) continue;
                 int steps=Mathf.Clamp(Mathf.CeilToInt(delta.magnitude/4f),1,512);
                 for (int i=0;i<steps;i++)
                 {

@@ -338,7 +338,7 @@ namespace SecondChance
         private const int MaxRenderedMinimapWallContours = 250;
         // Holographic silhouettes are NOT the old link/rim wireframe.
         // Render only exposed, well-supported platform boundaries.
-        private const int MaxMinimapHolographicSilhouettes = 300;
+        private const int MaxMinimapHolographicSilhouettes = 150;
         private readonly HashSet<int> _minimapSupportedBoundaryVertices =
             new HashSet<int>();
         private int _minimapRenderedHolographicSilhouettes;
@@ -2833,6 +2833,8 @@ namespace SecondChance
             _minimapRenderedWallElevationContours = 0;
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
+                // Skip alternating minor tiers at the compact HUD scale.
+                if (path.Level % 2 != 0) continue;
                 if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
