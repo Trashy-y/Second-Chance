@@ -5,7 +5,7 @@ namespace SecondChance
     internal sealed class TerrainExploration
     {
         public const float CellSize=12f;
-        public const float RevealRadius=64f;
+        public const float RevealRadius=128f;
         private readonly HashSet<(int X,int Z)> cells=new HashSet<(int,int)>();
         private bool hasPrevious;
         private float previousX,previousZ;

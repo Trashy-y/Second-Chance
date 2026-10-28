@@ -93,6 +93,7 @@ public sealed class TestPlugin : MonoBehaviour {
     GameObject _minimapPanelObject, _minimapSceneRoot;
     Camera _minimapCamera;
     bool _minimapRuntimeActive, _minimapDisabledAfterError, _minimapMeshDirty;
+    IEnumerator<int> _minimapBuild;
     float _nextMinimapVisualRefreshTime, _nextMinimapScanTime;
     /* ACTUAL METHODS */
     static int checks;
@@ -148,7 +149,12 @@ public sealed class TestPlugin : MonoBehaviour {
         p.GuardRetryButton(); replacement.onClick.Invoke();
         Check(loads == 2 && !replacement.gameObject.activeSelf, "recreated defeat button cannot bypass exhausted limit");
         p._minimapPanelObject = new(); p._minimapSceneRoot = new(); p._minimapCamera = new();
+        bool buildDisposed=false;
+        IEnumerable<int> PausedBuild() { try { yield return 0; yield return 1; } finally { buildDisposed=true; } }
+        p._minimapBuild=PausedBuild().GetEnumerator(); p._minimapBuild.MoveNext();
         p.ApplyMinimapRuntimeState(false);
+        Check(p._minimapBuild==null && buildDisposed && p._minimapMeshDirty,
+            "disabling disposes an unfinished map build and schedules a fresh one for reenable");
         Check(!p._minimapPanelObject.activeSelf && !p._minimapSceneRoot.activeSelf && !p._minimapCamera.enabled, "minimap off hides panel, root and camera");
         p.ApplyMinimapRuntimeState(true); p._nextMinimapScanTime = 42; p.ApplyMinimapRuntimeState(true);
         Check(p._minimapPanelObject.activeSelf && p._minimapSceneRoot.activeSelf && p._minimapCamera.enabled && p._nextMinimapScanTime == 42 && p._nextMinimapVisualRefreshTime == 0 && p._minimapMeshDirty && !p._minimapDisabledAfterError, "reenabling restores visuals without resetting scan throttle each frame");

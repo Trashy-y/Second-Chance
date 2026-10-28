@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $source = [IO.File]::ReadAllText((Join-Path $root 'SecondChance\SecondChancePlugin.cs'))
-$methods = @('RefreshOwnedRadarMarkers', 'DestroyOwnedRadarMarker', 'ClearOwnedRadarMarkers', 'GuardRetryButton', 'RestoreRetryButton', 'TryAutomaticRetry', 'HideRetryButton', 'GetRemainingStageRetries', 'ApplyMinimapRuntimeState')
+$methods = @('RefreshOwnedRadarMarkers', 'DestroyOwnedRadarMarker', 'ClearOwnedRadarMarkers', 'GuardRetryButton', 'RestoreRetryButton', 'TryAutomaticRetry', 'HideRetryButton', 'GetRemainingStageRetries', 'ApplyMinimapRuntimeState', 'CancelMinimapBuild')
 $extracted = foreach ($name in $methods) {
     $match = [regex]::Match($source, '(?m)^        private (?:void|int) ' + $name + '\(')
     if (!$match.Success) { throw "Missing method: $name" }

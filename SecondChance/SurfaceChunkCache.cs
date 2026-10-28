@@ -15,14 +15,40 @@ namespace SecondChance
         private readonly SurfaceClipper clipper=new SurfaceClipper();
         private IReadOnlyList<IReadOnlyList<Face>> sources=new List<IReadOnlyList<Face>>();
         private IReadOnlyList<IReadOnlyList<Face>> activeSources;
+        private Dictionary<(int,int),List<Face>> index=new Dictionary<(int,int),List<Face>>(), buildingIndex;
+        private List<Face> largeFaces=new List<Face>(), buildingLargeFaces;
+        private int indexSource,indexFace,indexReferences;
         private List<Face> staging;
         private (int X,int Z) activeKey;
         private int generation,activeGeneration,sourceIndex,faceIndex,storedFaces;
         public int CompletedCount=>complete.Count;
-        public bool HasPending=>staging!=null || pending.Count>0;
+        public bool HasPending=>buildingIndex!=null || staging!=null || pending.Count>0;
         public void Clear()
-        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0; }
-        public void SetSources(IReadOnlyList<IReadOnlyList<Face>> value) { sources=value;generation++; }
+        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
+        public void SetSources(IReadOnlyList<IReadOnlyList<Face>> value)
+        {
+            sources=value;generation++;
+            buildingIndex=new Dictionary<(int,int),List<Face>>();buildingLargeFaces=new List<Face>();
+            indexSource=0;indexFace=0;indexReferences=0;
+        }
+        // Index construction shares the caller's frame budget. Very large faces
+        // stay in a small common list so an enormous collider cannot allocate an
+        // unbounded grid. Exact clipping below still preserves real openings.
+        private void IndexOneFace(Face face)
+        {
+            int minX=(int)Math.Floor(Math.Min(face.A.X,Math.Min(face.B.X,face.C.X))/12f);
+            int maxX=(int)Math.Floor(Math.Max(face.A.X,Math.Max(face.B.X,face.C.X))/12f);
+            int minZ=(int)Math.Floor(Math.Min(face.A.Z,Math.Min(face.B.Z,face.C.Z))/12f);
+            int maxZ=(int)Math.Floor(Math.Max(face.A.Z,Math.Max(face.B.Z,face.C.Z))/12f);
+            long references=((long)maxX-minX+1)*((long)maxZ-minZ+1);
+            if (references>256 || indexReferences+references>500000) {buildingLargeFaces.Add(face);return;}
+            indexReferences+=(int)references;
+            for(int x=minX;x<=maxX;x++) for(int z=minZ;z<=maxZ;z++)
+            {
+                if(!buildingIndex.TryGetValue((x,z),out var bucket)) buildingIndex[(x,z)]=bucket=new List<Face>();
+                bucket.Add(face);
+            }
+        }
         public void Request(IEnumerable<(int X,int Z)> cells)
         {
             foreach(var key in cells)
@@ -34,10 +60,19 @@ namespace SecondChance
             bool changed=false;
             while(work-->0)
             {
+                if(buildingIndex!=null)
+                {
+                    if(indexSource>=sources.Count)
+                    {index=buildingIndex;largeFaces=buildingLargeFaces;buildingIndex=null;buildingLargeFaces=null;continue;}
+                    if(indexFace>=sources[indexSource].Count) {indexSource++;indexFace=0;continue;}
+                    IndexOneFace(sources[indexSource][indexFace++]);continue;
+                }
                 if(staging==null)
                 {
                     if(pending.Count==0) break;
-                    activeKey=pending.Dequeue();activeSources=sources;activeGeneration=generation;
+                    activeKey=pending.Dequeue();activeGeneration=generation;
+                    index.TryGetValue(activeKey,out var nearby);
+                    activeSources=new IReadOnlyList<Face>[] {nearby ?? (IReadOnlyList<Face>)Array.Empty<Face>(),largeFaces};
                     staging=new List<Face>();sourceIndex=0;faceIndex=0;
                 }
                 if(sourceIndex>=activeSources.Count)
@@ -46,7 +81,10 @@ namespace SecondChance
                     var chunk=new Chunk {Generation=activeGeneration,Faces=staging};
                     complete[activeKey]=chunk;storedFaces+=staging.Count;eviction.Enqueue((activeKey,chunk));
                     queued.Remove(activeKey);staging=null;activeSources=null;changed=true;
-                    while((storedFaces>120000 || complete.Count>512) && eviction.Count>0)
+                    // Old generation records must not keep replaced face lists alive indefinitely.
+                    if(eviction.Count>complete.Count*2+64)
+                    {eviction.Clear();foreach(var pair in complete) eviction.Enqueue((pair.Key,pair.Value));}
+                    while((storedFaces>240000 || complete.Count>1024) && eviction.Count>0)
                     {
                         var item=eviction.Dequeue();
                         if(complete.TryGetValue(item.Key,out var entry) && ReferenceEquals(entry,item.Value))

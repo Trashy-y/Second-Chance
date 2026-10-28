@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.13";
+        public const string PluginVersion = "0.7.14";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -413,6 +413,9 @@ namespace SecondChance
         private float _nextVerticalMinimapScanTime;
         private float _nextMinimapVisualRefreshTime;
         private bool _minimapMeshDirty;
+        private IEnumerator<int> _minimapBuild;
+        private float _minimapBuildCpuMs, _minimapWorstSliceMs;
+        private Vector3 _minimapBuildPosition;
         private int _minimapMeshBuildCount;
         private float _minimapLastMeshBuildMs;
         private float _minimapWorstMeshBuildMs;
@@ -420,7 +423,6 @@ namespace SecondChance
         private Vector3 _lastMinimapNearScanPosition;
         private bool _hasMinimapNearScanPosition;
         private Vector3 _lastMinimapMeshPosition;
-        private float _lastMinimapMeshYaw;
         private bool _hasMinimapMeshPosition;
         private HUD _cachedMinimapHud;
 
@@ -732,7 +734,7 @@ namespace SecondChance
                             (_minimapExpanded ? "Expanded" : "Compact"));
                     }
 
-                    if (_minimapHolographicStyle && _nativeTerrainContours.Update(
+                    if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
                         body.footPosition, _minimapContourInterval.Value))
                         _minimapMeshDirty = true;
 
@@ -781,7 +783,7 @@ namespace SecondChance
                     int storedBeforeScans = MinimapStorageCount();
                     bool scanThisFrame = false;
                     bool heavyScanThisFrame = false;
-                    if (Time.time >= _nextWideMinimapScanTime)
+                    if (_minimapBuild == null && Time.time >= _nextWideMinimapScanTime)
                     {
                         ScanTerrainIntoMinimap(body.footPosition, 10, 12f, 90f, 500f);
                         _nextWideMinimapScanTime = Time.time + MinimapWideScanInterval;
@@ -792,7 +794,7 @@ namespace SecondChance
                         scanThisFrame = true;
                         heavyScanThisFrame = true;
                     }
-                    else if (Time.time >= _nextVerticalMinimapScanTime)
+                    else if (_minimapBuild == null && Time.time >= _nextVerticalMinimapScanTime)
                     {
                         // Stable scan centers prevent repeated near-identical wall
                         // hit clouds as the player takes small steps.
@@ -807,7 +809,7 @@ namespace SecondChance
                         heavyScanThisFrame = true;
                     }
 
-                    if (Time.time >= _nextMinimapScanTime)
+                    if (_minimapBuild == null && Time.time >= _nextMinimapScanTime)
                     {
                         // A 0.55-second default is >2x as responsive as v0.7.4.
                         // During idle periods, don't recast identical ground grids.
@@ -841,30 +843,25 @@ namespace SecondChance
                     if (meshNeedsRefresh)
                         _minimapMeshDirty = true;
 
-                    float currentYaw = _minimapRotationPivot
-                        ? _minimapRotationPivot.localEulerAngles.y : 0f;
                     if (!_minimapMeshDirty &&
                         Time.time >= _nextMinimapVisualRefreshTime)
                     {
                         Vector3 meshDelta = body.footPosition - _lastMinimapMeshPosition;
-                        float yawDelta = Mathf.Abs(Mathf.DeltaAngle(
-                            _lastMinimapMeshYaw, currentYaw));
                         _minimapMeshDirty = !_hasMinimapMeshPosition ||
-                            meshDelta.sqrMagnitude >= 2f * 2f || yawDelta >= 12f;
+                            meshDelta.x * meshDelta.x + meshDelta.z * meshDelta.z >= 12f * 12f ||
+                            Mathf.Abs(meshDelta.y) >= 2f;
+                        // Heading changes only the pivot, never world-aligned geometry.
                     }
 
-                    if (_minimapMeshDirty &&
+                    if (_minimapBuild == null && _minimapMeshDirty &&
                         Time.time >= _nextMinimapVisualRefreshTime && !scanThisFrame)
                     {
-                        RebuildMinimapMesh(body.footPosition);
                         _minimapMeshDirty = false;
-                        _lastMinimapMeshPosition = body.footPosition;
-                        _lastMinimapMeshYaw = currentYaw;
-                        _hasMinimapMeshPosition = true;
-                        _nextMinimapVisualRefreshTime =
-                            Time.time + Mathf.Clamp(_minimapLastMeshBuildMs * 0.02f,
-                                MinimapVisualRefreshInterval, 0.75f);
+                        _minimapBuildPosition = body.footPosition;
+                        _minimapBuildCpuMs = 0;
+                        _minimapBuild = BuildMinimapMesh(_minimapBuildPosition).GetEnumerator();
                     }
+                    AdvanceMinimapBuild();
                 }
                 catch (System.Exception ex)
                 {
@@ -985,6 +982,7 @@ namespace SecondChance
         // entirely by Update while Minimap/Enabled is false.
         private void ApplyMinimapRuntimeState(bool enabled)
         {
+            if (!enabled) CancelMinimapBuild();
             if (_minimapPanelObject)
                 _minimapPanelObject.SetActive(enabled);
             if (_minimapSceneRoot)
@@ -1516,7 +1514,7 @@ namespace SecondChance
             panelRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
 
             Image bg = _minimapPanelObject.GetComponent<Image>();
-            bg.color = new Color(0.12f, 0.16f, 0.20f, 0.90f);
+            bg.color = new Color(0.16f, 0.17f, 0.18f, 0.86f);
             bg.raycastTarget = false;
             Outline frame = _minimapPanelObject.AddComponent<Outline>();
             frame.effectColor = new Color(0.64f, 0.69f, 0.72f, 0.85f);
@@ -1524,7 +1522,7 @@ namespace SecondChance
             Shadow shadow = _minimapPanelObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0.01f, 0.02f, 0.03f, 0.65f);
             shadow.effectDistance = new Vector2(2f, -3f);
-            CreateMinimapHeader(panelRect);
+
 
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",
@@ -1538,8 +1536,8 @@ namespace SecondChance
             rawRect.SetParent(panelRect, false);
             rawRect.anchorMin = new Vector2(0f, 0f);
             rawRect.anchorMax = new Vector2(1f, 1f);
-            rawRect.offsetMin = new Vector2(6f, 6f);
-            rawRect.offsetMax = new Vector2(-6f, -30f);
+            rawRect.offsetMin = new Vector2(4f, 4f);
+            rawRect.offsetMax = new Vector2(-4f, -4f);
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
@@ -1547,33 +1545,7 @@ namespace SecondChance
         private static Vector2 MinimapPanelSize(bool expanded)
         {
             float size=expanded?MinimapExpandedSize:MinimapNormalSize;
-            return new Vector2(size,size+24f); // Keep the texture square below the header.
-        }
-
-        private void CreateMinimapHeader(RectTransform panel)
-        {
-            GameObject header=new GameObject("SecondChanceMapHeader",typeof(RectTransform),typeof(Image));
-            RectTransform rect=header.GetComponent<RectTransform>();rect.SetParent(panel,false);
-            rect.anchorMin=new Vector2(0,1);rect.anchorMax=new Vector2(1,1);rect.pivot=new Vector2(0.5f,1);
-            rect.offsetMin=new Vector2(3,-26);rect.offsetMax=new Vector2(-3,-3);
-            Image background=header.GetComponent<Image>();background.color=new Color(0.19f,0.24f,0.28f,0.95f);background.raycastTarget=false;
-            // Reuse the installed game's font without copying an interactive HUD object.
-            TMP_FontAsset font=null;
-            foreach(TextMeshProUGUI text in _cachedMinimapHud.mainContainer.GetComponentsInChildren<TextMeshProUGUI>(true))
-                if(text && text.font && !text.name.StartsWith("SecondChance")) {font=text.font;break;}
-            CreateMinimapHeaderText(rect,"Terrain",font,TextAlignmentOptions.MidlineLeft,new Vector2(8,0),new Vector2(-42,0));
-            CreateMinimapHeaderText(rect,"64m",font,TextAlignmentOptions.MidlineRight,new Vector2(70,0),new Vector2(-8,0));
-        }
-
-        private static void CreateMinimapHeaderText(RectTransform parent,string value,TMP_FontAsset font,
-            TextAlignmentOptions alignment,Vector2 min,Vector2 max)
-        {
-            GameObject label=new GameObject("SecondChanceMapLabel",typeof(RectTransform),typeof(TextMeshProUGUI));
-            RectTransform rect=label.GetComponent<RectTransform>();rect.SetParent(parent,false);
-            rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=min;rect.offsetMax=max;
-            TextMeshProUGUI text=label.GetComponent<TextMeshProUGUI>();if(font) text.font=font;
-            text.text=value;text.fontSize=12f;text.fontStyle=FontStyles.Bold;text.alignment=alignment;
-            text.color=new Color(0.92f,0.93f,0.92f,1);text.enableWordWrapping=false;text.raycastTarget=false;
+            return new Vector2(size,size);
         }
 
         private void EnsureMinimapScene()
@@ -1730,7 +1702,7 @@ namespace SecondChance
             _minimapCamera.orthographic = true;
             _minimapCamera.orthographicSize = 5f;
             _minimapCamera.clearFlags = CameraClearFlags.SolidColor;
-            _minimapCamera.backgroundColor = new Color(0.035f, 0.055f, 0.075f, 0.90f);
+            _minimapCamera.backgroundColor = new Color(0.045f, 0.05f, 0.055f, 0.92f);
             _minimapCamera.nearClipPlane = 0.1f;
             _minimapCamera.farClipPlane = 200f;
             _minimapCamera.allowHDR = false;
@@ -2807,6 +2779,7 @@ namespace SecondChance
 
         private void ClearMinimapPoints()
         {
+            CancelMinimapBuild();
             _minimapInteractables.Clear();
             _minimapStructureSegments = 0;
             _terrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
@@ -2992,12 +2965,49 @@ namespace SecondChance
             }
         }
 
+        // Keep the published Unity mesh intact while CPU geometry is staged.
+        // Only this job touches the staging lists; scans pause until it completes.
+        private void CancelMinimapBuild()
+        {
+            if (_minimapBuild == null) return;
+            _minimapBuild.Dispose(); _minimapBuild = null;
+            _minimapMeshDirty = true;
+        }
+
+        private void AdvanceMinimapBuild()
+        {
+            if (_minimapBuild == null) return;
+            float start = Time.realtimeSinceStartup;
+            bool more;
+            do { more = _minimapBuild.MoveNext(); }
+            while (more && Time.realtimeSinceStartup - start < 0.0015f);
+            float elapsed = (Time.realtimeSinceStartup - start) * 1000f;
+            _minimapBuildCpuMs += elapsed;
+            _minimapWorstSliceMs = Mathf.Max(_minimapWorstSliceMs, elapsed);
+            if (more) return;
+            _minimapBuild.Dispose(); _minimapBuild = null;
+            _minimapLastMeshBuildMs = _minimapBuildCpuMs;
+            _minimapWorstMeshBuildMs = Mathf.Max(_minimapWorstMeshBuildMs,_minimapBuildCpuMs);
+            _lastMinimapMeshPosition = _minimapBuildPosition;
+            _hasMinimapMeshPosition = true;
+            _nextMinimapVisualRefreshTime = Time.time + MinimapVisualRefreshInterval;
+        }
+
+        // Explicit debug/view changes can still request an immediate rebuild.
         private void RebuildMinimapMesh(Vector3 playerPosition)
         {
-            if (!_minimapMesh || !_minimapCamera)
-                return;
+            CancelMinimapBuild();
+            _minimapBuildPosition = playerPosition; _minimapBuildCpuMs = 0;
+            _minimapBuild = BuildMinimapMesh(playerPosition).GetEnumerator();
+            while (_minimapBuild != null) AdvanceMinimapBuild();
+        }
 
-            float meshStart = Time.realtimeSinceStartup;
+        private IEnumerable<int> BuildMinimapMesh(Vector3 playerPosition)
+        {
+            if (!_minimapMesh || !_minimapCamera)
+                yield break;
+
+
             _terrainContours.Clear(_minimapContourInterval.Value);
             _minimapContourPathsRendered = 0;
             _minimapVertices.Clear();
@@ -3023,6 +3033,7 @@ namespace SecondChance
                 // Newest sample wins when a cell contains several points.
                 for (int i = _minimapWorldPoints.Count - 1; i >= 0; i--)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     Vector3 point = _minimapWorldPoints[i];
                     float dx = point.x - playerPosition.x;
                     float dz = point.z - playerPosition.z;
@@ -3045,6 +3056,7 @@ namespace SecondChance
                 cellSize *= 1.5f;
             }
 
+            yield return 0;
             _minimapContourEdgeCounts.Clear();
             _minimapSupportedBoundaryVertices.Clear();
             _minimapRenderedHolographicSilhouettes = 0;
@@ -3066,9 +3078,11 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
-                _nativeTerrainContours.VisitVisibleSurfaces(playerPosition,visibleRadius,AppendMinimapNativeSurface);
+                foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,AppendMinimapNativeSurface))
+                    yield return step;
             }
 
+            yield return 0;
             // Draw actual 3D triangles only where an entire scan cell
             // passed its physics checks. Sample across all discovered patches
             // so late-game scans do not erase older explored floor areas.
@@ -3080,6 +3094,7 @@ namespace SecondChance
                 int visiblePatchCount = 0;
                 for (int i = 0; i < _minimapFloorPatches.Count; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapFloorPatch patch = _minimapFloorPatches[i];
                     Vector3 center = (_minimapWorldPoints[patch.A] +
                         _minimapWorldPoints[patch.B] +
@@ -3105,6 +3120,7 @@ namespace SecondChance
                 for (int i = 0; i < _minimapFloorPatches.Count &&
                         _minimapRenderedPatchCount < MaxRenderedMinimapPatches; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapFloorPatch patch = _minimapFloorPatches[i];
                     Vector3 center = (_minimapWorldPoints[patch.A] +
                         _minimapWorldPoints[patch.B] +
@@ -3168,6 +3184,7 @@ namespace SecondChance
                 int visibleWalls = 0;
                 for (int i = 0; i < _minimapWallPatches.Count; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapWallPatch patch = _minimapWallPatches[i];
                     Vector3 center = (_minimapWorldPoints[patch.A] +
                         _minimapWorldPoints[patch.B] +
@@ -3196,6 +3213,7 @@ namespace SecondChance
                 for (int i = 0; i < _minimapWallPatches.Count &&
                         _minimapRenderedWallPatchCount < MaxRenderedMinimapWallPatches; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapWallPatch patch = _minimapWallPatches[i];
                     Vector3 center = (_minimapWorldPoints[patch.A] +
                         _minimapWorldPoints[patch.B] +
@@ -3235,6 +3253,7 @@ namespace SecondChance
                 int visibleStrips = 0;
                 for (int i = 0; i < _minimapWallStrips.Count; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapWallStrip strip = _minimapWallStrips[i];
                     Vector3 center = (_minimapWorldPoints[strip.Bottom] +
                                       _minimapWorldPoints[strip.Top]) * 0.5f;
@@ -3254,6 +3273,7 @@ namespace SecondChance
                 for (int i = 0; i < _minimapWallStrips.Count &&
                         _minimapRenderedWallStripCount < MaxRenderedMinimapWallStrips; i++)
                 {
+                    if ((i & 63) == 0) yield return 0;
                     MinimapWallStrip strip = _minimapWallStrips[i];
                     Vector3 center = (_minimapWorldPoints[strip.Bottom] +
                                       _minimapWorldPoints[strip.Top]) * 0.5f;
@@ -3282,13 +3302,15 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 if (_nativeTerrainContours.SegmentCount > 0)
-                    _nativeTerrainContours.AppendVisible(_terrainContours, playerPosition, visibleRadius);
+                    foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
+                        yield return step;
                 AppendContinuousTerrainContours(playerPosition);
                 _minimapStructureSegments = 0;
                 _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
                     AppendMinimapStructureEdge);
             }
 
+            yield return 0;
             // Keep validated raycast platform rims even when native terrain is
             // available: many shipped bridge meshes are CPU-unreadable.
             // Restore sparse platform silhouettes in Holographic style.
@@ -3346,6 +3368,7 @@ namespace SecondChance
                 }
             }
 
+            yield return 0;
             // Classic mode retains the legacy boundary and cliff-rim
             // display so F7 can still be used for direct comparison.
             if (_minimapShowFloorLinks && !_minimapHolographicStyle)
@@ -3498,12 +3521,14 @@ namespace SecondChance
                 actualRenderedDots++;
             }
 
+            yield return 0;
             // Draw a subset of verified floor connections. For large maps,
             // sample links across the entire discovery history, not only
             // the newest part, so old paths do not disappear in overview.
             // In holographic mode, verified SURFACES already represent the
             // links. Drawing thousands of link ribbons on top is what made
             // floors look like a bright rectangular wireframe.
+            yield return 0;
             // Classic mode retains the original ribbon presentation.
             int linkCount = (_minimapShowFloorLinks &&
                 !_minimapHolographicStyle) ? _minimapFloorLinks.Count : 0;
@@ -3529,6 +3554,7 @@ namespace SecondChance
             }
             _minimapRenderedLinkCount = drawnLinks;
 
+            yield return 0;
             _minimapMesh.Clear();
             _minimapMesh.SetVertices(_minimapVertices);
             _minimapMesh.SetNormals(_minimapNormals);
@@ -3539,10 +3565,6 @@ namespace SecondChance
             _minimapMesh.RecalculateBounds();
 
             _minimapRenderedPointCount = actualRenderedDots;
-            _minimapLastMeshBuildMs =
-                (Time.realtimeSinceStartup - meshStart) * 1000f;
-            _minimapWorstMeshBuildMs = Mathf.Max(
-                _minimapWorstMeshBuildMs, _minimapLastMeshBuildMs);
             _minimapMeshBuildCount++;
         }
 
@@ -4015,6 +4037,7 @@ namespace SecondChance
                 " | Mesh: " + _instance._minimapLastMeshBuildMs.ToString("F1") +
                 "ms (worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
                 "ms, builds " + _instance._minimapMeshBuildCount + ")" +
+                " | Worst mesh slice: " + _instance._minimapWorstSliceMs.ToString("F1") + "ms" +
                 " | View: Cutaway" +
                 " | Underpass hits: " + _instance._minimapUnderpassSamples +
                 " | Hidden roofs: " + _instance._minimapHiddenRoofPatches +

@@ -17,6 +17,38 @@ namespace SecondChance
                 columns[key]=(Math.Min(value.Low,y),Math.Max(value.High,y));
             else columns[key]=(y,y);
         }
+        public float CeilingAt(float x,float z,float playerY)
+        {
+            return ColumnCeiling((int)Math.Floor(x/2f),(int)Math.Floor(z/2f),playerY);
+        }
+        private float ColumnCeiling(int x,int z,float playerY)
+        {
+            if(columns.TryGetValue((x,z),out var pair) && pair.High-pair.Low>12f &&
+                Math.Abs(playerY-pair.Low)<=12f && playerY<pair.High-5f)
+                return Math.Min(playerY+32f,pair.Low+8f);
+            return playerY+32f;
+        }
+        private readonly SurfaceClipper clipper=new SurfaceClipper();
+        // A roof in one 2m column must not cut an adjacent slope across the whole
+        // 12m cache cell. Subdivide only confirmed roof cells at their true columns.
+        public void VisitClipped(TerrainContours.Point a,TerrainContours.Point b,TerrainContours.Point c,
+            int cellX,int cellZ,float playerY,float coarseCeiling,
+            Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> visitor)
+        {
+            float size=coarseCeiling<playerY+32f?2f:12f;
+            float minX=Math.Min(a.X,Math.Min(b.X,c.X)),maxX=Math.Max(a.X,Math.Max(b.X,c.X));
+            float minZ=Math.Min(a.Z,Math.Min(b.Z,c.Z)),maxZ=Math.Max(a.Z,Math.Max(b.Z,c.Z));
+            for(float x=cellX*12f;x<(cellX+1)*12f;x+=size)
+            for(float z=cellZ*12f;z<(cellZ+1)*12f;z+=size)
+            {
+                if(maxX<x || minX>x+size || maxZ<z || minZ>z+size) continue;
+                float high=size==12f?playerY+32f:CeilingAt(x+1,z+1,playerY);
+                var polygon=clipper.Clip(a,b,c,x,x+size,z,z+size,playerY-24f,high);
+                for(int i=1;i+1<polygon.Count;i++)
+                    if(SurfaceChunkCache.AreaSquared(polygon[0],polygon[i],polygon[i+1])>0.000001f)
+                        visitor(polygon[0],polygon[i],polygon[i+1]);
+            }
+        }
         public float Ceiling(int cellX,int cellZ,float playerY)
         {
             float top=playerY+32f;

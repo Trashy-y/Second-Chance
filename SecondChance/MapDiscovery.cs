@@ -9,16 +9,19 @@ namespace SecondChance
     {
         private readonly HashSet<(int, int, int)> cells = new HashSet<(int, int, int)>();
         private const float CellSize = 8f;
+        private (int,int,int)? lastVisit;
         public int Count => cells.Count;
-        public void Clear() => cells.Clear();
+        public void Clear() { cells.Clear(); lastVisit=null; }
         public void Visit(float x, float y, float z)
         {
             if (!Finite(x) || !Finite(y) || !Finite(z)) return;
             int cx = Cell(x), cy = Cell(y), cz = Cell(z);
-            for (int dx = -8; dx <= 8; dx++)
-                for (int dy = -2; dy <= 2; dy++)
-                    for (int dz = -8; dz <= 8; dz++)
-                        if (dx * dx + dz * dz <= 64)
+            if (lastVisit == (cx,cy,cz)) return;
+            lastVisit=(cx,cy,cz);
+            for (int dx = -16; dx <= 16; dx++)
+                for (int dy = -4; dy <= 4; dy++)
+                    for (int dz = -16; dz <= 16; dz++)
+                        if (dx * dx + dz * dz <= 256)
                             cells.Add((cx + dx, cy + dy, cz + dz));
         }
         public bool Contains(float x, float y, float z) =>

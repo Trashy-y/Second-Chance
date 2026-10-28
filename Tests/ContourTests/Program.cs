@@ -29,12 +29,21 @@ class Program
         Check(cutaway.Ceiling(0,0,0)==8,"paired hits in the same vertical column cut a confirmed overhead floor");
         Check(cutaway.Ceiling(0,0,24)==56,"standing on the upper platform restores its surface");
         Check(cutaway.Ceiling(0,0,-30)==2,"a distant lower floor cannot cut unrelated terrain around the player");
+        Check(cutaway.CeilingAt(9,9,0)==32,"an overhead column cannot cut the neighbouring slope corner");
+        float rampArea=0;
+        cutaway.VisitClipped(new(4,12,4),new(12,12,4),new(4,12,12),0,0,0,cutaway.Ceiling(0,0,0),
+            (a,b,c)=>rampArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))*0.5f);
+        Check(Math.Abs(rampArea-32)<0.001f,"roof cutaway preserves every square metre of an adjacent raised slope corner");
+        float roofArea=0;
+        cutaway.VisitClipped(new(0,24,0),new(2,24,0),new(0,24,2),0,0,0,cutaway.Ceiling(0,0,0),
+            (a,b,c)=>roofArea+=1);
+        Check(roofArea==0,"spatial cutaway still hides the confirmed overhead surface itself");
         cutaway.Clear();Check(cutaway.Ceiling(0,0,0)==32,"stage reset clears ceiling evidence");
         var explored=new TerrainExploration();explored.Visit(-2,-2);
         Check(explored.Contains(-1,-1) && explored.Contains(0,0),"continuous exploration fills nearby cells across negative coordinates");
         Check(!explored.Contains(20,0),"continuous exploration does not reveal distant terrain");
-        Check(explored.Contains(4,0) && explored.Contains(-5,-1),"expanded reveal reaches terrain roughly 60m away on either side");
-        Check(!explored.Contains(6,6),"expanded reveal retains a circular boundary instead of uncovering distant diagonal corners");
+        Check(explored.Contains(9,0) && explored.Contains(-10,-1),"expanded reveal reaches terrain roughly 120m away on either side");
+        Check(!explored.Contains(9,9),"expanded reveal retains a circular boundary instead of uncovering distant diagonal corners");
         explored.Visit(70,-2);
         Check(Enumerable.Range(0,6).All(x=>explored.Contains(x,0)),"ordinary movement leaves a continuous explored corridor");
         explored.Visit(400,-2);
@@ -63,6 +72,20 @@ class Program
         chunks.Request(new[]{(0,0)});while(chunks.HasPending) chunks.Advance(1);
         Check(chunks.Get((0,0)).All(f=>!SurfaceClipper.Covers(f.A,f.B,f.C,new(6,0,6))),"chunk filling preserves a genuine gap between separate terrain islands");
         chunks.Clear();Check(chunks.CompletedCount==0 && !chunks.HasPending,"stage reset discards both completed and pending surfaces");
+        var indexed=new SurfaceChunkCache();
+        var remote=Enumerable.Range(0,2000).Select(i=>new SurfaceChunkCache.Face(new(10000+i*24,0,0),new(10012+i*24,0,0),new(10000+i*24,0,12))).ToList();
+        indexed.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {square,remote});
+        while(indexed.HasPending) indexed.Advance(64);
+        indexed.Request(new[]{(0,0)});indexed.Advance(16);
+        Check(!indexed.HasPending && Math.Abs(CellArea(indexed.Get((0,0)))-144)<0.001f,
+            "indexed cell completes within a small work budget regardless of thousands of distant faces");
+        indexed.Clear();indexed.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {new List<SurfaceChunkCache.Face> {
+            new(new(-500,0,-500),new(500,0,-500),new(-500,0,500)) }});
+        indexed.Request(new[]{(-1,-1)});while(indexed.HasPending) indexed.Advance(16);
+        Check(CellArea(indexed.Get((-1,-1)))>100,"enormous triangles retain exact coverage through the bounded common list");
+        indexed.Clear();indexed.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>>());
+        indexed.Request(Enumerable.Range(0,900).Select(i=>(i,0)));while(indexed.HasPending) indexed.Advance(64);
+        Check(indexed.CompletedCount==900,"wide nearby reveal retains completed cells instead of repeatedly evicting them");
         float panelX,panelY;
         Check(MapProjection.TryPanel(0.25f,0.75f,10,0,0,1,1,200,200,7,out panelX,out panelY) && panelX==-50 && panelY==50,
             "icon projection maps texture coordinates to the correct panel quadrant");
@@ -90,8 +113,8 @@ class Program
         Check(!discovery.Contains(0,0,0), "unvisited stage has no known interactables");
         discovery.Visit(-2,-20,-2);
         Check(discovery.Contains(-10,-20,-10), "nearby discovery handles negative world coordinates");
-        Check(discovery.Contains(50,-20,-2), "interactable discovery reaches the enlarged nearby terrain area");
-        Check(!discovery.Contains(100,-20,0), "distant scanner targets remain undiscovered");
+        Check(discovery.Contains(120,-20,-2), "interactable discovery reaches the enlarged nearby terrain area");
+        Check(!discovery.Contains(160,-20,0), "distant scanner targets remain undiscovered");
         Check(!discovery.Contains(-2,50,-2), "an overhead chest is not discovered from far below");
         int volumes=discovery.Count; discovery.Visit(-2,-20,-2);
         Check(discovery.Count==volumes,"standing still does not grow discovery storage");
