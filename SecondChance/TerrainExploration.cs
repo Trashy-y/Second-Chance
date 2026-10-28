@@ -5,6 +5,7 @@ namespace SecondChance
     internal sealed class TerrainExploration
     {
         public const float CellSize=12f;
+        public const float RevealRadius=64f;
         private readonly HashSet<(int X,int Z)> cells=new HashSet<(int,int)>();
         private bool hasPrevious;
         private float previousX,previousZ;
@@ -24,12 +25,13 @@ namespace SecondChance
             {
                 float px=steps==1?x:previousX+dx*i/steps,pz=steps==1?z:previousZ+dz*i/steps;
                 int cx=(int)Math.Floor(px/CellSize),cz=(int)Math.Floor(pz/CellSize);
-                for(int ox=-3;ox<=3;ox++) for(int oz=-3;oz<=3;oz++)
+                int extent=(int)Math.Ceiling(RevealRadius/CellSize);
+                for(int ox=-extent;ox<=extent;ox++) for(int oz=-extent;oz<=extent;oz++)
                 {
                     int a=cx+ox,b=cz+oz;
                     float nx=Math.Max(a*CellSize,Math.Min(px,(a+1)*CellSize));
                     float nz=Math.Max(b*CellSize,Math.Min(pz,(b+1)*CellSize));
-                    if((nx-px)*(nx-px)+(nz-pz)*(nz-pz)<=32*32) cells.Add((a,b));
+                    if((nx-px)*(nx-px)+(nz-pz)*(nz-pz)<=RevealRadius*RevealRadius) cells.Add((a,b));
                 }
             }
             hasPrevious=true; previousX=x; previousZ=z;

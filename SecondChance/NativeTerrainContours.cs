@@ -122,7 +122,7 @@ namespace SecondChance
             if(Time.time>=nextSurfaceRequest)
             {
                 exploration.Visible(player.x,player.z,145f,visibleCells);
-                surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.5f;
+                surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.15f;
             }
             start=Time.realtimeSinceStartup;
             for(int i=0;i<32 && surfaceChunks.HasPending;i++)

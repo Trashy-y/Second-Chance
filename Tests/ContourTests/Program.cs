@@ -33,6 +33,8 @@ class Program
         var explored=new TerrainExploration();explored.Visit(-2,-2);
         Check(explored.Contains(-1,-1) && explored.Contains(0,0),"continuous exploration fills nearby cells across negative coordinates");
         Check(!explored.Contains(20,0),"continuous exploration does not reveal distant terrain");
+        Check(explored.Contains(4,0) && explored.Contains(-5,-1),"expanded reveal reaches terrain roughly 60m away on either side");
+        Check(!explored.Contains(6,6),"expanded reveal retains a circular boundary instead of uncovering distant diagonal corners");
         explored.Visit(70,-2);
         Check(Enumerable.Range(0,6).All(x=>explored.Contains(x,0)),"ordinary movement leaves a continuous explored corridor");
         explored.Visit(400,-2);
@@ -88,6 +90,7 @@ class Program
         Check(!discovery.Contains(0,0,0), "unvisited stage has no known interactables");
         discovery.Visit(-2,-20,-2);
         Check(discovery.Contains(-10,-20,-10), "nearby discovery handles negative world coordinates");
+        Check(discovery.Contains(50,-20,-2), "interactable discovery reaches the enlarged nearby terrain area");
         Check(!discovery.Contains(100,-20,0), "distant scanner targets remain undiscovered");
         Check(!discovery.Contains(-2,50,-2), "an overhead chest is not discovered from far below");
         int volumes=discovery.Count; discovery.Visit(-2,-20,-2);

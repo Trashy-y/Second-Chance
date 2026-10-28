@@ -15,10 +15,10 @@ namespace SecondChance
         {
             if (!Finite(x) || !Finite(y) || !Finite(z)) return;
             int cx = Cell(x), cy = Cell(y), cz = Cell(z);
-            for (int dx = -4; dx <= 4; dx++)
+            for (int dx = -8; dx <= 8; dx++)
                 for (int dy = -2; dy <= 2; dy++)
-                    for (int dz = -4; dz <= 4; dz++)
-                        if (dx * dx + dz * dz <= 16)
+                    for (int dz = -8; dz <= 8; dz++)
+                        if (dx * dx + dz * dz <= 64)
                             cells.Add((cx + dx, cy + dy, cz + dz));
         }
         public bool Contains(float x, float y, float z) =>

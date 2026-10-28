@@ -1,0 +1,70 @@
+PASS: a hillside height range across one cell cannot fabricate a ceiling
+PASS: paired hits in the same vertical column cut a confirmed overhead floor
+PASS: standing on the upper platform restores its surface
+PASS: a distant lower floor cannot cut unrelated terrain around the player
+PASS: stage reset clears ceiling evidence
+PASS: continuous exploration fills nearby cells across negative coordinates
+PASS: continuous exploration does not reveal distant terrain
+PASS: expanded reveal reaches terrain roughly 60m away on either side
+PASS: expanded reveal retains a circular boundary instead of uncovering distant diagonal corners
+PASS: ordinary movement leaves a continuous explored corridor
+PASS: teleports do not reveal the space between destinations
+PASS: invalid exploration cannot add cells
+PASS: stage reset clears continuous terrain exploration
+PASS: exhausting a frame budget never publishes a partial terrain cell
+PASS: adjoining completed chunks retain every square metre across their common seam
+PASS: old completed geometry remains while its replacement is incomplete
+PASS: replacement swaps all cell faces together at their real elevation
+PASS: chunk filling preserves a genuine gap between separate terrain islands
+PASS: stage reset discards both completed and pending surfaces
+PASS: icon projection maps texture coordinates to the correct panel quadrant
+PASS: expanding the map scales icon positions with the terrain
+PASS: cropped texture UVs keep map icons registered
+PASS: flipped texture UVs do not invert marker placement incorrectly
+PASS: icons behind the map camera are hidden
+PASS: icons near the border are hidden instead of shifted away from their world anchors
+PASS: invalid icon projections cannot enter the HUD
+PASS: native surface is clipped exactly at explored cell boundaries
+PASS: surface clipping preserves the source slope rather than flattening terrain
+PASS: cutaway clips crossing faces at the elevation window
+PASS: unexplored native geometry produces no filled surface
+PASS: invalid mesh positions are rejected by the surface clipper
+PASS: fallback coverage distinguishes stacked floors at the same horizontal position
+PASS: native triangle bounds do not fill holes outside the triangle
+PASS: unvisited stage has no known interactables
+PASS: nearby discovery handles negative world coordinates
+PASS: interactable discovery reaches the enlarged nearby terrain area
+PASS: distant scanner targets remain undiscovered
+PASS: an overhead chest is not discovered from far below
+PASS: standing still does not grow discovery storage
+PASS: discovery persists after leaving an area
+PASS: stage reset discards discovered volumes
+PASS: invalid positions cannot reveal terrain
+PASS: flat platform keeps its four sides and removes its diagonal
+PASS: a right angle structure retains its shared corner edge
+PASS: stage reset removes old structure edges
+PASS: adjacent triangles form three closed elevation rings
+PASS: shared endpoints connect without duplicate closing vertex
+PASS: every point lies on an absolute 4m height plane
+PASS: exact-height triangle vertices do not punch gaps or add peak spikes
+PASS: restitching existing terrain is stable
+PASS: duplicate scans do not duplicate contour strokes
+PASS: overlapping wide and fine scans union into single continuous contours
+PASS: disconnected terrain islands never join across undiscovered space
+PASS: negative world heights retain correctly aligned levels
+PASS: sub-1.5m intersections are retained for stitching
+PASS: flat platforms do not receive fabricated contour layers
+PASS: unexplored triangle boundary remains an open path
+PASS: rounding preserves open endpoints
+PASS: rounding cannot drift between elevation levels
+PASS: invalid physics samples are rejected safely
+PASS: invalid contour spacing is rejected
+PASS: stage reset and spacing changes discard old topology
+PASS: extreme input obeys bounded segment budget
+PASS: display-scale simplification retains a closed curved hill with fewer vertices
+PASS: simplification preserves exact contour elevation
+PASS: simplification preserves open fog boundaries
+PASS: native topology joins without redundant overlap rebuilding
+PASS: curved multi-hill terrain produces continuous rings and open fog edges
+PASS: representative 96x96 terrain stays inside geometry budget
+69 contour checks passed. Synthetic terrain: 17064 triangles, 5901 segments, 28 paths, 16.95 ms (desktop .NET, not Unity).

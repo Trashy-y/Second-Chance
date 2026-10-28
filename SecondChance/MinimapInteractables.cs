@@ -48,7 +48,7 @@ namespace SecondChance
             if (parent != imageRect) { ClearIcons(); parent = imageRect; nextRefresh=0; }
             if (Time.time >= nextRefresh)
             {
-                nextRefresh = Time.time + 0.5f;
+                nextRefresh = Time.time + 0.2f;
                 Vector3 p=body.footPosition; discovery.Visit(p.x,p.y,p.z);
                 Refresh();
             }

@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.12";
+        public const string PluginVersion = "0.7.13";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -404,7 +404,7 @@ namespace SecondChance
         private const float MinimapWideScanInterval = 4.0f;
         // Full mesh rebuilding is more expensive than physics sampling. New
         // samples are retained as dirty until a later, non-scanning frame.
-        private const float MinimapVisualRefreshInterval = 0.95f;
+        private const float MinimapVisualRefreshInterval = 0.25f;
         private const float MinimapRescanWhenIdleInterval = 2.25f;
         private const float MinimapNearbyMoveThresholdSqr = 1.5f * 1.5f;
         private const float MinimapCameraTurnSpeed = 13f;
@@ -727,8 +727,7 @@ namespace SecondChance
                         RectTransform mapRect =
                             _minimapPanelObject.GetComponent<RectTransform>();
                         if (mapRect)
-                            mapRect.sizeDelta = Vector2.one *
-                                (_minimapExpanded ? MinimapExpandedSize : MinimapNormalSize);
+                            mapRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
                         Chat.AddMessage("[Second Chance] Map panel: " +
                             (_minimapExpanded ? "Expanded" : "Compact"));
                     }
@@ -837,7 +836,7 @@ namespace SecondChance
                     }
 
                     // Scans record new geometry immediately, but the expensive full
-                    // mesh build happens at most once per 0.95s, never in a raycast
+                    // mesh build is paced by its measured cost, never in a raycast
                     // frame. The translation and heading still update EVERY frame.
                     if (meshNeedsRefresh)
                         _minimapMeshDirty = true;
@@ -851,7 +850,7 @@ namespace SecondChance
                         float yawDelta = Mathf.Abs(Mathf.DeltaAngle(
                             _lastMinimapMeshYaw, currentYaw));
                         _minimapMeshDirty = !_hasMinimapMeshPosition ||
-                            meshDelta.sqrMagnitude >= 4f * 4f || yawDelta >= 12f;
+                            meshDelta.sqrMagnitude >= 2f * 2f || yawDelta >= 12f;
                     }
 
                     if (_minimapMeshDirty &&
@@ -863,7 +862,8 @@ namespace SecondChance
                         _lastMinimapMeshYaw = currentYaw;
                         _hasMinimapMeshPosition = true;
                         _nextMinimapVisualRefreshTime =
-                            Time.time + MinimapVisualRefreshInterval;
+                            Time.time + Mathf.Clamp(_minimapLastMeshBuildMs * 0.02f,
+                                MinimapVisualRefreshInterval, 0.75f);
                     }
                 }
                 catch (System.Exception ex)
@@ -1513,15 +1513,18 @@ namespace SecondChance
 
             // Below currency on the left, clear of objectives and stage info.
             panelRect.anchoredPosition = new Vector2(24f, -170f);
-            panelRect.sizeDelta = Vector2.one *
-                (_minimapExpanded ? MinimapExpandedSize : MinimapNormalSize);
+            panelRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
 
             Image bg = _minimapPanelObject.GetComponent<Image>();
-            bg.color = new Color(0.11f, 0.16f, 0.19f, 0.94f);
+            bg.color = new Color(0.12f, 0.16f, 0.20f, 0.90f);
             bg.raycastTarget = false;
             Outline frame = _minimapPanelObject.AddComponent<Outline>();
-            frame.effectColor = new Color(0.42f, 0.51f, 0.54f, 0.8f);
+            frame.effectColor = new Color(0.64f, 0.69f, 0.72f, 0.85f);
             frame.effectDistance = new Vector2(1f, -1f);
+            Shadow shadow = _minimapPanelObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0.01f, 0.02f, 0.03f, 0.65f);
+            shadow.effectDistance = new Vector2(2f, -3f);
+            CreateMinimapHeader(panelRect);
 
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",
@@ -1536,11 +1539,43 @@ namespace SecondChance
             rawRect.anchorMin = new Vector2(0f, 0f);
             rawRect.anchorMax = new Vector2(1f, 1f);
             rawRect.offsetMin = new Vector2(6f, 6f);
-            rawRect.offsetMax = new Vector2(-6f, -6f);
+            rawRect.offsetMax = new Vector2(-6f, -30f);
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
         }
+        private static Vector2 MinimapPanelSize(bool expanded)
+        {
+            float size=expanded?MinimapExpandedSize:MinimapNormalSize;
+            return new Vector2(size,size+24f); // Keep the texture square below the header.
+        }
+
+        private void CreateMinimapHeader(RectTransform panel)
+        {
+            GameObject header=new GameObject("SecondChanceMapHeader",typeof(RectTransform),typeof(Image));
+            RectTransform rect=header.GetComponent<RectTransform>();rect.SetParent(panel,false);
+            rect.anchorMin=new Vector2(0,1);rect.anchorMax=new Vector2(1,1);rect.pivot=new Vector2(0.5f,1);
+            rect.offsetMin=new Vector2(3,-26);rect.offsetMax=new Vector2(-3,-3);
+            Image background=header.GetComponent<Image>();background.color=new Color(0.19f,0.24f,0.28f,0.95f);background.raycastTarget=false;
+            // Reuse the installed game's font without copying an interactive HUD object.
+            TMP_FontAsset font=null;
+            foreach(TextMeshProUGUI text in _cachedMinimapHud.mainContainer.GetComponentsInChildren<TextMeshProUGUI>(true))
+                if(text && text.font && !text.name.StartsWith("SecondChance")) {font=text.font;break;}
+            CreateMinimapHeaderText(rect,"Terrain",font,TextAlignmentOptions.MidlineLeft,new Vector2(8,0),new Vector2(-42,0));
+            CreateMinimapHeaderText(rect,"64m",font,TextAlignmentOptions.MidlineRight,new Vector2(70,0),new Vector2(-8,0));
+        }
+
+        private static void CreateMinimapHeaderText(RectTransform parent,string value,TMP_FontAsset font,
+            TextAlignmentOptions alignment,Vector2 min,Vector2 max)
+        {
+            GameObject label=new GameObject("SecondChanceMapLabel",typeof(RectTransform),typeof(TextMeshProUGUI));
+            RectTransform rect=label.GetComponent<RectTransform>();rect.SetParent(parent,false);
+            rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=min;rect.offsetMax=max;
+            TextMeshProUGUI text=label.GetComponent<TextMeshProUGUI>();if(font) text.font=font;
+            text.text=value;text.fontSize=12f;text.fontStyle=FontStyles.Bold;text.alignment=alignment;
+            text.color=new Color(0.92f,0.93f,0.92f,1);text.enableWordWrapping=false;text.raycastTarget=false;
+        }
+
         private void EnsureMinimapScene()
         {
             if (_minimapCamera)
@@ -1695,7 +1730,7 @@ namespace SecondChance
             _minimapCamera.orthographic = true;
             _minimapCamera.orthographicSize = 5f;
             _minimapCamera.clearFlags = CameraClearFlags.SolidColor;
-            _minimapCamera.backgroundColor = new Color(0.008f, 0.018f, 0.022f, 1f);
+            _minimapCamera.backgroundColor = new Color(0.035f, 0.055f, 0.075f, 0.90f);
             _minimapCamera.nearClipPlane = 0.1f;
             _minimapCamera.farClipPlane = 200f;
             _minimapCamera.allowHDR = false;
