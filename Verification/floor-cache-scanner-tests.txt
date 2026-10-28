@@ -1,0 +1,8 @@
+PASS: 120k floor source faces survive the full collider scan
+PASS: stationary dense footprint settles without eviction/rescan churn
+PASS: completed scan batch reaches the floor index without lost faces
+PASS: every physics-ground tile remains covered after indexing
+PASS: repeated overlap queries keep complete floor coverage stable
+PASS: newly discovered collider publishes alongside retained floors
+PASS: stage reset clears floor sources and diagnostic counters
+7 native scanner checks passed (engine doubles, not Unity performance).

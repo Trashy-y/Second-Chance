@@ -1,4 +1,6 @@
-# Second Chance v0.7.16 — experimental height-gradient minimap
+# Second Chance v0.7.17 — experimental floor-cache candidate
+
+Development is paused at the user's request after packaging this candidate. Read `PAUSED-HANDOFF.md` before resuming. The measured Abyssal floor-cache churn is patched and has scanner regression coverage; **the v0.7.17 fix is not yet verified in game**. Tall-wall culling and final currency alignment remain unfinished. See `FLOOR-CACHE.md` for evidence and exact next steps. Existing v0.7.16 live results below are historical, not validation of this candidate.
 
 Single-player Risk of Rain 2 / BepInEx 5 mod. The recovery systems from the audited v0.7.9 baseline are retained. The original Downloads project and Dev profiles are untouched; live tests use **SecondChance-ContourTest** in **Thunderstore Mod Manager**.
 
@@ -27,6 +29,7 @@ ProperSave and RetryButton are required for retries; ReviveAPI is a hard depende
 dotnet build .\SecondChance\SecondChance.csproj -c Release
 .\Tests\RunRegression.ps1
 dotnet run --project .\Tests\ContourTests\ContourTests.csproj -c Release -- .\work\contour-preview
+dotnet run --project .\Tests\NativeTerrainTests\NativeTerrainTests.csproj -c Release
 ```
 
 The plugin targets netstandard2.1 and builds against installed local game/mod assemblies, without distributing those assemblies. Override `GameManagedDir` and `ModProfileDir` MSBuild properties on another PC. The default paths match this installation's game and SecondChance-Dev2 profile.

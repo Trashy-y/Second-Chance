@@ -1,0 +1,25 @@
+{
+  "version": "0.7.17",
+  "status": "experimental candidate; live fix verification incomplete",
+  "dllSha256": "002E24D8F3C27ADD41604F7216D0C1B02949BDE180D033AFF2E1DF0DF1044287",
+  "checks": {
+    "renderer": 10,
+    "nativeScanner": 7,
+    "contour": 86,
+    "lifecycle": 20
+  },
+  "build": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "installedProfile": "SecondChance-ContourTest",
+  "installedDllMatches": true,
+  "installedPdbMatches": false,
+  "installedPdbIssue": "File mapped/locked; final matching PDB preserved in dist",
+  "remaining": [
+    "Live reference-area floor retention and movement performance",
+    "Tall native-wall cutaway",
+    "Final currency alignment"
+  ],
+  "handoff": "PAUSED-HANDOFF.md"
+}

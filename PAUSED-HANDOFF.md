@@ -1,116 +1,83 @@
-# PAUSED — resume Second Chance here
+# PAUSED — Second Chance v0.7.17 resume handoff
 
-User explicitly requested pausing on 2026-10-28 to conserve remaining usage. Do not resume development, restart the game, or change files until the user asks to resume.
+User explicitly requested pausing after this version is packaged to conserve usage. Do not resume development, restart/control the game, or change files until the user asks to resume. The overall goal is incomplete; do not mark complete from passing unit checks.
 
-## Current authoritative state
+## Authoritative state
 
-Repository: `C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\outputs\SecondChance`
+Repository: C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\outputs\SecondChance
+Workspace parent: C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my
+Implementation commit: 8df3311 (v0.7.17 floor-cache candidate, diagnostics, currency positioning and scanner regression).
+A subsequent packaging commit contains this handoff, current dist artifacts and saved verification outputs. Inspect git log/status rather than assuming an old working tree.
+Audited recovery baseline: 4185d69. Previous paused baseline: af5e416; previous implementation: 4ff60eb (v0.7.16).
 
-Latest implementation commit: `4ff60eb` — v0.7.16 height-gradient candidate. Previous commits: `2f3bf0b` (frontier discovery optimization), `2d80a32` (v0.7.15 adjustable reveal and cached terrain), `2d118f9` (v0.7.14 movement/performance), audited recovery baseline `4185d69`, original v0.7.9 baseline `0ee7e14`.
+Final local/dist and installed ContourTest DLL SHA256:
+002E24D8F3C27ADD41604F7216D0C1B02949BDE180D033AFF2E1DF0DF1044287
 
-All implementation is committed. No v0.7.17 edits have begun. This handoff is the only change since the v0.7.16 implementation commit. Source, built DLL/PDB, tests, screenshots and diagnostic exports are inside the repository. `dist/SecondChance.dll` and the installed ContourTest DLL both have SHA256 `6E1275F7F405FE26CBBD0162C90BA3911984181E3DFD6BF50983C40A827FC5FC`.
+The final DLL was installed with the game process absent. Copying the final PDB into the profile failed twice with 'user-mapped section open'. Do not claim installed symbols match. The matching final PDB is safely in dist and in the archive; replace the profile PDB after its holder releases it on resume. No need to change the DLL to address this. Original Downloads source and other profiles remain untouched.
 
-## Latest user assessment — remaining work
+## User feedback still to resolve
 
-User confirmed v0.7.15 retained detail consistently and recognizable Distant Roost pathways/structures. v0.7.16 height colors help distinguish elevation. Latest feedback:
+Height colors distinguish elevation well and walls look good. Floors remain mediocre with many holes. High terrain obscures the player's local route/marker. Map must be horizontally centered beneath the visible coin UI. Preserve the larger adjustable reveal, stable detail, smooth movement and readable stage shapes. Every live test must provide a map picture in chat.
 
-> the colors help distinguish height well. the map looks good for the walls but seems to be mediocre for the floors of the map. it also needs better wall culling for the really high spots that cover the player marker. there are alot of holes in the floor mesh. also the map should be centered under the coin ui.
+## What changed in v0.7.17
 
-These issues are NOT fixed or verified complete. Do not treat the passing tests or v0.7.16 report as proof of good floor coverage. The active goal remains incomplete and is paused at the user's request.
+NativeTerrainContours.cs:49,130,156 — source batches now publish to SurfaceChunkCache only when pending colliders and the active mesh are finished. Previously every small completed collider restarted the spatial index. The source floor-face limit is now 200,000 instead of 100,000, based on reproduced central-Abyssal cache churn. Other segment/feature/chunk budgets remain. Diagnostics expose retained sources, floor/downward counts, transform determinants, evictions and pending meshes.
 
-## Implemented and preserved
+SecondChancePlugin.cs:1501 — IncludeCurrencyRect reuses a four-corner array without a per-frame delegate allocation. PositionMinimapUnderCurrency (1511) uses MoneyRoot bounds for horizontal centre and active coin rows for vertical clearance, updating during enabled map work to handle expansion/layout. This still needs a visual check; do not assert perfect alignment yet.
 
-- F6 minimap remains disabled by default; explicit opt-in persists per profile.
-- Default reveal 256m; [ / ] change 64–512m in 64m steps. F9 changes zoom independently, F11 expands, F7 retains classic comparison.
-- Incremental source indexing, staged mesh generation, stable world-aligned contours, per-cell cached native fills without the former shared 24,000-face display cap.
-- Terrain height window removed for native terrain. 13 blue/teal/amber material bands at 16m intervals relative to survivor. Horizontal scale 0.05, vertical scale 0.03; icon projection shares that transform.
-- Upper surfaces >24m above survivor use sparse world-aligned hatching; confirmed local roofs still cut away. This helped the opaque upper-rock obstruction but has NOT resolved the user's tall-wall/culling complaint.
-- HUD player arrow draws above terrain; brief clipped radar ring follows completed updates. The logical location beneath the arrow can still be obscured by high geometry.
-- Recovery methods and F5 radar match audited baseline. Existing Hopoo shader retained. Map errors remain isolated.
-- Latest build: 0 errors, 0 warnings. 86 terrain/discovery/projection + 10 cached-renderer + 20 radar/retry/lifecycle checks = 116 passing (some use engine doubles).
-- Live F8 succeeded in Abyssal Depths: from (-83.95, -149.34, -259.58) back to captured stage spawn (-128.26, -125.99, -278.79). F6 hide/restore passed; two hearts visible.
+SecondChancePlugin.cs:4219 — on-demand physics floor probes compare actual ground positions/normals with accepted world winding and rendered floor coverage. CurrencyHierarchy (4244) exports descendants and HUD-local corners to diagnose alignment. CCTestPosition (4267) adds solo-only debug command sc_test_position x y z, using TeleportHelper and cancelling velocity, for repeatable comparisons. Do not confuse this test command with the untouched F8 safe-spawn method.
 
-## Where code inspection stopped
+SecondChance.csproj and PluginVersion: 0.7.17. No new terrain shader or camera/cutaway implementation was added. Current tall-wall behavior remains v0.7.16 hatching and confirmed-column roof clipping.
 
-1. **Floor classification / missing native faces** — `SecondChance/NativeTerrainContours.cs`, approximately lines 95–125:
-   - Native mesh triangle vertices are transformed to world coordinates, then the world-space cross-product normal is computed.
-   - Floor collection accepts only `normal.y > 0.01f`.
-   - Hypothesis, NOT verified: mirrored collider transforms may reverse world winding and cause genuine floors to be rejected. Inspect matrix determinant/local normals and compare against actual physics hit normals before changing classification. Do not blindly accept abs(normal.y): that can admit ceiling undersides and hide cave passages.
-   - Add bounded diagnostics for accepted/rejected floor triangles, mirrored transforms, source face counts, source cache evictions/generations and pending chunks. A debug export is preferable to spam each frame.
-   - A second hypothesis, NOT verified: whole-mesh FIFO cache limits (`segmentCount > 240000`, `featureCount > 32000`, `faceCount > 100000`, around line106) can evict a large important terrain mesh when many small cave meshes arrive. Evicted IDs become eligible for rescanning every2s. Determine whether this is happening; do not merely raise budgets without evidence.
-   - Abyssal export had 187 cached meshes / 90,275 segments / 1,292 complete chunks but only **1,944 native displayed faces**, compared with Titanic's **61,811**. This discrepancy plus user-observed holes is the strongest lead. Counts alone do not establish the cause.
+Tests/NativeTerrainTests links the actual native scanner/index/cutaway against deterministic engine doubles. Seven assertions cover >100k source faces (120k), every floor tile covered, no stationary eviction/rescan churn, stable repeated overlap queries, additive source discovery and stage reset. These establish a regression scenario, not Unity performance or complete cave coverage.
 
-2. **Fallback floor striding and cutaway** — `SecondChance/SecondChancePlugin.cs`, approximately lines3140–3245:
-   - Floor patch draw loop still computes a stride and uses `MaxRenderedMinimapPatches`.
-   - Holographic fallback uses `GetMinimapOverhangLayer`, `HideMinimapOverhangAt`, and `NativeTerrainContours.VisitFallback`. Inspect whether real lower floor triangles are being suppressed, marked as roofs, or skipped by stride while native fills are absent.
-   - Preserve actual openings and gaps between separate islands. Existing `SurfaceChunkCache`, `SurfaceClipper`, and `TerrainCutaway` tests assert real area/seam preservation, but they do not cover this live cave scene.
+## Evidence that changed the diagnosis
 
-3. **High-wall culling** — `NativeTerrainContours.BuildVisibleContours`, `VisitVisibleStructures`, `BuildVisibleSurfaces`, plus `ElevationContext.cs`:
-   - Upper hatching currently uses a relative-height threshold, not camera-space occlusion.
-   - Native contour/structure paths do not share the legacy camera-facing wall cull. Improve culling around the survivor's projected position and local route while retaining useful distant height context and all lower floors. Avoid deleting broad terrain regions merely by height.
-   - `HideMinimapWallAt` in `SecondChancePlugin.cs` (~1885) is the existing legacy camera-facing test. Review how to apply an appropriate bounded camera-facing cutaway to native geometry, with tests for preservation of adjacent slopes and lower routes.
+Verification/resume-diagnostic-reference-area.json:
+At (-83.95,-149.34,-259.58) in Abyssal Depths, BEFORE the cache fix: 758 source evictions; 44 pending sources; 97,594 retained upward source faces; 4,221 displayed faces. 54 of 71 physics-confirmed floors lacked native coverage. Physics and world-winding normals agreed, with determinant 1 for main floors. Therefore the measured issue is cache churn/index starvation, not mirrored-floor rejection at these samples.
 
-4. **Panel centering beneath currency** — `EnsureMinimapHud`, `SecondChancePlugin.cs` (~1531–1536):
-   - Current hard-coded anchor is top-left, pivot(0,1), anchoredPosition(24,-170). It is visibly left of the native currency panel.
-   - Just inspected the INSTALLED RoR2.dll using local Mono.Cecil. Confirmed `RoR2.UI.HUD` has fields `moneyText` (RoR2.UI.MoneyText), `lunarCoinContainer` (GameObject), `voidCoinContainer` (GameObject), and `mainContainer` (GameObject).
-   - Next: use actual currency RectTransform bounds in HUD/mainContainer coordinates to horizontally center the map below the complete currency group. Recompute on F11 expansion and HUD/layout changes. Do not use another guessed screen pixel offset. Keep objectives clear. No UI-position patch has been written yet.
+Other cave location (-140.65,-138.52,-612.75): no evictions; all 40 floor probes covered in close view; overview 103,259 displayed faces, 132 meshes and 0.015px maximum icon error. See resume-diagnostic-abyssal-close.json and overview.json plus screenshots. This explains why some areas looked good while central areas lost floors.
 
-## Live evidence and limits
+Verification/resume-diagnostic-first.log incidentally exercised the regular retry limit while controls were interrupted: consumed 1/2, consumed 2/2, then 'No retries remaining. Run ends.' Special-death compatibility remains unproven; existing R2API/ReviveAPI game-version/hook warnings persist. v0.7.16's older live F8 evidence remains in ELEVATION.md/Verification.
 
-See `ELEVATION.md`, `MAP-READABILITY.md`, and `Verification/`.
+Live verification of the actual floor-cache fix was NOT completed. v0.7.17 was launched through Thunderstore, but user stopped Computer Use with physical Escape twice. User then requested packaging and pausing. Last read-only process check found no Risk of Rain 2 process. Do not assume the game is still open or a particular stage/location on resume.
 
-- `elevation-titanic-first.png`: failed first all-height check; opaque high rock obscured map center. Kept as failure evidence.
-- `elevation-titanic-final.png`: refined hatching, HUD arrow and radar ring. Native faces61,811; icon error0.015px; worst recorded staged CPU slice5.8ms.
-- `elevation-abyssal-final.png/.json/.log`: cave test; icons25/25, error0.017px, worst slice6.5ms, native faces1,944. User subsequently reported floor holes and inadequate culling.
-- `elevation-recovery-live.log`: successful F8 log. No Second Chance map/visual exceptions in checked logs.
-- These slice timings do NOT include all scan/index work or establish complete walking frame-time performance.
-- Source comparison confirms six audited recovery/radar methods unchanged. Installed R2API/ReviveAPI compatibility warnings remain; these map tests do not prove special-death hook compatibility.
-- Earlier safe-spawn failures happened after waiting in the pod beyond the existing30s capture window. Normal early exit and stage transitions captured correctly. No recovery rewrite was made.
+## Validation and preserved systems
 
-## Environment / build / testing
+Final Release build: 0 warnings, 0 errors against local game/mod assemblies.
+123 checks pass: 86 contour/discovery/projection + 10 cached renderer + 20 radar/retry/lifecycle + 7 native scanner. Saved outputs: Verification/floor-cache-*-tests.txt.
+work/verify-recovery-source.py: six methods match 4185d69 — UpdateRecovery, OnCharacterDeath, TryAutomaticRetry, GuardRetryButton, RefreshOwnedRadarMarkers, ClearOwnedRadarMarkers.
 
-Root workspace: `C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my`
+Preserve F8 safe-stage teleport and velocity cancel; ReviveAPI special/void recovery and 3s invulnerability; exactly two regular retries/run via ProperSave/RetryButton and pink hearts; solo use; independent reversible F5 owned native radar. Map remains off by default. Preserve Hopoo Games/Deferred/Standard. Optional map errors stay isolated from recovery. Do not rewrite recovery in response to these floor/culling issues.
 
-Build from workspace:
+## Resume steps
 
-```powershell
+1. Read this and FLOOR-CACHE.md; inspect Git, dist/installed hashes, process/log state. Replace profile PDB when unlocked; keep DLL/hash correspondence recorded.
+2. Launch only Thunderstore Mod Manager -> SecondChance-ContourTest -> Modded. Never launch the game exe directly. Load the isolated ProperSave checkpoint if still available; otherwise start a test run and use next_stage dampcavesimple. Enter god 1; no_enemies 1 explicitly. Exit any pod promptly so existing safe-spawn capture remains valid.
+3. F6 enable if needed. Use sc_test_position -83.95 -149.34 -259.58. Allow staged collider/index work to settle. Run sc_export_contours, copy JSON/PNG/log into Verification and capture the full HUD map picture for chat. Compare source evictions, pending sources and ground coverage against the failing reference-area JSON. Test close + F9 overview, movement and repeated revisits. If 200k/other budgets still churn, diagnose each budget and source working set; do not simply declare success or keep raising limits blindly.
+4. Inspect the new currencyHierarchy descendant rectangles and HUD-local corners. Align to the actual visible currency background/row if MoneyRoot still has padding. Validate both compact/expanded F11 and HUD layout changes.
+5. Address high native walls AFTER restoring floor coverage. Existing NativeTerrainContours.BuildVisibleContours and VisitVisibleStructures still lack camera-facing cutaway; legacy HideMinimapWallAt exists but is not applied to them. Preserve lower floors and adjacent slopes. Avoid global height caps or rebuilding all terrain just to follow yaw.
+6. A possible design considered but NOT implemented: a small camera-aligned lower-route inset composited softly around the player marker, using a narrow secondary camera with a horizontal oblique clip plane and existing UI material. It could expose floors without yaw-triggered full-mesh rebuilds. This is only a candidate idea, requires clipping/projection/performance proof and no unsupported shader. Prefer a simpler approach if equally effective; do not mistake it for an accepted implementation.
+7. Verify cliff lower routes, recognizable Titanic Plains structures and tight Abyssal passages; show pictures each live test. Check interactable registration, F6/F8, retained detail and walking stutter. Ask for visual feedback before claiming final readability. Update reports, built dist, installed DLL, hashes, Git and package.
+
+## Environment / commands
+
+Test profile:
+C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest
+Plugin: BepInEx\plugins\SecondChance\SecondChance.dll/.pdb
+Config: BepInEx\config\com.secondchance.ror2.cfg
+Log: BepInEx\LogOutput.log
+Exports: BepInEx\SecondChance-contour-snapshot.json/.png (PNG is raw map texture; full HUD screenshots include icons/arrow/pulse).
+ProperSave data redirects to workspace work\contour-game-profile\saves.
+
+From workspace parent:
 $env:DOTNET_CLI_HOME=Join-Path (Get-Location) 'work/dotnet-home'
 $env:MSBuildEnableWorkloadResolver='false'
 dotnet build outputs/SecondChance/SecondChance/SecondChance.csproj -c Release --no-restore
-dotnet run --project outputs/SecondChance/Tests/ContourTests/ContourTests.csproj -c Release --no-restore -- work/elevation-preview
+dotnet run --project outputs/SecondChance/Tests/ContourTests/ContourTests.csproj -c Release --no-restore -- work/contour-preview
 dotnet run --project outputs/SecondChance/Tests/SurfaceRendererTests/SurfaceRendererTests.csproj -c Release --no-restore
+dotnet run --project outputs/SecondChance/Tests/NativeTerrainTests/NativeTerrainTests.csproj -c Release --no-restore
 & outputs/SecondChance/Tests/RunRegression.ps1
-```
+Python: C:\Users\evolu\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe
 
-Installed assemblies are referenced in the csproj. Python for local helper scripts:
-`C:\Users\evolu\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`.
-`work/verify-recovery-source.py` compares audited methods. Existing work scripts are historical patch helpers; do NOT blindly rerun them because they overwrite later edits.
-
-Test profile:
-`C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest`
-
-Plugin: `BepInEx\plugins\SecondChance\SecondChance.dll/.pdb`.
-Config: `BepInEx\config\com.secondchance.ror2.cfg`.
-Log: `BepInEx\LogOutput.log`.
-Diagnostic files: `BepInEx\SecondChance-contour-snapshot.json/.png`.
-Original Downloads project and Dev profiles remain untouched. ProperSave test data is redirected into workspace `work/contour-game-profile/saves`.
-
-**Launch only via Thunderstore Mod Manager → Modded**, never directly with the game exe. Isolated game profile is SecondChanceContourTest. The last observed run was in Abyssal Depths with DebugToolkit god mode and enemy spawning disabled, F6 enabled. The user may change or close it while paused; refresh actual state on resume. Do not rely on stale window IDs.
-
-Computer use: read `C:\Users\evolu\.codex\plugins\cache\openai-bundled\computer-use\26.1023.51421\skills\computer-use\SKILL.md` and its guidance. Use node_repl + @oai/sky. One UI input then fresh state. Do not control Codex UI. A minimized game's capture may show Codex; activate the game and refresh. User-input guard requires refresh and respecting active controls. No OS UI automation via shell.
-
-Useful verified game console commands (F2; click actual input before typing):
-`peace` toggles god/no-enemies; do not accidentally toggle it off in the same process.
-`scene_list`; `next_stage golemplains` (Titanic Plains); `next_stage dampcavesimple` (Abyssal Depths).
-`sc_scan_terrain; sc_export_contours` exports immediate diagnostics; a forced synchronous scan itself can stall and is not representative walking performance.
-
-User allows moving the character and isolated testing. Each live test must include a map picture in chat, saved to an absolute workspace path. Close game before DLL/PDB replacement; PDB may remain briefly locked after process exit. Preserve existing test profile only; do not modify other profiles.
-
-## Resume sequence
-
-1. Read this handoff, latest feedback and current Git state. Refresh game/log state without assuming the run is still active.
-2. Diagnose native floor rejection/cache eviction and fallback suppression with bounded evidence, then patch the actual cause. Start from committed v0.7.16; use a new v0.7.17 candidate after changes.
-3. Center panel using real currency bounds. Implement native tall-wall/player-area culling without removing lower floors.
-4. Run relevant coverage/culling/layout checks and local Release build; preserve shaders/recovery. Install only in ContourTest and launch through Thunderstore.
-5. Test at a cliff plus Titanic Plains and tighter Abyssal passages, show screenshots, check retained floor detail during movement, correct icon registration, F6 and F8. Get user feedback on remaining visual issues.
-6. Update report, source, dist hashes and Git/package. Only complete the goal when the remaining user-reported issues are resolved and verified.
+Computer use skill: C:\Users\evolu\.codex\plugins\cache\openai-bundled\computer-use\26.1023.51421\skills\computer-use\SKILL.md (read guidance/confirmations). Use node_repl + @oai/sky, fresh returned app/window objects, one input then fresh observation. Minimized game may capture another app: activate game and refresh, never act on unrelated/Codex UI. Respect input guard and physical Escape. User control authorization existed, but pause supersedes it until explicit resume. No new subagents authorized.
