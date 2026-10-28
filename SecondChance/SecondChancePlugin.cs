@@ -1,4 +1,4 @@
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using RoR2;
 using RoR2.UI;
@@ -2804,7 +2804,7 @@ namespace SecondChance
 
         private void AppendContinuousTerrainContours(Vector3 playerPosition)
         {
-            _terrainContours.Stitch();
+            _terrainContours.Stitch(_nativeTerrainContours.SegmentCount == 0);
             // Draw complete paths. A line budget must never slice a closed loop
             // halfway through as the former per-triangle stripe budget did.
             _terrainContours.Paths.Sort((a, b) =>
@@ -2822,6 +2822,8 @@ namespace SecondChance
             {
                 if (path.Length < 3f || path.Points.Count < 2)
                     continue;
+                TerrainContours.Simplify(path, 0.3f);
+                if (path.Points.Count < 2) continue;
                 TerrainContours.Smooth(path, _smoothedContour);
                 int segmentCount = _smoothedContour.Count - (path.Closed ? 0 : 1);
                 if (segmentCount > segmentsLeft)
@@ -3160,7 +3162,7 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 if (_nativeTerrainContours.SegmentCount > 0)
-                    _nativeTerrainContours.AppendVisible(_terrainContours, _minimapWorldPoints,
+                    _nativeTerrainContours.AppendVisible(_terrainContours, _minimapWorldPoints, _minimapSurfaceNormals,
                         playerPosition, visibleRadius);
                 AppendContinuousTerrainContours(playerPosition);
             }

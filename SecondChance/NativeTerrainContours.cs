@@ -13,6 +13,8 @@ namespace SecondChance
         private readonly HashSet<int> seen = new HashSet<int>();
         private readonly Queue<MeshCollider> pending = new Queue<MeshCollider>();
         private readonly HashSet<Vector2Int> discovered = new HashSet<Vector2Int>();
+        private readonly Dictionary<Vector2Int, float> lowerFloors = new Dictionary<Vector2Int, float>();
+        private readonly Dictionary<Vector2Int, float> upperFloors = new Dictionary<Vector2Int, float>();
         private readonly TerrainContours slicer = new TerrainContours();
         private Vector3[] vertices;
         private int[] indices;
@@ -71,7 +73,9 @@ namespace SecondChance
                 Vector3 a0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
                 Vector3 b0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
                 Vector3 c0 = matrix.MultiplyPoint3x4(vertices[indices[cursor++]]);
-                slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
+                // Downward-facing undersides are hidden terrain, not extra hills.
+                Vector3 normal = Vector3.Cross(b0-a0,c0-a0).normalized;
+                if (normal.y >= -0.15f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
                 if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
             }
             return changed;
@@ -79,14 +83,39 @@ namespace SecondChance
 
         private static TerrainContours.Point Point(Vector3 p) => new TerrainContours.Point(p.x,p.y,p.z);
         private static Vector2Int Cell(float x,float z) => new Vector2Int(Mathf.FloorToInt(x/12f),Mathf.FloorToInt(z/12f));
-        public void AppendVisible(TerrainContours target, List<Vector3> samples, Vector3 player, float radius)
+        public void AppendVisible(TerrainContours target, List<Vector3> samples, List<Vector3> normals, Vector3 player, float radius)
         {
             discovered.Clear();
-            foreach (Vector3 sample in samples) discovered.Add(Cell(sample.x,sample.z));
+            lowerFloors.Clear(); upperFloors.Clear();
+            for (int i=0;i<samples.Count;i++)
+            {
+                Vector3 sample=samples[i]; Vector2Int cell=Cell(sample.x,sample.z);
+                discovered.Add(cell);
+                if (normals[i].y < 0.4f) continue;
+                float low,high;
+                if (!lowerFloors.TryGetValue(cell,out low) || sample.y<low) lowerFloors[cell]=sample.y;
+                if (!upperFloors.TryGetValue(cell,out high) || sample.y>high) upperFloors[cell]=sample.y;
+            }
             float radiusSquared = radius*radius;
             foreach (Segment segment in segments)
             {
                 float dx=segment.B.X-segment.A.X, dz=segment.B.Z-segment.A.Z;
+                float mx=(segment.A.X+segment.B.X)*0.5f,mz=(segment.A.Z+segment.B.Z)*0.5f;
+                Vector2Int midCell=Cell(mx,mz);
+                float low,high;
+                // A confirmed second floor above the survivor is a ceiling.
+                // Keep its geometry cached so climbing onto it restores it.
+                if (segment.A.Y>player.y+8f && lowerFloors.TryGetValue(midCell,out low) &&
+                    upperFloors.TryGetValue(midCell,out high) && high-low>12f &&
+                    player.y<high-5f && segment.A.Y>low+8f) continue;
+                if (discovered.Contains(midCell) && discovered.Contains(Cell(segment.A.X,segment.A.Z)) &&
+                    discovered.Contains(Cell(segment.B.X,segment.B.Z)))
+                {
+                    float px=mx-player.x,pz=mz-player.z;
+                    if (px*px+pz*pz<=radiusSquared) target.AddSegment(segment.A,segment.B,segment.Level);
+                    if (target.BudgetReached) return;
+                    continue;
+                }
                 // Split only at fog boundaries. Shared endpoints remain exact,
                 // so fully discovered triangles stitch across collider seams.
                 int count=Mathf.Max(1,Mathf.CeilToInt(Mathf.Sqrt(dx*dx+dz*dz)/4f));

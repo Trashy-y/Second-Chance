@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -66,6 +66,16 @@ class Program
         map.Clear(1); for(int i=0;i<30000 && !map.BudgetReached;i++)
             map.AddTriangle(new(i*3,0,0),new(i*3,8,2),new(i*3+2,0,0));
         Check(map.BudgetReached && map.SegmentCount==TerrainContours.MaximumSegments,"extreme input obeys bounded segment budget");
+        var dense=new TerrainContours.Path { Level=1,Closed=true };
+        for(int i=0;i<720;i++) { double angle=i*Math.PI/360; dense.Points.Add(new((float)Math.Cos(angle)*40,4,(float)Math.Sin(angle)*40)); }
+        TerrainContours.Simplify(dense,0.3f);
+        Check(dense.Closed && dense.Points.Count>=24 && dense.Points.Count<100,"display-scale simplification retains a closed curved hill with fewer vertices");
+        Check(dense.Points.All(p=>p.Y==4),"simplification preserves exact contour elevation");
+        var open=new TerrainContours.Path(); for(int i=0;i<=100;i++) open.Points.Add(new(i,8,0));
+        TerrainContours.Simplify(open,0.3f);
+        Check(open.Points.Count==2 && open.Points[0].X==0 && open.Points[1].X==100 && !open.Closed,"simplification preserves open fog boundaries");
+        map.Clear(4); Pyramid(map); map.Stitch(false);
+        Check(map.Paths.Count==3 && map.Paths.All(p=>p.Closed),"native topology joins without redundant overlap rebuilding");
         map.Clear(4); var watch=Stopwatch.StartNew();
         var triangles=new List<float[]>();
         const int n=96; const float step=2.5f;

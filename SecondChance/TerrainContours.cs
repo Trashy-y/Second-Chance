@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace SecondChance
@@ -165,10 +165,10 @@ namespace SecondChance
             if (edges.Count >= MaximumSegments) BudgetReached = true;
         }
 
-        public void Stitch()
+        public void Stitch(bool mergeOverlaps = true)
         {
             Paths.Clear();
-            UnionOverlaps();
+            if (mergeOverlaps) UnionOverlaps();
             for (int i = 0; i < edges.Count; i++)
             { Edge edge = edges[i]; edge.Visited = false; edges[i] = edge; }
             // Stop at non-manifold junctions instead of connecting unrelated
@@ -227,6 +227,44 @@ namespace SecondChance
                 }
                 AddSegment(current.A,current.B,current.Level);
             }
+        }
+
+        // Douglas-Peucker removes tessellation detail below the display scale.
+        // Keep a closed path closed and retain every original open endpoint.
+        public static void Simplify(Path path, float tolerance)
+        {
+            int count = path.Points.Count;
+            if (count < 4 || tolerance <= 0) return;
+            int last = path.Closed ? count : count - 1;
+            bool[] keep = new bool[last + 1];
+            keep[0] = keep[last] = true;
+            Stack<int> ranges = new Stack<int>();
+            ranges.Push(0); ranges.Push(last);
+            float limit = tolerance * tolerance;
+            while (ranges.Count > 0)
+            {
+                int end = ranges.Pop(), start = ranges.Pop(), farthest = -1;
+                Point a = path.Points[start % count], b = path.Points[end % count];
+                float dx = b.X-a.X, dz = b.Z-a.Z, length = dx*dx+dz*dz;
+                float greatest = limit;
+                for (int i=start+1; i<end; i++)
+                {
+                    Point p = path.Points[i % count];
+                    float t = length > 0 ? Math.Max(0, Math.Min(1, ((p.X-a.X)*dx+(p.Z-a.Z)*dz)/length)) : 0;
+                    float x = p.X-a.X-dx*t, z = p.Z-a.Z-dz*t;
+                    float distance = x*x+z*z;
+                    if (distance > greatest) { greatest=distance; farthest=i; }
+                }
+                if (farthest < 0) continue;
+                keep[farthest] = true;
+                ranges.Push(start); ranges.Push(farthest);
+                ranges.Push(farthest); ranges.Push(end);
+            }
+            int write=0;
+            for (int i=0;i<count;i++) if (keep[i]) path.Points[write++]=path.Points[i];
+            // A tiny closed island still needs three vertices to enclose area.
+            if (path.Closed && write < 3) { path.Points.Clear(); path.Length=0; return; }
+            path.Points.RemoveRange(write,count-write);
         }
 
         // Small, bounded corner rounding. Preserve endpoints, elevation and sharp
