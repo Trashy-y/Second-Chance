@@ -2196,7 +2196,7 @@ namespace SecondChance
         private void AppendMinimapFloorPatch(MinimapFloorPatch patch,
             int band, int specialMaterial = -1)
         {
-            Vector3 offset = Vector3.down * (patch.IsWide ? 0.085f : 0.025f);
+            Vector3 offset = Vector3.down * (_minimapHolographicStyle ? 0.12f : (patch.IsWide ? 0.085f : 0.025f));
             Vector3 a = ScaleWorldPoint(_minimapWorldPoints[patch.A]) + offset;
             Vector3 b = ScaleWorldPoint(_minimapWorldPoints[patch.B]) + offset;
             Vector3 c = ScaleWorldPoint(_minimapWorldPoints[patch.C]) + offset;
@@ -3021,7 +3021,7 @@ namespace SecondChance
                     // a dark roof material; the sheltered path gets teal.
                     int material = stackLayer == 2 ? 19 :
                         stackLayer == 1 ? 20 : -1;
-                    if (!_minimapHolographicStyle)
+                    if (!_minimapHolographicStyle || stackLayer != 2)
                         AppendMinimapFloorPatch(patch, band, material);
                     if (stackLayer == 2)
                         _minimapMutedOverheadPatches++;
