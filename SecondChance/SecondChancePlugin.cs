@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.27";
+        public const string PluginVersion = "0.7.28";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -412,7 +412,7 @@ namespace SecondChance
         private const float MinimapVisualRefreshInterval = 0.25f;
         private const float MinimapRescanWhenIdleInterval = 2.25f;
         private const float MinimapNearbyMoveThresholdSqr = 1.5f * 1.5f;
-        private const float MinimapCameraTurnSpeed = 13f;
+        private RectTransform _minimapHudArrow;
         private float _nextMinimapScanTime;
         private float _nextWideMinimapScanTime;
         private float _nextVerticalMinimapScanTime;
@@ -771,30 +771,9 @@ namespace SecondChance
                         _minimapTranslationPivot.localPosition =
                             -ScaleWorldPoint(body.footPosition);
 
-                        // Use the direction the survivor is aiming.
-                        Vector3 facing = body.inputBank
-                            ? body.inputBank.aimDirection
-                            : body.transform.forward;
-
-                        facing.y = 0f;
-
-                        if (facing.sqrMagnitude > 0.001f)
-                        {
-                            float yaw = Mathf.Atan2(facing.x, facing.z)
-                                        * Mathf.Rad2Deg;
-
-                            // Smooth the 3D rotation every frame. Scanning is
-                            // independent of this transform, so aiming never has
-                            // to wait for another expensive physics pass.
-                            Quaternion target = Quaternion.Euler(0f, -yaw - 45f, 0f);
-                            float alpha = 1f - Mathf.Exp(
-                                -MinimapCameraTurnSpeed * Time.deltaTime);
-                            _minimapRotationPivot.localRotation = Quaternion.Slerp(
-                                _minimapRotationPivot.localRotation, target, alpha);
-                        }
+                        // World north stays fixed; only the HUD arrow follows aim.
+                        _minimapRotationPivot.localRotation=Quaternion.identity;
                     }
-
-
 
                     // Wide and wall scans can be expensive. Run at most one of them
                     // this frame, on timers independent of the nearby ground scan.
@@ -881,6 +860,7 @@ namespace SecondChance
                     }
 
                     if (_minimapBuild == null && _minimapMeshDirty &&
+                        (!_minimapHolographicStyle || MapPresentation.ReadyForTerrain(_nativeTerrainContours.PendingMeshes,_nativeTerrainContours.SurfaceIndexPending,_nativeTerrainContours.PendingSurfaceCells,_nativeTerrainContours.SurfaceCacheWaiting)) &&
                         Time.time >= _nextMinimapVisualRefreshTime && !scanThisFrame)
                     {
                         _minimapMeshDirty = false;
@@ -910,6 +890,7 @@ namespace SecondChance
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
                     bool sweep=_minimapHolographicStyle;
+                    UpdateMinimapHeading(user.cachedBody);
                     // Terrain and routes stay continuous. Only interactable echoes fade.
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
@@ -1675,7 +1656,7 @@ namespace SecondChance
             pulseRect.anchorMin=Vector2.zero;pulseRect.anchorMax=Vector2.one;pulseRect.offsetMin=Vector2.zero;pulseRect.offsetMax=Vector2.zero;
             _minimapRadarPulse=pulseObject.GetComponent<MinimapRadarPulse>();_minimapRadarPulse.raycastTarget=false;
             var playerArrow=new GameObject("SecondChancePlayerHudArrow",typeof(RectTransform),typeof(MinimapPlayerArrow));
-            var arrowRect=playerArrow.GetComponent<RectTransform>();arrowRect.SetParent(rawRect,false);
+            var arrowRect=playerArrow.GetComponent<RectTransform>();_minimapHudArrow=arrowRect;arrowRect.SetParent(rawRect,false);
             arrowRect.anchorMin=arrowRect.anchorMax=new Vector2(0.5f,0.5f);arrowRect.anchoredPosition=Vector2.zero;
             arrowRect.sizeDelta=new Vector2(20,24);playerArrow.GetComponent<MinimapPlayerArrow>().raycastTarget=false;
         }
@@ -1983,13 +1964,21 @@ namespace SecondChance
         {
             if (!_minimapCamera || !_minimapSceneRoot)
                 return;
-            // The legacy pitch exposes floors and cliff faces more clearly;
-            // the hybrid keeps that view with native contour detail over it.
+            // Keep world +Z (north) up and +X (east) right at a fixed tilted pitch.
             _minimapCamera.transform.localPosition =
-                new Vector3(17f, 28f, -17f);
+                new Vector3(0f, 28f, -24f);
             _minimapCamera.transform.LookAt(_minimapSceneRoot.transform.position);
         }
 
+        private void UpdateMinimapHeading(CharacterBody body)
+        {
+            if(!_minimapHudArrow || !_minimapCamera || !_minimapPointsHolder)return;
+            Vector3 aim=body.inputBank?body.inputBank.aimDirection:body.transform.forward;aim.y=0;
+            Matrix4x4 view=_minimapCamera.projectionMatrix*_minimapCamera.worldToCameraMatrix*_minimapPointsHolder.localToWorldMatrix;
+            Vector3 screen=view.MultiplyVector(ScaleWorldPoint(aim));
+            if(MapPresentation.TryHeading(screen.x,screen.y,out float degrees))
+                _minimapHudArrow.localRotation=Quaternion.Euler(0,0,degrees);
+        }
         private RadarRevealProjection MinimapRevealProjection()
         {
             Matrix4x4 view=_minimapCamera.projectionMatrix*_minimapCamera.worldToCameraMatrix*_minimapPointsHolder.localToWorldMatrix;
@@ -3263,7 +3252,8 @@ namespace SecondChance
             _minimapPatchedPointIndices.Clear();
             _minimapRenderedPatchCount = 0;
             _minimapRenderedWidePatchCount = 0;
-            if (_minimapShowFloorLinks && _minimapFloorPatches.Count > 0)
+            if (_minimapShowFloorLinks && _minimapFloorPatches.Count > 0 &&
+                (!_minimapHolographicStyle || _nativeTerrainContours.PendingMeshes==0 && !_nativeTerrainContours.SurfaceIndexPending && _nativeTerrainContours.PendingSurfaceCells==0))
             {
                 int visiblePatchCount = 0;
                 for (int i = 0; i < _minimapFloorPatches.Count; i++)

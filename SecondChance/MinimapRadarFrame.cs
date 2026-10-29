@@ -27,6 +27,19 @@ namespace SecondChance
                 mesh.AddTriangle(n,n+1,n+2);
                 mesh.AddTriangle(n+3,n+5,n+6);mesh.AddTriangle(n+3,n+6,n+4);
             }
+            // Fixed cardinal ticks; the longer bright north tick avoids a text label.
+            for(int i=0;i<4;i++)
+            {
+                float angle=i*Mathf.PI*0.5f;
+                Vector2 direction=new Vector2(Mathf.Sin(angle),Mathf.Cos(angle));
+                Vector2 side=new Vector2(-direction.y,direction.x)*(i==0?1.6f:1f);
+                Vector2 outer=rect.center+direction*(radius-2f),inner=rect.center+direction*(radius-(i==0?12f:8f));
+                Color tick=i==0?new Color(0.91f,0.89f,0.72f,0.95f):new Color(0.64f,0.69f,0.72f,0.75f);
+                int n=mesh.currentVertCount;
+                mesh.AddVert(inner-side,tick,Vector2.zero);mesh.AddVert(inner+side,tick,Vector2.zero);
+                mesh.AddVert(outer+side,tick,Vector2.zero);mesh.AddVert(outer-side,tick,Vector2.zero);
+                mesh.AddTriangle(n,n+1,n+2);mesh.AddTriangle(n,n+2,n+3);
+            }
         }
     }
 }

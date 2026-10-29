@@ -8,7 +8,7 @@ namespace SecondChance
     // depth is clipped; XY projection, terrain caches and icon anchors agree.
     internal sealed class MinimapRouteWindow
     {
-        private const float Fraction = 0.36f;
+        private const float Fraction = 0.50f;
         private Camera camera;
         private RenderTexture texture;
         private MinimapRouteImage image;
@@ -27,8 +27,8 @@ namespace SecondChance
                 obj.transform.SetParent(scene, false);
                 camera = obj.AddComponent<Camera>();
                 camera.enabled = false; // Render only through the enabled-map path.
-                texture = new RenderTexture(192, 192, 24, RenderTextureFormat.ARGB32);
-                texture.name = "SecondChanceLocalRoute192";
+                texture = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32);
+                texture.name = "SecondChanceLocalRoute256";
                 texture.filterMode = FilterMode.Bilinear;
                 texture.wrapMode = TextureWrapMode.Clamp;
                 texture.useMipMap = false;

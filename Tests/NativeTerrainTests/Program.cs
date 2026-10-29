@@ -88,6 +88,20 @@ class Program
         var floorOnly=new NativeTerrainContours();Advance(floorOnly,500,new Vector3(5,0,5));Display(floorOnly,new Vector3(5,0,5));
         Check(floorOnly.SegmentCount==0 && floorOnly.HasVisibleFloor(new Vector3(2,0,2)),
             "vertical walls add no contour stripes while solid ground remains visible");
+        var pressureTiles=new List<Collider>();
+        for(int i=0;i<20;i++)pressureTiles.Add(Tile(500+i,(i%5)*24+11,(i/5)*24+11));
+        Physics.colliders=pressureTiles.ToArray();var coalesced=new NativeTerrainContours();var center=new Vector3(48,0,48);
+        bool publishedUnderPressure=false,settled=false;int publications=0;
+        for(int frame=0;frame<1500;frame++){
+            Time.time+=0.016f;coalesced.Update(center,4,256,145);
+            if(!MapPresentation.ReadyForTerrain(coalesced.PendingMeshes,coalesced.SurfaceIndexPending,coalesced.PendingSurfaceCells,coalesced.SurfaceCacheWaiting))continue;
+            publishedUnderPressure |= coalesced.SurfaceCacheWaiting;Display(coalesced,center);publications++;
+            if(coalesced.SourceFaces==120000 && coalesced.PendingSurfaceCells==0 && !coalesced.SurfaceIndexPending){settled=true;break;}
+        }
+        Check(publishedUnderPressure && settled && publications<20,
+            "coalesced display publishes bounded cache batches and settles instead of starving source preparation");
+        Check(Enumerable.Range(0,20).All(i=>coalesced.HasVisibleFloor(new Vector3((i%5)*24+12,0,(i/5)*24+12))),
+            "coalesced startup retains every dense floor tile across source-cell boundaries");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
 }

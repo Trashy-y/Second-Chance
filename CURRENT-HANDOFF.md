@@ -1,3 +1,8 @@
+# ACTIVE — v0.7.28 installed, north-up / larger cutaway
+
+**Read RESUME-0728.md first.** Human accepted27settled floors as much clearer, placement and radar timing; startup triangle clutter remains.28fixes north-up orientation with aim arrow/cardinal ticks, enlarges cutaway0.36→0.50with256texture, coalesces source/cell preparation before display while permitting cache-pressure publication. User confirmed game closed before install and retains controls. Build0warnings/errors;132contour,19native,8UI,20recovery checks pass. No live28acceptance yet. Accepted dist21 unchanged. Preserve10%-remaining handoff/pause safeguard.
+
+---
 # ACTIVE — v0.7.27 installed, floor-focused candidate
 
 **Read RESUME-0727.md first.** Latest human direction prioritizes solid floors and platform edges over wall clutter.27removes upper-floor hatching and wall contours/panels from the normal view, clips floor colors at true height bands, targets primary equipment centering, and uses8secondbeam/2.25secondiconfade. User confirmed game closed before install and retains controls. Build0warnings/errors; local checks pass. No live27acceptance yet. Accepted dist remains21; preserve10%-remaining handoff/pause safeguard. Older wall-focused requirements below are superseded.
