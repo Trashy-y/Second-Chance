@@ -1,3 +1,8 @@
+# ACTIVE — v0.7.30 installed; consult human before quota handoff
+
+**Read RESUME-0730.md first.** Routine build checkpoint, not a10%pause. Human explicitly requires consultation BEFORE the quota handoff so they can arrange the next automated five-hour session. Last check17%remaining, actual reset20:57:26Eastern.30adds shared continuous interactable/map gradient,0.75siconhold/3.5stotalreturn and normalized transparent cutaway feather. Final hashC74EB4A5810A257873154601D28D5BCF9C929053DC71C3B62E02D66260941C65. User confirmed game closed;30installed19:45. No live30acceptance yet. Accepted dist21 unchanged; full goal incomplete.
+
+---
 # ACTIVE — v0.7.29 installed after explicit human resume
 
 **Read RESUME-0729.md first.**29adds slightly larger panels, a central base-image mask to stop cutaway double exposure, and amber/up, blue/down, ivory/near interactable cues. Final source/bin/candidate/installed hash2F0AB63B95016E5255C5B0818C2E8A139A86D1AE1DF9F31C61FF1E2C6D3643BE. PhysicalEscape initially stopped installation; human then said "installation is ready", game absence verified,29installed19:35. Human controls retained; no live29acceptance yet. Build0warnings/errors;135contour,15UI,20recoverychecks pass. Accepted dist21 unchanged. Preserve10%-remaining handoff/pause safeguard.

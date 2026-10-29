@@ -73,7 +73,8 @@ namespace SecondChance
                 if(terrainKnown!=null)visible &= terrainKnown(anchor);
                 marker.RelativeHeight=anchor.y-body.footPosition.y;
                 marker.HeightRelation=MapPresentation.RelativeHeight(marker.RelativeHeight);
-                Color tint=marker.HeightRelation>0?new Color(1f,0.72f,0.32f,alpha):marker.HeightRelation<0?new Color(0.32f,0.72f,1f,alpha):new Color(1f,0.91f,0.65f,alpha);
+                var heightTint=MapElevation.Tint(MapElevation.HeightPosition(marker.RelativeHeight),true);
+                Color tint=new Color(heightTint.R,heightTint.G,heightTint.B,alpha);
                 marker.Image.color=tint;
                 if(marker.HeightBadge){marker.HeightBadge.SetDirection(marker.HeightRelation);marker.HeightBadge.color=tint;marker.HeightBadge.gameObject.SetActive(visible && marker.HeightRelation!=0);}
                 marker.Image.gameObject.SetActive(visible);

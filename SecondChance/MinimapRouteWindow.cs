@@ -47,8 +47,12 @@ namespace SecondChance
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
             }
             image.SweepEnabled=panel is MinimapSweepImage sweep && sweep.SweepEnabled;
+            image.Opacity=panel.color.a;
             image.SetVerticesDirty();
             camera.CopyFrom(source);
+            // The local view must not paint the main map's dark backing into
+            // its feathered edge when no clipped floor is present.
+            camera.backgroundColor=new Color(0.045f,0.05f,0.055f,0f);
             camera.enabled = false;
             camera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
             camera.ResetWorldToCameraMatrix();
@@ -93,6 +97,7 @@ namespace SecondChance
     {
         public Texture Texture;
         public bool SweepEnabled;
+        public float Opacity=0.62f;
         public override Texture mainTexture => Texture ? Texture : Texture2D.whiteTexture;
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
@@ -112,9 +117,9 @@ namespace SecondChance
                 int n=mesh.currentVertCount;
                 // Each sector owns its centre: a shared opaque centre leaked
                 // a faint disc into the already-faded half of the radar.
-                mesh.AddVert(centre,new Color(1,1,1,(alphaA+alphaB)*0.5f*0.62f),Vector2.one*0.5f);
-                mesh.AddVert(centre+Vector2.Scale(p*0.78f,rect.size),new Color(1,1,1,alphaA*0.62f),p*0.78f+Vector2.one*0.5f);
-                mesh.AddVert(centre+Vector2.Scale(q*0.78f,rect.size),new Color(1,1,1,alphaB*0.62f),q*0.78f+Vector2.one*0.5f);
+                mesh.AddVert(centre,new Color(1,1,1,(alphaA+alphaB)*0.5f*Opacity),Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(p*0.78f,rect.size),new Color(1,1,1,alphaA*Opacity),p*0.78f+Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(q*0.78f,rect.size),new Color(1,1,1,alphaB*Opacity),q*0.78f+Vector2.one*0.5f);
                 mesh.AddVert(centre+Vector2.Scale(p,rect.size),Color.clear,p+Vector2.one*0.5f);
                 mesh.AddVert(centre+Vector2.Scale(q,rect.size),Color.clear,q+Vector2.one*0.5f);
                 mesh.AddTriangle(n,n+1,n+2);

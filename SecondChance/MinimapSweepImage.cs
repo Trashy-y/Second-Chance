@@ -23,11 +23,16 @@ namespace SecondChance
             {
                 // The local route replaces the upper view here. Leaving both
                 // textures beneath the survivor blended unrelated floor layers.
-                Color clear=color;clear.a=0;
                 for(int i=0;i<steps;i++)
                 {
                     Vector2 p=Edge(-i*Mathf.PI*2/steps,r),q=Edge(-(i+1)*Mathf.PI*2/steps,r);
-                    Ring(mesh,r,uv,p,q,CutawayFraction*0.78f,CutawayFraction,clear,color);
+                    for(int band=0;band<8;band++)
+                    {
+                        float a=band/8f,b=(band+1)/8f;
+                        Color ca=color,cb=color;
+                        ca.a=MapPresentation.BaseCutawayAlpha(color.a,1-a);cb.a=MapPresentation.BaseCutawayAlpha(color.a,1-b);
+                        Ring(mesh,r,uv,p,q,CutawayFraction*(0.78f+0.22f*a),CutawayFraction*(0.78f+0.22f*b),ca,cb);
+                    }
                     Ring(mesh,r,uv,p,q,CutawayFraction,1f,color,color);
                 }
                 return;
@@ -40,7 +45,7 @@ namespace SecondChance
                 float b=(float)RadarSweep.Head(Time.unscaledTime)-ageB/RadarSweep.Period*Mathf.PI*2;
                 Vector2 p=Edge(a,r),q=Edge(b,r);
                 Color ca=color,cb=color;
-                if(SweepEnabled){ca.a*=Mathf.Pow(1-ageA/RadarSweep.Trail,0.65f);cb.a*=Mathf.Pow(1-ageB/RadarSweep.Trail,0.65f);}
+                if(SweepEnabled){ca.a*=RadarSweep.EchoAlpha(ageA);cb.a*=RadarSweep.EchoAlpha(ageB);}
                 int n=mesh.currentVertCount;
                 mesh.AddVert(r.center,(ca+cb)*0.5f,new Vector2(uv.x+uv.width*0.5f,uv.y+uv.height*0.5f));
                 mesh.AddVert(r.center+p,ca,new Vector2(uv.x+(p.x/r.width+0.5f)*uv.width,uv.y+(p.y/r.height+0.5f)*uv.height));

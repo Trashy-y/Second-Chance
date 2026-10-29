@@ -16,6 +16,14 @@ static class MapPresentationTests
             "nearby elevations keep neutral icons inside the six-metre band");
         check(MapPresentation.RelativeHeight(float.NaN)==0 && MapPresentation.RelativeHeight(float.PositiveInfinity)==0,
             "invalid target heights cannot produce a misleading directional height cue");
+        bool opacityStable=true;
+        for(int i=0;i<=1000;i++){
+            float weight=i/1000f,localAlpha=0.62f*weight,baseAlpha=MapPresentation.BaseCutawayAlpha(0.62f,weight);
+            opacityStable &= Math.Abs(localAlpha+baseAlpha*(1-localAlpha)-0.62f)<0.00001;
+        }
+        check(opacityStable,"cutaway crossfade preserves total opacity through the feather instead of producing a dark ring");
+        check(MapPresentation.BaseCutawayAlpha(0.62f,1)==0 && Math.Abs(MapPresentation.BaseCutawayAlpha(0.62f,0)-0.62f)<0.00001,
+            "cutaway keeps the upper center absent and restores the normal outer map opacity");
         bool cardinals=MapPresentation.TryHeading(0,1,out float n)&&Math.Abs(n)<0.001 &&
             MapPresentation.TryHeading(1,0,out float e)&&Math.Abs(e+90)<0.001 &&
             MapPresentation.TryHeading(0,-1,out float s)&&Math.Abs(Math.Abs(s)-180)<0.001 &&

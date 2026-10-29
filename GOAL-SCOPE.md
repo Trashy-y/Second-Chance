@@ -1,5 +1,7 @@
 # Expanded Second Chance goal — active October 29 session
 
+Latest v0.7.30 scope: continuous interactable height gradients matching the map palette, longer returns before fade, and no black cutaway outline. Human29overall feedback is positive. Preserve accepted compass, panel/placement and8srotation. **Consult the human BEFORE writing the10%-remaining quota handoff** to arrange their next five-hour automation window; do not schedule without directions. See RESUME-0730.md. Full original goal remains.
+
 Latest v0.7.29 scope: slightly larger panel and clear above/below/near interactable information, without moving icon anchors. Human28accepted compass/arrow, improved settling, placement and timing; readability still confusing. Central cutaway should replace the upper view rather than blend unrelated floors. Preserve full goal and10%-remaining safeguard. See RESUME-0729.md. Human resumed installation after physicalEscape;29is now installed and awaiting live feedback.
 
 Latest v0.7.28 scope: **fixed north-up terrain and radar, aim-direction player arrow, larger local cutaway**. Human accepted27placement and8second/2.25secondtiming; keep them. Floors are clearer after settling but initial scattered triangles still need correction without requiring stationary waiting. Preserve the full original goal, floor focus, F7 reference, radius acceptance and10%-remaining safeguard. See RESUME-0728.md.

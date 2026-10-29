@@ -4,7 +4,7 @@ namespace SecondChance
     // Screen-space clockwise sweep; terrain and markers use the same clock.
     internal static class RadarSweep
     {
-        public const float Period=8f, Trail=2.25f;
+        public const float Period=8f, Trail=3.5f, Hold=0.75f;
         public static double Head(double time)=>time/Period*Math.PI*2;
         public static double Age(double x,double y,double time)
         {
@@ -13,9 +13,9 @@ namespace SecondChance
         }
         public static float Alpha(double x,double y,double time)
         {
-            double age=Age(x,y,time);
-            return age>=Trail?0:(float)Math.Pow(1-age/Trail,0.65);
+            return EchoAlpha(Age(x,y,time));
         }
+        public static float EchoAlpha(double age)=>double.IsNaN(age)||age<0||age>=Trail?0:age<=Hold?1:(float)Math.Pow(1-(age-Hold)/(Trail-Hold),0.65);
         // Conservative angular circle intersection: pages crossing the beam
         // remain enabled until their last visible corner has faded.
         public static bool Visible(double x,double y,double radius,double time)

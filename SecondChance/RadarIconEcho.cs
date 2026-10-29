@@ -15,7 +15,7 @@ namespace SecondChance
             if(age<=Math.Min(0.25,elapsed+0.025))lastPing=now-age;
             previousTime=now;
             double since=now-lastPing;
-            return since<0 || since>=RadarSweep.Trail?0:(float)Math.Pow(1-since/RadarSweep.Trail,0.65);
+            return RadarSweep.EchoAlpha(since);
         }
     }
 }

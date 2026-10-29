@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.29";
+        public const string PluginVersion = "0.7.30";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1886,10 +1886,8 @@ namespace SecondChance
             bool contour=material>=MapElevation.ContourMaterial;
             int band=material-(contour?MapElevation.ContourMaterial:MapElevation.FillMaterial);
             float t=band/(float)(MapElevation.Bands-1);
-            Color low=contour?new Color(0.24f,0.55f,1f,1f):new Color(0.075f,0.19f,0.34f,1f);
-            Color level=contour?new Color(0.42f,1f,0.90f,1f):new Color(0.12f,0.37f,0.37f,1f);
-            Color high=contour?new Color(1f,0.72f,0.32f,1f):new Color(0.48f,0.36f,0.18f,1f);
-            return t<=0.5f?Color.Lerp(low,level,t*2):Color.Lerp(level,high,(t-0.5f)*2);
+            var tint=MapElevation.Tint(t,contour);
+            return new Color(tint.R,tint.G,tint.B,1f);
         }
 
         // Range guides are a separate, tiny mesh; their vertices never get
