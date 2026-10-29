@@ -8,7 +8,7 @@ namespace SecondChance
         public const int Bands=13;
         public const int FillMaterial=21, ContourMaterial=FillMaterial+Bands;
         public const int MaterialCount=ContourMaterial+Bands;
-        public const float VerticalScale=0.03f;
+        public const float VerticalScale=0.06f;
         // Finer steps around the survivor distinguish ordinary hills; distant
         // elevations retain broad bands without removing deep floors.
         public static int Band(float relativeY)

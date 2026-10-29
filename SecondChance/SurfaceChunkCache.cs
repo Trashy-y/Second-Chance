@@ -31,7 +31,7 @@ namespace SecondChance
         public bool WaitingForPublication=>OverBudget;
         public bool HasPending=>buildingIndex!=null || staging!=null || pending.Count>0;
         public void Clear()
-        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();requested.Clear();publishedEvictions.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
+        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();requested.Clear();requestOrder.Clear();publishedEvictions.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
         public void SetSources(IReadOnlyList<IReadOnlyList<Face>> value)
         {
             sources=value;generation++;publishedEvictions.Clear();

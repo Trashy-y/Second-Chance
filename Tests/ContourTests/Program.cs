@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -23,6 +23,7 @@ class Program
     static void Main(string[] args)
     {
         if(args.Length>0 && args[0]=="--cache-pressure") {CachePressureTests.Run();return;}
+        RadarDiscoveryTests.Run(Check);
         Check(Math.Abs(ProjectedBounds.Radius(2,0,0,3,0,0)-Math.Sqrt(13))<0.00002,
             "orthographic bounds include both projected horizontal extents");
         Check(ProjectedBounds.Radius(0,0,0,0,0,0)>0,
@@ -123,6 +124,9 @@ class Program
         explored.Clear();Check(explored.Count==0,"stage reset clears continuous terrain exploration");
         explored.RevealRadius=256;explored.Visit(0,0);
         Check(explored.Contains(20,0),"adjusted 256m reveal reaches terrain beyond the former radius");
+        var sortedCells=new List<(int X,int Z)>();var radarCells=new List<(int X,int Z)>();
+        explored.Visible(0,0,256,sortedCells);explored.Visible(0,0,256,radarCells,false);
+        Check(sortedCells.Count==radarCells.Count && sortedCells.ToHashSet().SetEquals(radarCells),"unsorted radar discovery keeps exactly the same reveal footprint without repeated distance sorting");
         explored.Clear();explored.RevealRadius=128;
         var chunks=new SurfaceChunkCache();
         var square=new List<SurfaceChunkCache.Face> {

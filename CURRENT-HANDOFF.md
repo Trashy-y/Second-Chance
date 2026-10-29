@@ -1,3 +1,8 @@
+# ACTIVE evening continuation — v0.7.25 installed, awaiting human test
+
+**Read RESUME-0725.md first.** It supersedes historical paused/version/default/sweep/placement state below. Human controls are preferred. Source/bin/installed candidate25, accepted dist21. Persistent sweep discovery, hybrid solid cliffs+contours, equipment-slot placement and new-config enabled default are locally verified but pending live acceptance. Exact files, hashes, checks, backup and next steps are in RESUME-0725.md. No Computer Use or live25 test performed yet. Preserve the 10%-remaining handoff-and-pause safeguard.
+
+---
 # PAUSED at 10% remaining — v0.7.24, October 29 ~10:35 Eastern
 
 **Read RESUME-0724.md first.** It supersedes all active/paused/version/checkpoint state below. Goal incomplete. Approximately65minutes worked after09:30resume; five-hour request could not continue past the explicit10%-remaining safeguard. Source/bin/installed24, dist21. Current protected new-run Abyssal checkpoint is backed up underVerification/checkpoint-v0724; both hearts pink. No newEscape. Full next steps, code locations, exact hashes, tests, limitations and authorization are saved inRESUME-0724.md. Do not automatically resume.

@@ -24,9 +24,9 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.24";
+        public const string PluginVersion = "0.7.25";
 
-        // Second Chance recovery build: terrain minimap OFF by default.
+        // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
         private ConfigEntry<KeyCode> _unstuckKey;
         private ConfigEntry<bool> _minimapEnabled;
@@ -108,9 +108,9 @@ namespace SecondChance
             new Color(0.09f, 0.25f, 0.32f, 1f), // Muted blue supporting terrain
             new Color(0.12f, 0.36f, 0.40f, 1f),
             new Color(0.20f, 0.39f, 0.41f, 1f),
-            new Color(0.008f, 0.025f, 0.034f, 1f),
-            new Color(0.010f, 0.033f, 0.040f, 1f),
-            new Color(0.012f, 0.037f, 0.042f, 1f),
+            new Color(0.10f, 0.27f, 0.39f, 1f), // Legacy cliff solids below
+            new Color(0.12f, 0.39f, 0.45f, 1f), // Legacy cliff solids level
+            new Color(0.29f, 0.54f, 0.53f, 1f), // Legacy cliff solids above
             new Color(0.42f, 1.00f, 0.94f, 1f),  // Major contour core
             new Color(0.12f, 0.72f, 0.73f, 1f),  // Minor contour core
             new Color(0.025f, 0.23f, 0.24f, 1f), // Major contour soft underlay
@@ -455,13 +455,13 @@ namespace SecondChance
                 KeyCode.F8,
                 "Teleport to your captured stage-start position (single player)."
             );
-            Logger.LogInfo("Second Chance " + PluginVersion + " loaded. Minimap is off by default. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
+            Logger.LogInfo("Second Chance " + PluginVersion + " loaded. Minimap defaults on. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
 
             // These toggles are independent. When Minimap/Enabled is false,
             // no minimap HUD, camera, raycasts or terrain mesh are created.
             _minimapEnabled = Config.Bind(
-                "Minimap", "Enabled", false,
-                "Enable the experimental 3D terrain minimap. Off by default. Toggle with F6."
+                "Minimap", "Enabled", true,
+                "Enable the experimental 3D terrain minimap. On by default; existing saved preference is respected. Toggle with F6."
             );
             _minimapRevealRadius = Config.Bind("Minimap", "RevealRadiusMeters", 256f,
                 new ConfigDescription("Persistent terrain and interactable reveal radius. [ decreases / ] increases by 64m while the map is enabled. F9 changes visible zoom.",
@@ -691,7 +691,7 @@ namespace SecondChance
                 try
                 {
                     EnsureMinimapHud(localUser);
-                    PositionMinimapAboveAbilities();
+                    PositionMinimapAboveEquipment();
                     EnsureMinimapScene();
                     ApplyMinimapRuntimeState(true);
                     _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks);
@@ -716,11 +716,12 @@ namespace SecondChance
                     if (!localUser.isUIFocused && Input.GetKeyDown(KeyCode.F7))
                     {
                         _minimapHolographicStyle = !_minimapHolographicStyle;
+                        _nativeTerrainContours.PauseDiscovery();
                         ApplyMinimapVisualStyle();
                         UpdateMinimapCameraView();
                         RebuildMinimapMesh(body.footPosition);
                         Chat.AddMessage("[Second Chance] Map style: " +
-                            (_minimapHolographicStyle ? "Holographic (height contours)" : "Classic (legacy outlines)"));
+                            (_minimapHolographicStyle ? "Hybrid (solid cliffs + contours)" : "Classic (legacy outlines)"));
                     }
 
                     // F9 toggles between detailed view and a zoomed-out overview.
@@ -759,11 +760,6 @@ namespace SecondChance
                         Chat.AddMessage("[Second Chance] Map panel: " +
                             (_minimapExpanded ? "Expanded" : "Compact"));
                     }
-
-                    if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
-                        body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
-                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f))
-                        _minimapMeshDirty = true;
 
                     if (_minimapRawImage && _minimapTexture &&
                         _minimapRawImage.texture != _minimapTexture)
@@ -804,6 +800,10 @@ namespace SecondChance
                     // this frame, on timers independent of the nearby ground scan.
                     // This spreads out physics work instead of executing all three
                     // scans and a large mesh build together every 1.25 seconds.
+                    if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
+                        body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
+                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f,MinimapRevealProjection()))
+                        _minimapMeshDirty = true;
                     bool meshNeedsRefresh = false;
                     // Count new discoveries, not just scan attempts. Repeated casts
                     // over already mapped ground must not trigger a mesh rebuild.
@@ -910,10 +910,13 @@ namespace SecondChance
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
                     bool sweep=_minimapHolographicStyle;
-                    ((MinimapSweepImage)_minimapRawImage).SweepEnabled=sweep;
+                    // The beam admits new world cells. It never masks or fades
+                    // mapped terrain, route overlays or already revealed icons.
+                    ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
-                    _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,sweep);
-                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value);
+                    _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
+                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value,
+                        sweep?_nativeTerrainContours.IsExplored:(System.Func<Vector3,bool>)null);
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
@@ -1026,7 +1029,7 @@ namespace SecondChance
         // entirely by Update while Minimap/Enabled is false.
         private void ApplyMinimapRuntimeState(bool enabled)
         {
-            if (!enabled) CancelMinimapBuild();
+            if (!enabled) {CancelMinimapBuild();_nativeTerrainContours.PauseDiscovery();}
             if (_minimapPanelObject)
                 _minimapPanelObject.SetActive(enabled);
             if (_minimapSceneRoot)
@@ -1538,18 +1541,20 @@ namespace SecondChance
         }
         private Transform _minimapSkillAnchorRoot;
         private SkillIcon[] _minimapSkillAnchors;
+        private EquipmentIcon[] _minimapEquipmentAnchors;
         private float _nextMinimapAnchorLookup;
-        private void PositionMinimapAboveAbilities()
+        private void PositionMinimapAboveEquipment()
         {
             if(!_minimapPanelObject || !_cachedMinimapHud || !_cachedMinimapHud.mainContainer) return;
             var panel=_minimapPanelObject.GetComponent<RectTransform>();
             var parent=panel.parent as RectTransform;
             if(!parent) return;
             Transform root=_cachedMinimapHud.mainContainer.transform;
-            if(_minimapSkillAnchorRoot!=root || (_minimapSkillAnchors==null || _minimapSkillAnchors.Length==0) && Time.unscaledTime>=_nextMinimapAnchorLookup)
+            if(_minimapSkillAnchorRoot!=root || (_minimapSkillAnchors==null || _minimapSkillAnchors.Length==0 || _minimapEquipmentAnchors==null || _minimapEquipmentAnchors.Length==0) && Time.unscaledTime>=_nextMinimapAnchorLookup)
             {
                 _minimapSkillAnchorRoot=root;
                 _minimapSkillAnchors=root.GetComponentsInChildren<SkillIcon>(true);
+                _minimapEquipmentAnchors=root.GetComponentsInChildren<EquipmentIcon>(true);
                 _nextMinimapAnchorLookup=Time.unscaledTime+1f;
             }
             float right=float.MinValue,top=float.MinValue;
@@ -1571,6 +1576,26 @@ namespace SecondChance
                     right=Mathf.Max(right,local.x);top=Mathf.Max(top,local.y);
                 }
             }
+            float equipmentCentre=float.MinValue;
+            foreach(var equipment in _minimapEquipmentAnchors)
+            {
+                if(!equipment || !equipment.gameObject.activeInHierarchy)continue;
+                var rect=equipment.transform as RectTransform;if(!rect)continue;
+                Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
+                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
+                rect.GetWorldCorners(_currencyCorners);float left=float.MaxValue,edge=float.MinValue;
+                foreach(var corner in _currencyCorners)
+                {
+                    Vector2 local;
+                    if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,
+                        RectTransformUtility.WorldToScreenPoint(sourceCamera,corner),targetCamera,out local))continue;
+                    left=Mathf.Min(left,local.x);edge=Mathf.Max(edge,local.x);top=Mathf.Max(top,local.y);
+                }
+                if(edge!=float.MinValue)equipmentCentre=Mathf.Max(equipmentCentre,(left+edge)*0.5f);
+            }
+            // Center over equipment when space permits; expanded maps stay
+            // fully inside the right edge instead of extending off-screen.
+            if(equipmentCentre!=float.MinValue)right=equipmentCentre+panel.rect.width*0.5f;
             // Right-side fallback also keeps the drone/teammate list clear while
             // the ability HUD is still constructing. Real skill bounds take over.
             if(right==float.MinValue){right=parent.rect.xMax-24f;top=parent.rect.yMin+116f;}
@@ -1955,10 +1980,19 @@ namespace SecondChance
         {
             if (!_minimapCamera || !_minimapSceneRoot)
                 return;
-            // Equal camera axes give a true orthographic isometric view.
+            // The legacy pitch exposes floors and cliff faces more clearly;
+            // the hybrid keeps that view with native contour detail over it.
             _minimapCamera.transform.localPosition =
-                _minimapHolographicStyle ? new Vector3(24f, 24f, -24f) : new Vector3(17f, 28f, -17f);
+                new Vector3(17f, 28f, -17f);
             _minimapCamera.transform.LookAt(_minimapSceneRoot.transform.position);
+        }
+
+        private RadarRevealProjection MinimapRevealProjection()
+        {
+            Matrix4x4 view=_minimapCamera.projectionMatrix*_minimapCamera.worldToCameraMatrix*_minimapPointsHolder.localToWorldMatrix;
+            Vector3 x=view.MultiplyVector(Vector3.right*MinimapWorldScale);
+            Vector3 z=view.MultiplyVector(Vector3.forward*MinimapWorldScale);
+            return new RadarRevealProjection(x.x,x.y,z.x,z.y,Time.unscaledTime);
         }
 
         // A cutaway removes reconstructed walls on the camera-facing
@@ -3368,7 +3402,7 @@ namespace SecondChance
 
                     float elevation = center.y - playerPosition.y;
                     int band = elevation < -12f ? 0 : elevation > 12f ? 2 : 1;
-                    if (!_minimapHolographicStyle)
+                    if (!_minimapHolographicStyle || _nativeTerrainContours.IsExplored(center))
                         AppendMinimapWallPatch(patch, band);
                     // Wall triangles share the same world-height contour graph.
                     _minimapWallRimEdges.Add(
@@ -3428,7 +3462,7 @@ namespace SecondChance
 
                     float elevation = center.y - playerPosition.y;
                     int band = elevation < -12f ? 0 : elevation > 12f ? 2 : 1;
-                    if (!_minimapHolographicStyle)
+                    if (!_minimapHolographicStyle || _nativeTerrainContours.IsExplored(center))
                         AppendMinimapWallStrip(strip, band);
                     // Strips are narrow fallback geometry. Their independent
                     // height ticks create an especially cluttered crosshatch;
@@ -3441,6 +3475,17 @@ namespace SecondChance
 
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
+                // Keep the solid legacy wall faces and their upper rim. Height
+                // contours alone cannot communicate the side of a flat cliff.
+                foreach(ulong edge in _minimapWallRimEdges)
+                {
+                    if(_minimapRenderedWallContourCount>=MaxRenderedMinimapWallContours)break;
+                    int a=(int)(edge>>32),b=(int)(edge&0xFFFFFFFFUL);
+                    if(!_nativeTerrainContours.IsExplored(_minimapWorldPoints[a]) || !_nativeTerrainContours.IsExplored(_minimapWorldPoints[b]))continue;
+                    AppendMinimapContour(a,b,16,0.042f);
+                    _minimapRenderedWallContourCount++;
+                    if((_minimapRenderedWallContourCount&63)==0)yield return 0;
+                }
                 if (_nativeTerrainContours.SegmentCount > 0)
                     foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
                         yield return step;
@@ -4229,7 +4274,7 @@ namespace SecondChance
         {
             public NativeTerrainContours.SourceDiagnostic[] terrainSources;
             public int sourceFaces,sourceEvictions,pendingSourceMeshes;
-            public int cachedSurfaceFaces,publishedSurfaceEvictions,pendingSurfaceCells;
+            public int cachedSurfaceFaces,publishedSurfaceEvictions,pendingSurfaceCells,radarRevealedCells;
             public bool surfaceIndexPending,surfaceCacheWaiting;
             public int terrainRenderPages,pendingTerrainRenderPages,sweepVisiblePages;
             public float sweepPeriod,sweepTrail;
@@ -4357,7 +4402,8 @@ namespace SecondChance
                     if (meshCollider.sharedMesh.isReadable) readable++; else unreadable++;
                 }
                 _instance._minimapInteractables.Update(_instance._minimapRawImage,_instance._minimapCamera,
-                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body,_instance._minimapRevealRadius.Value);
+                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body,_instance._minimapRevealRadius.Value,
+                    _instance._minimapHolographicStyle?_instance._nativeTerrainContours.IsExplored:(System.Func<Vector3,bool>)null);
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
@@ -4372,6 +4418,7 @@ namespace SecondChance
                     sourceEvictions=_instance._nativeTerrainContours.Evictions,
                     pendingSourceMeshes=_instance._nativeTerrainContours.PendingMeshes,
                     cachedSurfaceFaces=_instance._nativeTerrainContours.CachedSurfaceFaces,
+                    radarRevealedCells=_instance._nativeTerrainContours.RadarRevealedCells,
                     publishedSurfaceEvictions=_instance._nativeTerrainContours.PublishedSurfaceEvictions,
                     pendingSurfaceCells=_instance._nativeTerrainContours.PendingSurfaceCells,
                     surfaceIndexPending=_instance._nativeTerrainContours.SurfaceIndexPending,

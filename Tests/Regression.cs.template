@@ -91,6 +91,8 @@ public sealed class TestPlugin : MonoBehaviour {
     float _automaticRetryRequestedAt;
     Config<int> _maxStageRetries = new(2), _usedStageRetries = new(0);
     GameObject _minimapPanelObject, _minimapSceneRoot;
+    sealed class RadarClock { public void PauseDiscovery() {} }
+    readonly RadarClock _nativeTerrainContours = new();
     Camera _minimapCamera;
     bool _minimapRuntimeActive, _minimapDisabledAfterError, _minimapMeshDirty;
     IEnumerator<int> _minimapBuild;

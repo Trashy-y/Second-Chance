@@ -40,7 +40,7 @@ namespace SecondChance
             hasPrevious=true; previousX=x; previousZ=z; previousRadius=RevealRadius;
             return cells.Count!=before;
         }
-        public void Visible(float x,float z,float radius,List<(int X,int Z)> output)
+        public void Visible(float x,float z,float radius,List<(int X,int Z)> output,bool sortByDistance=true)
         {
             output.Clear();
             foreach(var c in cells)
@@ -48,7 +48,7 @@ namespace SecondChance
                 float dx=(c.X+0.5f)*CellSize-x,dz=(c.Z+0.5f)*CellSize-z;
                 if(dx*dx+dz*dz<=radius*radius) output.Add(c);
             }
-            output.Sort((a,b)=>Distance(a,x,z).CompareTo(Distance(b,x,z)));
+            if(sortByDistance) output.Sort((a,b)=>Distance(a,x,z).CompareTo(Distance(b,x,z)));
         }
         private static float Distance((int X,int Z) c,float x,float z)
         { float dx=(c.X+0.5f)*CellSize-x,dz=(c.Z+0.5f)*CellSize-z;return dx*dx+dz*dz; }

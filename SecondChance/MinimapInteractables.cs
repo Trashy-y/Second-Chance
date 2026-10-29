@@ -41,7 +41,7 @@ namespace SecondChance
             markers.Clear(); VisibleCount=0;
         }
         public void Update(RawImage rawImage, Camera camera, Transform terrain,
-            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius)
+            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius,Func<Vector3,bool> terrainKnown=null)
         {
             if (!rawImage || !camera || !terrain || !body) return;
             RectTransform imageRect=rawImage.rectTransform;
@@ -68,6 +68,7 @@ namespace SecondChance
                 // Hide edge icons instead of moving their true world anchors.
                 float radius=Mathf.Min(size.x,size.y)*0.5f-8f;
                 visible &= alpha>0.01f && x*x+y*y<=radius*radius;
+                if(terrainKnown!=null)visible &= terrainKnown(anchor);
                 Color tint=marker.Image.color;tint.a=alpha;marker.Image.color=tint;
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;

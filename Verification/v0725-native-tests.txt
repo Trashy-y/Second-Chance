@@ -10,4 +10,7 @@ PASS: farther sources cannot evict the nearby floor working set
 PASS: repeated stationary over-capacity queries never churn or restart the floor index
 PASS: meaningful travel reconsiders rejected sources and loads the new nearby floor
 PASS: stage reset clears floor sources and diagnostic counters
-12 native scanner checks passed (engine doubles, not Unity performance).
+PASS: native floor publication follows the beam instead of displaying unscanned sectors
+PASS: newly swept native floors appear alongside previously revealed floors
+PASS: native floor geometry never disappears behind the rotating beam
+15 native scanner checks passed (engine doubles, not Unity performance).

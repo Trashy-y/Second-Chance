@@ -45,6 +45,10 @@ namespace SecondChance
         }
         private readonly List<SurfaceChunkCache.Face> activeFaces = new List<SurfaceChunkCache.Face>();
         private readonly TerrainExploration exploration=new TerrainExploration();
+        private readonly RadarDiscovery radarDiscovery=new RadarDiscovery();
+        private readonly List<(int X,int Z)> radarCandidates=new List<(int,int)>();
+        private bool sweepDiscoveryEnabled;
+        private float nextRadarDiscovery;
         private readonly SurfaceChunkCache surfaceChunks=new SurfaceChunkCache();
         private readonly List<(int X,int Z)> visibleCells=new List<(int,int)>();
         private readonly List<Face> displayCell=new List<Face>();
@@ -60,7 +64,12 @@ namespace SecondChance
         public bool SurfaceIndexPending=>surfaceChunks.IndexPending;
         public bool SurfaceCacheWaiting=>surfaceChunks.WaitingForPublication;
         public int ExploredCells=>exploration.Count;
-        public bool IsExplored(Vector3 p)=>exploration.Contains(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
+        private bool Known(int x,int z)=>sweepDiscoveryEnabled?radarDiscovery.Contains(x,z):exploration.Contains(x,z);
+        public bool IsExplored(Vector3 p)=>Known(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
+        public int RadarRevealedCells=>radarDiscovery.Count;
+        public void PauseDiscovery(){radarDiscovery.Pause();nextRadarDiscovery=0;}
+        private void VisibleCells(Vector3 player,float radius)
+        {exploration.Visible(player.x,player.z,radius,visibleCells);if(sweepDiscoveryEnabled)visibleCells.RemoveAll(c=>!Known(c.X,c.Z));}
         private readonly Dictionary<Vector2Int,List<Face>> visibleFloors = new Dictionary<Vector2Int,List<Face>>();
         public int VisibleSurfaceCount { get; private set; }
         private readonly HashSet<int> seen = new HashSet<int>();
@@ -81,10 +90,11 @@ namespace SecondChance
         {
             cached.Clear(); deferred.Clear(); queryOrigin=Vector3.zero; segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
+            radarDiscovery.Clear();radarCandidates.Clear();sweepDiscoveryEnabled=false;nextRadarDiscovery=0;
             ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; hasPublicationHeight=false;sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
 
-        public bool Update(Vector3 player, float step, float revealRadius, float viewRadius)
+        public bool Update(Vector3 player, float step, float revealRadius, float viewRadius,RadarRevealProjection? radar=null)
         {
             if (interval != step) Clear(step);
             if (Time.time >= nextQuery)
@@ -108,6 +118,13 @@ namespace SecondChance
             }
             exploration.RevealRadius=revealRadius;
             bool changed = exploration.Visit(player.x,player.z);
+            sweepDiscoveryEnabled=radar.HasValue;
+            if(radar.HasValue && Time.time>=nextRadarDiscovery)
+            {
+                exploration.Visible(player.x,player.z,revealRadius,radarCandidates,false);
+                changed|=radarDiscovery.Reveal(radarCandidates,player.x,player.z,radar.Value);
+                nextRadarDiscovery=Time.time+0.1f;
+            }
             // Hard cap plus elapsed-time cap limits optional work per frame.
             float start = Time.realtimeSinceStartup;
             for (int budget = 0; budget < 2048; budget++)
@@ -187,7 +204,7 @@ namespace SecondChance
             }
             if(Time.time>=nextSurfaceRequest)
             {
-                exploration.Visible(player.x,player.z,viewRadius,visibleCells);
+                VisibleCells(player,viewRadius);
                 surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.15f;
             }
             start=Time.realtimeSinceStartup;
@@ -204,7 +221,7 @@ namespace SecondChance
         public void PrepareDiscovery(List<Vector3> samples, List<Vector3> normals)
         {
             discovered.Clear();
-            foreach(var cell in exploration.Cells) discovered.Add(new Vector2Int(cell.X,cell.Z));
+            foreach(var cell in exploration.Cells)if(Known(cell.X,cell.Z))discovered.Add(new Vector2Int(cell.X,cell.Z));
             ceilingCache.Clear();cutaway.Clear();
             for (int i=0;i<samples.Count;i++)
             {
@@ -281,7 +298,7 @@ namespace SecondChance
                 displayCell.Add(new Face {A=new Vector3(a.X,a.Y,a.Z),B=new Vector3(b.X,b.Y,b.Z),C=new Vector3(c.X,c.Y,c.Z)});
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
                 elevationContext.Visit(a,b,c,player.y,append);
-            exploration.Visible(player.x,player.z,radius,visibleCells);
+            VisibleCells(player,radius);
             foreach(var key in visibleCells)
             {
                 yield return 0;

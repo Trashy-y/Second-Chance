@@ -64,6 +64,22 @@ class Program
         Check(map.HasVisibleFloor(new Vector3(542,0,2)),
             "meaningful travel reconsiders rejected sources and loads the new nearby floor");
         map.Clear(4);Check(map.SourceFaces==0 && map.MeshCount==0 && map.Evictions==0,"stage reset clears floor sources and diagnostic counters");
+        Physics.colliders=new Collider[]{Tile(301,1,73),Tile(302,73,1)};
+        var sweepMap=new NativeTerrainContours();var sweepPlayer=new Vector3(5,0,5);
+        void SweepAdvance(double phase)
+        {
+            for(int i=0;i<500;i++){Time.time+=0.016f;sweepMap.Update(sweepPlayer,4,128,145,new RadarRevealProjection(1,0,0,1,phase));}
+            Display(sweepMap,sweepPlayer);
+        }
+        SweepAdvance(0.1);
+        Check(sweepMap.HasVisibleFloor(new Vector3(2,0,74)) && !sweepMap.HasVisibleFloor(new Vector3(74,0,2)),
+            "native floor publication follows the beam instead of displaying unscanned sectors");
+        SweepAdvance(3.1);
+        Check(sweepMap.HasVisibleFloor(new Vector3(74,0,2)) && sweepMap.HasVisibleFloor(new Vector3(2,0,74)),
+            "newly swept native floors appear alongside previously revealed floors");
+        SweepAdvance(9.1);
+        Check(sweepMap.HasVisibleFloor(new Vector3(74,0,2)) && sweepMap.HasVisibleFloor(new Vector3(2,0,74)),
+            "native floor geometry never disappears behind the rotating beam");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
 }

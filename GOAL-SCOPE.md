@@ -1,5 +1,9 @@
 # Expanded Second Chance goal — active October 29 session
 
+## Latest human feedback — evening continuation, v0.7.25
+
+These instructions supersede older defaults, placement and fading requirements below. The human now approves the minimap enabled by default; retain existing saved config preferences. Combine F7's readable solid cliffs/object shapes and depth with native collision floors and contours. The twelve-second sweep must add discoveries and retain known terrain/icons, with no fading or sweep-based page culling. Move farther right, above the equipment slot, keeping the full panel on screen. The user's F7 reference is saved as Verification/v0724-user-f7-reference.png. Leave controls with the human for testing to conserve usage. Save a detailed handoff and pause at 10% remaining if incomplete. Preserve every recovery feature, accurate icons, stage resets, transparency, adjustable radius and stable geometry. Live validation of this candidate remains required.
+
 Preserve the original goal: adjustable long-range reveal sufficient to find missed chests, text-free map HUD, complete and stable floor/slope coverage, smooth walking without periodic stutter, optimized rendering without lost detail, useful legacy F7 structure modeling, accurate native interactable icons, recognizable stages, and Risk of Rain 2 visual styling. Preserve all working recovery features and disabled-by-default experimental map.
 
 New human requirements, October29:
