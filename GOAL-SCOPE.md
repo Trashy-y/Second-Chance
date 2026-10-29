@@ -1,5 +1,7 @@
 # Expanded Second Chance goal — active October 29 session
 
+Latest v0.7.26 correction supersedes v0.7.25 sweep scope: **keep terrain intact and continuously updating with movement; sweep only finds and culls interactable icons.** Faster six-second sweep, fewer contour lines, lower panel just above equipment. Preserve new-config enabled default, existing preferences, F7 shape comparison, all original quality/performance/radius/icon/recovery goals. See RESUME-0726.md.
+
 ## Latest human feedback — evening continuation, v0.7.25
 
 These instructions supersede older defaults, placement and fading requirements below. The human now approves the minimap enabled by default; retain existing saved config preferences. Combine F7's readable solid cliffs/object shapes and depth with native collision floors and contours. The twelve-second sweep must add discoveries and retain known terrain/icons, with no fading or sweep-based page culling. Move farther right, above the equipment slot, keeping the full panel on screen. The user's F7 reference is saved as Verification/v0724-user-f7-reference.png. Leave controls with the human for testing to conserve usage. Save a detailed handoff and pause at 10% remaining if incomplete. Preserve every recovery feature, accurate icons, stage resets, transparency, adjustable radius and stable geometry. Live validation of this candidate remains required.

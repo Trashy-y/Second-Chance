@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.25";
+        public const string PluginVersion = "0.7.26";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -802,7 +802,7 @@ namespace SecondChance
                     // scans and a large mesh build together every 1.25 seconds.
                     if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
                         body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
-                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f,MinimapRevealProjection()))
+                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f))
                         _minimapMeshDirty = true;
                     bool meshNeedsRefresh = false;
                     // Count new discoveries, not just scan attempts. Repeated casts
@@ -910,13 +910,12 @@ namespace SecondChance
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
                     bool sweep=_minimapHolographicStyle;
-                    // The beam admits new world cells. It never masks or fades
-                    // mapped terrain, route overlays or already revealed icons.
+                    // Terrain and routes stay continuous. Only interactable echoes fade.
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value,
-                        sweep?_nativeTerrainContours.IsExplored:(System.Func<Vector3,bool>)null);
+                        null,sweep);
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
@@ -1576,31 +1575,31 @@ namespace SecondChance
                     right=Mathf.Max(right,local.x);top=Mathf.Max(top,local.y);
                 }
             }
-            float equipmentCentre=float.MinValue;
+            float equipmentCentre=float.MinValue,equipmentTop=float.MinValue;
             foreach(var equipment in _minimapEquipmentAnchors)
             {
                 if(!equipment || !equipment.gameObject.activeInHierarchy)continue;
-                var rect=equipment.transform as RectTransform;if(!rect)continue;
+                var rect=equipment.iconImage ? equipment.iconImage.rectTransform : equipment.asyncIconImage ? equipment.asyncIconImage.transform as RectTransform : equipment.transform as RectTransform;if(!rect)continue;
                 Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
                 Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
-                rect.GetWorldCorners(_currencyCorners);float left=float.MaxValue,edge=float.MinValue;
+                rect.GetWorldCorners(_currencyCorners);float left=float.MaxValue,edge=float.MinValue,iconTop=float.MinValue;
                 foreach(var corner in _currencyCorners)
                 {
                     Vector2 local;
                     if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,
                         RectTransformUtility.WorldToScreenPoint(sourceCamera,corner),targetCamera,out local))continue;
-                    left=Mathf.Min(left,local.x);edge=Mathf.Max(edge,local.x);top=Mathf.Max(top,local.y);
+                    left=Mathf.Min(left,local.x);edge=Mathf.Max(edge,local.x);iconTop=Mathf.Max(iconTop,local.y);
                 }
-                if(edge!=float.MinValue)equipmentCentre=Mathf.Max(equipmentCentre,(left+edge)*0.5f);
+                if(edge!=float.MinValue && (left+edge)*0.5f>equipmentCentre){equipmentCentre=(left+edge)*0.5f;equipmentTop=iconTop;}
             }
             // Center over equipment when space permits; expanded maps stay
             // fully inside the right edge instead of extending off-screen.
-            if(equipmentCentre!=float.MinValue)right=equipmentCentre+panel.rect.width*0.5f;
+            if(equipmentCentre!=float.MinValue){right=equipmentCentre+panel.rect.width*0.5f;top=equipmentTop;}
             // Right-side fallback also keeps the drone/teammate list clear while
             // the ability HUD is still constructing. Real skill bounds take over.
             if(right==float.MinValue){right=parent.rect.xMax-24f;top=parent.rect.yMin+116f;}
             float x=Mathf.Clamp(right-panel.rect.width,parent.rect.xMin+8f,Mathf.Max(parent.rect.xMin+8f,parent.rect.xMax-panel.rect.width-8f));
-            float y=Mathf.Clamp(top+12f+panel.rect.height,parent.rect.yMin+panel.rect.height+8f,parent.rect.yMax-8f);
+            float y=Mathf.Clamp(top+6f+panel.rect.height,parent.rect.yMin+panel.rect.height+8f,parent.rect.yMax-8f);
             panel.anchoredPosition=new Vector2(x-parent.rect.xMin,y-parent.rect.yMax);
         }
 
@@ -3021,8 +3020,8 @@ namespace SecondChance
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
                 yield return 0;
-                // Every 4m contour is useful for reading a hill during a sweep.
-                if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
+                // Solid floors and cliff silhouettes carry the shape; retain only major height contours.
+                if (path.Level % 4 != 0 || path.Length < 10f || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
                 if (path.Points.Count < 2) continue;
@@ -3030,7 +3029,6 @@ namespace SecondChance
                 int segmentCount = _smoothedContour.Count - (path.Closed ? 0 : 1);
                 if (segmentCount > segmentsLeft)
                     continue;
-                bool major = path.Level % 4 == 0;
                 _contourPositions.Clear(); _contourSides.Clear();
                 foreach (TerrainContours.Point point in _smoothedContour)
                     _contourPositions.Add(ScaleWorldPoint(new Vector3(point.X, point.Y, point.Z)));
@@ -3051,9 +3049,7 @@ namespace SecondChance
                     float divisor = Mathf.Max(0.5f, Mathf.Abs(Vector3.Dot(miter, sideOut)));
                     _contourSides.Add(miter / divisor);
                 }
-                AppendContourRibbon(path.Closed, facing, major ? 0.060f : 0.038f,
-                    major ? 17 : 18, 0.020f);
-                AppendContourRibbon(path.Closed, facing, major ? 0.027f : 0.014f,
+                AppendContourRibbon(path.Closed, facing, 0.020f,
                     MapElevation.ContourMaterial+MapElevation.Band(path.Level*_minimapContourInterval.Value-playerPosition.y), 0.025f);
                 segmentsLeft -= segmentCount;
                 _minimapContourPathsRendered++;
@@ -4403,7 +4399,7 @@ namespace SecondChance
                 }
                 _instance._minimapInteractables.Update(_instance._minimapRawImage,_instance._minimapCamera,
                     _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body,_instance._minimapRevealRadius.Value,
-                    _instance._minimapHolographicStyle?_instance._nativeTerrainContours.IsExplored:(System.Func<Vector3,bool>)null);
+                    null,_instance._minimapHolographicStyle);
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {

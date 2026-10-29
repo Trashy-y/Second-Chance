@@ -10,7 +10,7 @@ namespace SecondChance
     // UI icons are owned by this panel, independent of F5 and Radar Scanner.
     internal sealed class MinimapInteractables
     {
-        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; }
+        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; public readonly RadarIconEcho Echo=new RadarIconEcho(); }
         [Serializable]
         internal sealed class MarkerSnapshot
         {
@@ -41,7 +41,7 @@ namespace SecondChance
             markers.Clear(); VisibleCount=0;
         }
         public void Update(RawImage rawImage, Camera camera, Transform terrain,
-            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius,Func<Vector3,bool> terrainKnown=null)
+            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius,Func<Vector3,bool> terrainKnown=null,bool sweepIcons=false)
         {
             if (!rawImage || !camera || !terrain || !body) return;
             RectTransform imageRect=rawImage.rectTransform;
@@ -64,7 +64,7 @@ namespace SecondChance
                 float x,y;
                 bool visible=MapProjection.TryPanel(point.x,point.y,point.z,uv.x,uv.y,uv.width,uv.height,
                     size.x,size.y,7f,out x,out y);
-                float alpha=rawImage is MinimapSweepImage sweep && sweep.SweepEnabled ? RadarSweep.Alpha(x,y,Time.unscaledTime) : 1f;
+                float alpha=sweepIcons ? (visible?marker.Echo.Sample(x,y,Time.unscaledTime):0f) : 1f;
                 // Hide edge icons instead of moving their true world anchors.
                 float radius=Mathf.Min(size.x,size.y)*0.5f-8f;
                 visible &= alpha>0.01f && x*x+y*y<=radius*radius;

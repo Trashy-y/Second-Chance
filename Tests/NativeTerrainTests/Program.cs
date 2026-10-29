@@ -80,6 +80,9 @@ class Program
         SweepAdvance(9.1);
         Check(sweepMap.HasVisibleFloor(new Vector3(74,0,2)) && sweepMap.HasVisibleFloor(new Vector3(2,0,74)),
             "native floor geometry never disappears behind the rotating beam");
+        var continuousMap=new NativeTerrainContours();Advance(continuousMap,500,sweepPlayer);Display(continuousMap,sweepPlayer);
+        Check(continuousMap.HasVisibleFloor(new Vector3(2,0,74)) && continuousMap.HasVisibleFloor(new Vector3(74,0,2)),
+            "continuous terrain maps every nearby direction independently of the icon sweep");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
 }
