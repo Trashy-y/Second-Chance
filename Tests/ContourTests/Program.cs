@@ -32,6 +32,20 @@ class Program
         Check(RadarSweep.Visible(0,0,1,0),"page surrounding player stays drawable");
         Check(RadarSweep.Visible(0.01,1,0.05,0),"conservative page extent keeps the entering edge");
         Check(MapElevation.Band(6)>MapElevation.Band(0) && MapElevation.Band(-6)<MapElevation.Band(0),"small hills above and below the survivor have distinct colors");
+        var timing=new FrameTimingCapture(4,2);
+        timing.Add(float.NaN);timing.Add(-1);timing.Add(float.PositiveInfinity);
+        timing.Add(100);timing.Add(200);
+        Check(!timing.Complete,"frame capture ignores invalid intervals and warmup samples");
+        timing.Add(10);timing.Add(20);timing.Add(40);timing.Add(60);timing.Add(1000);
+        var timingReport=timing.Finish();
+        Check(timingReport.count==4 && timingReport.meanMs==32.5f,"bounded frame capture stops exactly at its sample limit");
+        Check(timingReport.medianMs==20 && timingReport.p95Ms==60 && timingReport.p99Ms==60,"frame percentiles include the slow tail with nearest-rank statistics");
+        Check(timingReport.framesOver25ms==2 && timingReport.framesOver33ms==2 && timingReport.framesOver50ms==1,"frame capture counts visible stall thresholds");
+        timingReport.frameMilliseconds[0]=999;
+        Check(timing.Finish().frameMilliseconds[0]==10,"exported frame arrays cannot mutate captured samples");
+        bool incompleteRejected=false;
+        try{new FrameTimingCapture(2,0).Finish();}catch(InvalidOperationException){incompleteRejected=true;}
+        Check(incompleteRejected,"incomplete capture cannot be reported as a valid benchmark");
         var cutaway=new TerrainCutaway();
         cutaway.Add(1,0,1);cutaway.Add(9,30,9);
         Check(cutaway.Ceiling(0,0,0)==32,"a hillside height range across one cell cannot fabricate a ceiling");

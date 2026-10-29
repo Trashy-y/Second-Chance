@@ -20,11 +20,11 @@ namespace SecondChance
 
     [BepInDependency("com.KingEnderBrine.ProperSave", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("Gorakh.RespawnButton", BepInDependency.DependencyFlags.SoftDependency)]
-    public sealed class SecondChancePlugin : BaseUnityPlugin
+    public sealed partial class SecondChancePlugin : BaseUnityPlugin
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.22";
+        public const string PluginVersion = "0.7.23";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -536,6 +536,7 @@ namespace SecondChance
 
         private void Update()
         {
+            UpdateFrameCapture();
             if (Run.instance && (!NetworkServer.active || Run.instance.participatingPlayerCount != 1))
             {
                 _pendingAutomaticRetry = false;

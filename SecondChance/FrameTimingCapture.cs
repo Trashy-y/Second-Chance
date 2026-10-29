@@ -1,0 +1,48 @@
+using System;
+namespace SecondChance
+{
+    // Allocated only by the explicit debug command; no background sampling.
+    internal sealed class FrameTimingCapture
+    {
+        private readonly float[] samples;
+        private int warmup,index;
+        public bool Complete=>index==samples.Length;
+        public FrameTimingCapture(int count=1200,int warmupFrames=120)
+        {
+            if(count<1 || count>6000 || warmupFrames<0) throw new ArgumentOutOfRangeException();
+            samples=new float[count];warmup=warmupFrames;
+        }
+        public void Add(float milliseconds)
+        {
+            if(Complete || float.IsNaN(milliseconds) || float.IsInfinity(milliseconds) || milliseconds<=0) return;
+            if(warmup>0){warmup--;return;}
+            samples[index++]=milliseconds;
+        }
+        [Serializable] internal sealed class Report
+        {
+            public string label="",version="",mode="";
+            public int count,framesOver25ms,framesOver33ms,framesOver50ms;
+            public float meanMs,medianMs,p95Ms,p99Ms,maxMs;
+            public bool modeChanged=false;
+            public float[] frameMilliseconds;
+        }
+        public Report Finish()
+        {
+            if(!Complete) throw new InvalidOperationException("Capture still in progress");
+            var sorted=(float[])samples.Clone();Array.Sort(sorted);
+            var result=new Report{count=index,frameMilliseconds=(float[])samples.Clone()};
+            double sum=0;
+            foreach(float value in samples)
+            {
+                sum+=value;
+                if(value>25)result.framesOver25ms++;
+                if(value>33.34f)result.framesOver33ms++;
+                if(value>50)result.framesOver50ms++;
+            }
+            result.meanMs=(float)(sum/index);result.medianMs=Percentile(sorted,0.5);
+            result.p95Ms=Percentile(sorted,0.95);result.p99Ms=Percentile(sorted,0.99);result.maxMs=sorted[index-1];
+            return result;
+        }
+        private static float Percentile(float[] sorted,double fraction)=>sorted[Math.Max(0,(int)Math.Ceiling(sorted.Length*fraction)-1)];
+    }
+}
