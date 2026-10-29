@@ -1,4 +1,4 @@
-# Expanded Second Chance goal — overnight session
+# Expanded Second Chance goal — active October 29 session
 
 Preserve the original goal: adjustable long-range reveal sufficient to find missed chests, text-free map HUD, complete and stable floor/slope coverage, smooth walking without periodic stutter, optimized rendering without lost detail, useful legacy F7 structure modeling, accurate native interactable icons, recognizable stages, and Risk of Rain 2 visual styling. Preserve all working recovery features and disabled-by-default experimental map.
 
@@ -12,3 +12,10 @@ New human requirements, October29:
 - Every live test must include a map picture in chat, meaningful build/test evidence and preserved Git progress.
 
 Read CURRENT-HANDOFF.md, especially the final overnight amendment, for exact paths, versions, hashes, implementation detail, evidence, automation identity, constraints and next steps. Prior handoff preserved in HANDOFF-BEFORE-OVERNIGHT-2026-10-29.md. Native goal-objective text is not editable through available goal tools; these chat instructions and saved scope expand the existing goal without discarding it.
+
+## Current human resume supersedes the overnight deadline
+The human resumed now at09:30Eastern onOctober29 and requested productive work for the next five hours, until14:30Eastern (18:30UTC), subject to the existing10%-remaining save/handoff/pause safeguard. The04:27scheduled wake was delivered late; do not claim those earlier hours were worked. Current implementation and precise test state are inSESSION-2026-10-29.md. User authorization to launch through Thunderstore and control/restart test games remains in force unless a newEscape/contrary instruction arrives. Native goal tool still reportspaused; it cannot resume or edit objective through its schema. The explicit human resume governs current work; do not replace the goal or automateCodexUI.
+
+
+Paused again at~10:35Eastern when actualprimaryusage reached90%used/10%remaining. Fullfive-hourintent remainsincomplete; RESUME-0724.md isauthoritative next-startguide. Do notautomaticallyresume.
+

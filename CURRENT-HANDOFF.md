@@ -1,3 +1,18 @@
+# PAUSED at 10% remaining — v0.7.24, October 29 ~10:35 Eastern
+
+**Read RESUME-0724.md first.** It supersedes all active/paused/version/checkpoint state below. Goal incomplete. Approximately65minutes worked after09:30resume; five-hour request could not continue past the explicit10%-remaining safeguard. Source/bin/installed24, dist21. Current protected new-run Abyssal checkpoint is backed up underVerification/checkpoint-v0724; both hearts pink. No newEscape. Full next steps, code locations, exact hashes, tests, limitations and authorization are saved inRESUME-0724.md. Do not automatically resume.
+
+---
+
+# ACTIVE RESUME — October 29, v0.7.24 candidate
+
+**Read SESSION-2026-10-29.md first. It supersedes the historical paused/Escape/version/placement state below.** Human explicitly resumed at09:30Eastern for five productive hours, through14:30Eastern/18:30UTC, with the prior10%-remaining save-and-pause safeguard. Human authorization to launch/restart/control test games is active; no new physicalEscape since this resume. Preserve every recovery feature and accepted21sweep/transparency. The goal is incomplete.
+
+Source/bin/installed test DLL/PDB arev0.7.24, SHA2569DEFF1380C5C79EA6B819A50529EFB8A2A8586933E135ABAE86F2A29EC074501. Accepted dist is still21. Latest codecommit2763313. Installed only with game absent; launched through ThunderstoreContourTestModded. Live24 comparison is pending. Right-above-abilities HUD move22 passed both sizes.23 bounded stationary native/legacy/off samples all held60FPScap; no spareheadroom/walking inference.24 affine sweepbounds and modestfloorcontrast compile0warnings/errors,107checks passed; six recovery/radar bodies unchanged. Candidate copies are undercandidates/v0.7.24. CurrentProperSavecheckpointTitanicPlains, retries2/2used. Mapconfigenabled; reenablegod1/no_enemies1/kill_all aftereachrestart. All sessionmap pictures delivered sofar, evidence underVerification/v0722*,v0723*.
+
+No daily automation exists; overnight heartbeat was one-shot and removed. Do not repeat launch notifications or claim five hours worked before they occur. The native goal tool still reportspaused and cannot resume/edit objective through its schema; current human resume andGOAL-SCOPE.md govern. Never automateCodexUItochangeit.
+
+---
 # Resume here — Second Chance v0.7.21
 
 This is the authoritative handoff. Historical notes are in CONTINUATION-HISTORY-0718-0721.md and the older PAUSED-HANDOFF.md. The old paused status was superseded by the user's explicit resume. This goal is **incomplete and paused at the user-requested 10% usage threshold**. See the final pause checkpoint below.
@@ -161,3 +176,5 @@ Exact source changes: SecondChance/SecondChancePlugin.cs (placement helper, call
 **Not installed or visually verified.** Source/bin/candidates/v0.7.22 hold22; dist and installed test profile stay at accepted21. Candidate DLL/PDB are preserved under candidates/v0.7.22 for next deployment. The requested HUD move is implemented as a candidate, not proven in game. No screenshot exists for22 because no live test was started. Do not claim floor polish, stage recognition or performance verification completed during this brief late wake.
 
 Next resume: inspect fresh usage and this handoff; deploy22 only after exiting the game normally, then launch through Thunderstore Modded with existing explicit human test authorization (unless new stop input supersedes it). Test compact/expanded placement above abilities, objective clearance, drone/teammate clearance and HUD scaling. Capture full HUD image in chat. If placement is good, continue floor/hill polish and controlled central Abyssal F7/performance checks. Earlier implementation/evidence and the user's accepted21radar remain preserved. The one-shot overnight automation is removed after this delayed execution, so it will not silently restart another day. Goal remains incomplete and is paused at session end as requested.
+
+
