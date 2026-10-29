@@ -1,6 +1,6 @@
 # Resume here — Second Chance v0.7.21
 
-This is the authoritative handoff. Historical notes are in CONTINUATION-HISTORY-0718-0721.md and the older PAUSED-HANDOFF.md. The old paused status was superseded by the user's explicit resume. This goal is **incomplete and active** unless a newer appended note says paused.
+This is the authoritative handoff. Historical notes are in CONTINUATION-HISTORY-0718-0721.md and the older PAUSED-HANDOFF.md. The old paused status was superseded by the user's explicit resume. This goal is **incomplete and paused at the user-requested 10% usage threshold**. See the final pause checkpoint below.
 
 ## User direction and control state
 
@@ -99,3 +99,13 @@ One input then fresh get_window_state per cell. A minimized game may capture Cod
 BepInExGUI captures may include15x15 screenshot0 and483x301 screenshot1. Choose the screenshot by returned bounds. On observed GUI screenshot1, minimize was at364,13. A minimized-error after the click means minimization succeeded. Thunderstore1350x720 profile screen Modded button was874,74; old launch notice closes at914,77. Always refresh before reusing coordinates. F2 console2560x1440 text input around290,1092; type only after observed focus. First screenshot after typing can lag one frame—refresh before duplicating text.
 
 Last successful Windows action was a game state capture; physical Escape interrupted the subsequent GUI selection. No further Windows automation since then. The current screenshot is saved, so use it without recapturing the live app.
+
+## Pause checkpoint — 2026-10-29
+
+The user's requested threshold was reached: five-hour usage90% used /10% remaining, weekly45% used /55% remaining. Goal work is being paused at the user's explicit conditional instruction. Do not automatically resume. A later explicit resume revokes the pause; a separate fresh control handoff is still required after physical Escape before Windows automation.
+
+Final implementation commit: f0c2b50. User accepted v0.7.21 as readable and transparent enough. Sources, tests, screenshots, runtime retry-limit evidence and matching dist binaries are committed. The working tree was clean before this pause note. Windows game controls remain untouched since Escape. No newer gameplay inspection is implied by this pause.
+
+Backups in the repository's parent outputs directory: SecondChance-v0.7.21-circular-radar-experimental.zip, SecondChance-v0.7.21-full-history.bundle, SecondChance-v0.7.21-backup-checksums.json and SecondChance-v0.7.21-RESTORE.txt. The ZIP includes this handoff; the bundle contains full Git history and audited baseline. Integrity and bundled DLL hash were verified before pausing; backups are refreshed with the final pause note.
+
+Resume with the Next useful work section above. Do not mark the broad map goal complete based only on accepted UI timing/transparency. The most valuable remaining check is controlled central Abyssal overview versus F7, then cliff/lower-route and Titanic Plains checks, with full HUD screenshots and settled source/render queues.
