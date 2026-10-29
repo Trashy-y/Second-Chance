@@ -6,6 +6,17 @@ namespace SecondChance
 {
     public sealed partial class SecondChancePlugin
     {
+        [ConCommand(commandName="sc_floor_contrast",flags=ConVarFlags.SenderMustBeServer,
+            helpText="Debug: compare native floor emission, 0 to 0.5 (default 0.25). Does not change geometry or opacity.")]
+        private static void CCFloorContrast(ConCommandArgs args)
+        {
+            if(_instance==null || !Run.instance || Run.instance.participatingPlayerCount!=1 || args.Count!=1)return;
+            if(!float.TryParse(args[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float value) ||
+                float.IsNaN(value) || float.IsInfinity(value) || value<0 || value>0.5f)return;
+            _instance._minimapFloorEmission=value;
+            _instance.ApplyMinimapVisualStyle();
+            Debug.Log("[MINIMAP] Floor contrast emission: "+value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         private FrameTimingCapture _frameCapture;
         private string _frameCaptureLabel,_frameCaptureMode;
         private bool _frameCaptureModeChanged;

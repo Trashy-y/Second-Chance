@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.23";
+        public const string PluginVersion = "0.7.24";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -1846,6 +1846,7 @@ namespace SecondChance
         }
         // These are ordinary material colors, not shader-dependent alpha.
         // No Shader.Find calls happen when the style is changed at runtime.
+        private float _minimapFloorEmission=0.25f;
         private void ApplyMinimapVisualStyle()
         {
             Color[] colors = _minimapHolographicStyle
@@ -1860,10 +1861,11 @@ namespace SecondChance
                     // Same proven shader; optional supported emission keeps contour
                     // cores readable without introducing another shader lookup.
                     bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || i>=MapElevation.ContourMaterial);
+                    bool floor = _minimapHolographicStyle && i>=MapElevation.FillMaterial && i<MapElevation.ContourMaterial;
                     if (material.HasProperty("_EmColor"))
-                        material.SetColor("_EmColor", contour ? tint : Color.black);
+                        material.SetColor("_EmColor", contour || floor ? tint : Color.black);
                     if (material.HasProperty("_EmPower"))
-                        material.SetFloat("_EmPower", contour ? 1f : 0f);
+                        material.SetFloat("_EmPower", contour ? 1f : floor ? _minimapFloorEmission : 0f);
                 }
             }
             if (_minimapRadarObject)

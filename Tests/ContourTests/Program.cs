@@ -22,6 +22,30 @@ class Program
         31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
     static void Main(string[] args)
     {
+        Check(Math.Abs(ProjectedBounds.Radius(2,0,0,3,0,0)-Math.Sqrt(13))<0.00002,
+            "orthographic bounds include both projected horizontal extents");
+        Check(ProjectedBounds.Radius(0,0,0,0,0,0)>0,
+            "degenerate bounds round outward at the sweep boundary");
+        Check(Math.Abs(ProjectedBounds.Radius(2,1,-1,3,0.5f,-2)-ProjectedBounds.Radius(-2,-1,-1,3,0.5f,-2))<0.00001,
+            "reflected terrain transforms preserve conservative bounds");
+        var boundsRandom=new Random(724);bool allCornersCovered=true,angularCoverage=true;
+        for(int sample=0;sample<1000;sample++)
+        {
+            var axes=new float[6];for(int i=0;i<6;i++)axes[i]=(float)(boundsRandom.NextDouble()*2-1);
+            float radius=ProjectedBounds.Radius(axes[0],axes[1],axes[2],axes[3],axes[4],axes[5]);
+            double exact=0;
+            for(int signs=0;signs<8;signs++)
+            {
+                double x=((signs&1)==0?1:-1)*axes[0]+((signs&2)==0?1:-1)*axes[2]+((signs&4)==0?1:-1)*axes[4];
+                double y=((signs&1)==0?1:-1)*axes[1]+((signs&2)==0?1:-1)*axes[3]+((signs&4)==0?1:-1)*axes[5];
+                exact=Math.Max(exact,Math.Sqrt(x*x+y*y));
+            }
+            allCornersCovered &= radius>=exact-0.000001 && radius-exact<0.00002;
+            for(int phase=0;phase<24;phase++)
+                angularCoverage &= !RadarSweep.Visible(2,3,exact,phase*0.5) || RadarSweep.Visible(2,3,radius,phase*0.5);
+        }
+        Check(allCornersCovered,"affine bounds cover every corner of1000 skewed rotated and scaled projections without inflating the footprint");
+        Check(angularCoverage,"optimized bounds never cull an original visible page across the complete radar rotation");
         Check(RadarSweep.Alpha(0,1,0)==1,"sweep reveals directly under the beam");
         Check(RadarSweep.Alpha(1,0,0)==0,"future quarter has not been revealed");
         Check(RadarSweep.Alpha(-1,0,0)>0,"previous quarter fades behind the beam");

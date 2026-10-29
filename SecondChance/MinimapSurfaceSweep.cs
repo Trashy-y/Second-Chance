@@ -7,6 +7,17 @@ namespace SecondChance
         public void UpdateSweep(Camera camera,bool enabled)
         {
             SweepVisiblePages=0;
+            Vector3 xAxis=Vector3.zero,yAxis=Vector3.zero,zAxis=Vector3.zero;
+            bool affine=enabled && camera.orthographic;
+            if(affine)
+            {
+                // Use vectors rather than subtracting projected distant points:
+                // translation must not reduce precision in large stages.
+                Matrix4x4 view=camera.projectionMatrix*camera.worldToCameraMatrix*root.transform.localToWorldMatrix;
+                xAxis=view.MultiplyVector(Vector3.right)*0.5f;
+                yAxis=view.MultiplyVector(Vector3.up)*0.5f;
+                zAxis=view.MultiplyVector(Vector3.forward)*0.5f;
+            }
             foreach(var page in pages.Values)
             {
                 bool visible=true;
@@ -15,7 +26,11 @@ namespace SecondChance
                     Bounds bounds=page.Mesh.bounds;
                     Vector3 c=camera.WorldToViewportPoint(root.transform.TransformPoint(bounds.center));
                     float radius=0;
-                    for(int i=0;i<8;i++)
+                    if(affine)
+                        radius=ProjectedBounds.Radius(xAxis.x*bounds.extents.x,xAxis.y*bounds.extents.x,
+                            yAxis.x*bounds.extents.y,yAxis.y*bounds.extents.y,
+                            zAxis.x*bounds.extents.z,zAxis.y*bounds.extents.z);
+                    else for(int i=0;i<8;i++)
                     {
                         Vector3 offset=new Vector3((i&1)==0?-bounds.extents.x:bounds.extents.x,(i&2)==0?-bounds.extents.y:bounds.extents.y,(i&4)==0?-bounds.extents.z:bounds.extents.z);
                         Vector3 corner=camera.WorldToViewportPoint(root.transform.TransformPoint(bounds.center+offset));
