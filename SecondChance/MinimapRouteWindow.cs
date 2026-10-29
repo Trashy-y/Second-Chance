@@ -12,6 +12,7 @@ namespace SecondChance
         private Camera camera;
         private RenderTexture texture;
         private MinimapRouteImage image;
+        private MinimapSweepImage mainImage;
         private double renderTotal;
         private int renderCount;
         public double AverageRenderMilliseconds => renderCount == 0 ? 0 : renderTotal / renderCount;
@@ -19,8 +20,9 @@ namespace SecondChance
 
         public void Render(Camera source, RawImage panel, Transform scene, float heightScale, bool show)
         {
+            if(mainImage!=panel){if(mainImage)mainImage.SetCutaway(0);mainImage=panel as MinimapSweepImage;}
             if (image) image.gameObject.SetActive(show);
-            if (!show) return;
+            if (!show) {if(mainImage)mainImage.SetCutaway(0);return;}
             if (!camera)
             {
                 var obj = new GameObject("SecondChanceRouteCamera");
@@ -70,6 +72,7 @@ namespace SecondChance
                 a.y - ((b.y - 0.5f) * Fraction + 0.5f)).magnitude;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             camera.Render();
+            if(mainImage)mainImage.SetCutaway(Fraction);
             if (renderCount >= 120) { renderTotal = 0; renderCount = 0; }
             renderTotal += (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000d / System.Diagnostics.Stopwatch.Frequency;
             renderCount++;
@@ -77,6 +80,7 @@ namespace SecondChance
 
         public void Clear()
         {
+            if(mainImage)mainImage.SetCutaway(0);mainImage=null;
             if (camera) { camera.targetTexture = null; Object.Destroy(camera.gameObject); }
             if (image) Object.Destroy(image.gameObject);
             if (texture) { texture.Release(); Object.Destroy(texture); }

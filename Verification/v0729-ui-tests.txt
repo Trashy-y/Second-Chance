@@ -1,0 +1,16 @@
+PASS: sweep terrain never enters the circular scope corners
+PASS: circular crop preserves exact texture projection for icons
+PASS: map remains translucent and its trailing edge fully fades
+PASS: F7 retains a full circular view with no rotating sector
+PASS: upper-floor image leaves the central route cutaway empty instead of blending two floors
+PASS: cutaway masking preserves exact terrain/icon projection and the circular outer crop
+PASS: upper terrain outside the local cutaway retains its accepted translucency
+PASS: disabling the route restores the full map without leaving a transparent hole
+PASS: cutaway has no opaque centre triangles leaking into the faded sector
+PASS: cutaway keeps its feathered circular footprint
+PASS: continuous cutaway remains available without a sweep
+PASS: scope backing and rim leave rectangular corners transparent
+PASS: above and below badges are mirrored chevrons without shifting the interactable anchor
+PASS: height badge and its outline share the icon radar fade
+PASS: nearby-height icons have no extra directional clutter
+15 radar UI geometry checks passed (engine doubles).

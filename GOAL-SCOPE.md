@@ -1,5 +1,7 @@
 # Expanded Second Chance goal — active October 29 session
 
+Latest v0.7.29 scope: slightly larger panel and clear above/below/near interactable information, without moving icon anchors. Human28accepted compass/arrow, improved settling, placement and timing; readability still confusing. Central cutaway should replace the upper view rather than blend unrelated floors. Preserve full goal and10%-remaining safeguard. See RESUME-0729.md. Human resumed installation after physicalEscape;29is now installed and awaiting live feedback.
+
 Latest v0.7.28 scope: **fixed north-up terrain and radar, aim-direction player arrow, larger local cutaway**. Human accepted27placement and8second/2.25secondtiming; keep them. Floors are clearer after settling but initial scattered triangles still need correction without requiring stationary waiting. Preserve the full original goal, floor focus, F7 reference, radius acceptance and10%-remaining safeguard. See RESUME-0728.md.
 
 Latest v0.7.27 direction: prioritize **solid floors/slopes/platform shapes instead of wall clutter**. Keep F7 legacy reference; center above the primary equipment slot; slightly slow the sweep and shorten interactable fade (candidate8seconds/2.25seconds). Terrain remains continuous, sweep affects icons only. F9overview accepted as wide enough. Full original quality/performance/recovery scope and10%-remaining safeguard remain. See RESUME-0727.md.

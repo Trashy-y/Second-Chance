@@ -3,6 +3,8 @@ namespace SecondChance
 {
     internal static class MapPresentation
     {
+        public static int RelativeHeight(float delta)
+            =>float.IsNaN(delta)||float.IsInfinity(delta)||Math.Abs(delta)<=6f?0:delta>0?1:-1;
         public static bool ReadyForTerrain(int meshes,bool indexPending,int cells,bool waitingForPublication)
             =>meshes==0 && !indexPending && (cells==0 || waitingForPublication);
         public static bool TryHeading(float screenX,float screenY,out float degrees)

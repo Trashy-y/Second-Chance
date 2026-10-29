@@ -10,7 +10,7 @@ namespace SecondChance
     // UI icons are owned by this panel, independent of F5 and Radar Scanner.
     internal sealed class MinimapInteractables
     {
-        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; public readonly RadarIconEcho Echo=new RadarIconEcho(); }
+        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; public MinimapElevationBadge HeightBadge; public float RelativeHeight; public int HeightRelation; public readonly RadarIconEcho Echo=new RadarIconEcho(); }
         [Serializable]
         internal sealed class MarkerSnapshot
         {
@@ -19,6 +19,8 @@ namespace SecondChance
             public Vector2 panelPosition,expectedPanelPosition;
             public bool visible;
             public float errorPixels;
+            public float relativeHeight;
+            public int heightRelation;
         }
         public float MaximumProjectionErrorPixels { get; private set; }
         private readonly MapDiscovery discovery = new MapDiscovery();
@@ -69,7 +71,11 @@ namespace SecondChance
                 float radius=Mathf.Min(size.x,size.y)*0.5f-8f;
                 visible &= alpha>0.01f && x*x+y*y<=radius*radius;
                 if(terrainKnown!=null)visible &= terrainKnown(anchor);
-                Color tint=marker.Image.color;tint.a=alpha;marker.Image.color=tint;
+                marker.RelativeHeight=anchor.y-body.footPosition.y;
+                marker.HeightRelation=MapPresentation.RelativeHeight(marker.RelativeHeight);
+                Color tint=marker.HeightRelation>0?new Color(1f,0.72f,0.32f,alpha):marker.HeightRelation<0?new Color(0.32f,0.72f,1f,alpha):new Color(1f,0.91f,0.65f,alpha);
+                marker.Image.color=tint;
+                if(marker.HeightBadge){marker.HeightBadge.SetDirection(marker.HeightRelation);marker.HeightBadge.color=tint;marker.HeightBadge.gameObject.SetActive(visible && marker.HeightRelation!=0);}
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;
                 marker.Image.rectTransform.anchoredPosition=new Vector2(x,y);
@@ -123,7 +129,7 @@ namespace SecondChance
                 if(visible) MaximumProjectionErrorPixels=Mathf.Max(MaximumProjectionErrorPixels,error);
                 result.Add(new MarkerSnapshot {name=marker.Target.name,anchorKind=marker.AnchorKind,
                     objectOrigin=marker.Target.position,worldAnchor=anchor,panelPosition=marker.Image.rectTransform.anchoredPosition,
-                    expectedPanelPosition=expected,visible=visible,errorPixels=visible?error:0});
+                    expectedPanelPosition=expected,visible=visible,errorPixels=visible?error:0,relativeHeight=marker.RelativeHeight,heightRelation=marker.HeightRelation});
             }
             return result.ToArray();
         }
@@ -158,6 +164,12 @@ namespace SecondChance
                     Outline outline=go.AddComponent<Outline>();
                     outline.effectDistance=new Vector2(1f,-1f);
                     outline.effectColor=new Color(0.015f,0.025f,0.03f,1f);
+                    var badge=new GameObject("SecondChanceInteractableHeight",typeof(RectTransform),typeof(MinimapElevationBadge));
+                    var badgeRect=badge.GetComponent<RectTransform>();badgeRect.SetParent(icon.rectTransform,false);
+                    badgeRect.anchorMin=badgeRect.anchorMax=new Vector2(0.5f,0.5f);
+                    Quaternion counterRotation=Quaternion.Inverse(icon.rectTransform.localRotation);Vector3 offset=counterRotation*new Vector3(8,0,0);
+                    badgeRect.localRotation=counterRotation;badgeRect.anchoredPosition=new Vector2(offset.x,offset.y);badgeRect.sizeDelta=new Vector2(10,10);
+                    markers[id].HeightBadge=badge.GetComponent<MinimapElevationBadge>();markers[id].HeightBadge.raycastTarget=false;
                 }
             removed.Clear();
             foreach (KeyValuePair<int,Marker> pair in markers)

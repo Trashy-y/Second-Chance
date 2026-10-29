@@ -7,11 +7,31 @@ namespace SecondChance
     internal sealed class MinimapSweepImage : RawImage
     {
         public bool SweepEnabled;
+        public float CutawayFraction {get;private set;}
+        public void SetCutaway(float value)
+        {
+            value=System.Math.Max(0,System.Math.Min(0.95f,value));
+            if(CutawayFraction==value)return;
+            CutawayFraction=value;SetVerticesDirty();
+        }
         private void Update(){if(SweepEnabled) SetVerticesDirty();}
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();Rect r=rectTransform.rect,uv=uvRect;
             const int steps=96;
+            if(!SweepEnabled && CutawayFraction>0)
+            {
+                // The local route replaces the upper view here. Leaving both
+                // textures beneath the survivor blended unrelated floor layers.
+                Color clear=color;clear.a=0;
+                for(int i=0;i<steps;i++)
+                {
+                    Vector2 p=Edge(-i*Mathf.PI*2/steps,r),q=Edge(-(i+1)*Mathf.PI*2/steps,r);
+                    Ring(mesh,r,uv,p,q,CutawayFraction*0.78f,CutawayFraction,clear,color);
+                    Ring(mesh,r,uv,p,q,CutawayFraction,1f,color,color);
+                }
+                return;
+            }
             for(int i=0;i<steps;i++)
             {
                 float trail=SweepEnabled?RadarSweep.Trail:RadarSweep.Period;
@@ -27,6 +47,17 @@ namespace SecondChance
                 mesh.AddVert(r.center+q,cb,new Vector2(uv.x+(q.x/r.width+0.5f)*uv.width,uv.y+(q.y/r.height+0.5f)*uv.height));
                 mesh.AddTriangle(n,n+1,n+2);
             }
+        }
+        private static void Ring(VertexHelper mesh,Rect rect,Rect uv,Vector2 p,Vector2 q,float inner,float outer,Color a,Color b)
+        {
+            int n=mesh.currentVertCount;
+            Vertex(mesh,rect,uv,p*inner,a);Vertex(mesh,rect,uv,q*inner,a);
+            Vertex(mesh,rect,uv,q*outer,b);Vertex(mesh,rect,uv,p*outer,b);
+            mesh.AddTriangle(n,n+1,n+2);mesh.AddTriangle(n,n+2,n+3);
+        }
+        private static void Vertex(VertexHelper mesh,Rect rect,Rect uv,Vector2 p,Color tint)
+        {
+            mesh.AddVert(rect.center+p,tint,new Vector2(uv.x+(p.x/rect.width+0.5f)*uv.width,uv.y+(p.y/rect.height+0.5f)*uv.height));
         }
         private static Vector2 Edge(float angle,Rect rect)
         {

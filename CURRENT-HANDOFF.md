@@ -1,3 +1,8 @@
+# ACTIVE — v0.7.29 installed after explicit human resume
+
+**Read RESUME-0729.md first.**29adds slightly larger panels, a central base-image mask to stop cutaway double exposure, and amber/up, blue/down, ivory/near interactable cues. Final source/bin/candidate/installed hash2F0AB63B95016E5255C5B0818C2E8A139A86D1AE1DF9F31C61FF1E2C6D3643BE. PhysicalEscape initially stopped installation; human then said "installation is ready", game absence verified,29installed19:35. Human controls retained; no live29acceptance yet. Build0warnings/errors;135contour,15UI,20recoverychecks pass. Accepted dist21 unchanged. Preserve10%-remaining handoff/pause safeguard.
+
+---
 # ACTIVE — v0.7.28 installed, north-up / larger cutaway
 
 **Read RESUME-0728.md first.** Human accepted27settled floors as much clearer, placement and radar timing; startup triangle clutter remains.28fixes north-up orientation with aim arrow/cardinal ticks, enlarges cutaway0.36→0.50with256texture, coalesces source/cell preparation before display while permitting cache-pressure publication. User confirmed game closed before install and retains controls. Build0warnings/errors;132contour,19native,8UI,20recovery checks pass. No live28acceptance yet. Accepted dist21 unchanged. Preserve10%-remaining handoff/pause safeguard.

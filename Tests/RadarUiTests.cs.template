@@ -11,7 +11,7 @@ namespace UnityEngine {
  public struct Rect {public float x,y,width,height;public Rect(float x,float y,float w,float h){this.x=x;this.y=y;width=w;height=h;}public Vector2 center=>new(x+width/2,y+height/2);public Vector2 size=>new(width,height);}
  public class RectTransform {public Rect rect=new(-100,-100,200,200);}
  public static class Time {public static float unscaledTime;}
- public static class Mathf {public const float PI=MathF.PI;public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Pow(float a,float b)=>MathF.Pow(a,b);}
+ public static class Mathf {public const float PI=MathF.PI;public static float Sqrt(float a)=>MathF.Sqrt(a);public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Pow(float a,float b)=>MathF.Pow(a,b);}
 }
 namespace UnityEngine.UI {
  public class VertexHelper {public record V(Vector2 p,Color c,Vector2 uv);public List<V> Vertices=new();public List<int> Indices=new();public int currentVertCount=>Vertices.Count;public void Clear(){Vertices.Clear();Indices.Clear();}public void AddVert(Vector2 p,Color c,Vector2 uv)=>Vertices.Add(new(p,c,uv));public void AddTriangle(int a,int b,int c){Indices.Add(a);Indices.Add(b);Indices.Add(c);}}
@@ -29,11 +29,21 @@ class Program {
  Check(sector.Vertices.All(v=>Math.Abs(v.uv.x-(v.p.x/200+0.5f))<0.00001 && Math.Abs(v.uv.y-(v.p.y/200+0.5f))<0.00001),"circular crop preserves exact texture projection for icons");
  Check(sector.Vertices.Max(v=>v.c.a)<=0.62f && sector.Vertices.Min(v=>v.c.a)==0,"map remains translucent and its trailing edge fully fades");
  image.SweepEnabled=false;var classic=Build(image);Check(Circle(classic,100) && classic.Vertices.Any(v=>v.p.x>99) && classic.Vertices.Any(v=>v.p.x< -99),"F7 retains a full circular view with no rotating sector");
+ image.SetCutaway(0.5f);var cutout=Build(image);
+ Check(cutout.Vertices.All(v=>v.p.x*v.p.x+v.p.y*v.p.y>=39*39-0.01f) && cutout.Vertices.Where(v=>v.p.x*v.p.x+v.p.y*v.p.y<39*39+0.01f).All(v=>v.c.a==0),"upper-floor image leaves the central route cutaway empty instead of blending two floors");
+ Check(cutout.Vertices.All(v=>Math.Abs(v.uv.x-(v.p.x/200+0.5f))<0.00001 && Math.Abs(v.uv.y-(v.p.y/200+0.5f))<0.00001) && Circle(cutout,100),"cutaway masking preserves exact terrain/icon projection and the circular outer crop");
+ Check(cutout.Vertices.Where(v=>v.p.x*v.p.x+v.p.y*v.p.y>50*50-0.01f).All(v=>Math.Abs(v.c.a-0.62f)<0.0001),"upper terrain outside the local cutaway retains its accepted translucency");
+ image.SetCutaway(0);Check(Build(image).Vertices.Any(v=>v.p.x==0 && v.p.y==0 && v.c.a>0),"disabling the route restores the full map without leaving a transparent hole");
  var route=new SecondChance.MinimapRouteImage{SweepEnabled=true,Texture=new Texture()};var mesh=Build(route);
  bool noLeak=true;for(int i=0;i<mesh.Indices.Count;i+=3){var a=mesh.Vertices[mesh.Indices[i]];var b=mesh.Vertices[mesh.Indices[i+1]];var c=mesh.Vertices[mesh.Indices[i+2]];float x=(a.p.x+b.p.x+c.p.x)/3,y=(a.p.y+b.p.y+c.p.y)/3;if(SecondChance.RadarSweep.Alpha(x,y,0)==0 && a.c.a+b.c.a+c.c.a>0.0001)noLeak=false;}
  Check(noLeak,"cutaway has no opaque centre triangles leaking into the faded sector");Check(Circle(mesh,100),"cutaway keeps its feathered circular footprint");
  route.SweepEnabled=false;Check(Build(route).Vertices.Any(v=>v.p.x>99),"continuous cutaway remains available without a sweep");
  Check(Circle(Build(new SecondChance.MinimapRadarFrame()),100),"scope backing and rim leave rectangular corners transparent");
+ var badge=new SecondChance.MinimapElevationBadge{color=new Color(1,0.7f,0.3f,0.4f)};
+ badge.SetDirection(1);var up=Build(badge);badge.SetDirection(-1);var down=Build(badge);
+ Check(up.Vertices.Count>0 && up.Vertices.Count==down.Vertices.Count && up.Vertices.All(a=>down.Vertices.Any(b=>Math.Abs(a.p.x-b.p.x)<0.0001 && Math.Abs(a.p.y+b.p.y)<0.0001)),"above and below badges are mirrored chevrons without shifting the interactable anchor");
+ Check(up.Vertices.All(v=>Math.Abs(v.c.a-0.4f)<0.0001),"height badge and its outline share the icon radar fade");
+ badge.SetDirection(0);Check(Build(badge).Vertices.Count==0,"nearby-height icons have no extra directional clutter");
  Console.WriteLine(checks+" radar UI geometry checks passed (engine doubles).");
  }
 }

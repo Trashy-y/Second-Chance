@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.28";
+        public const string PluginVersion = "0.7.29";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -392,8 +392,8 @@ namespace SecondChance
         // Isolate future minimap failures so F8, revives, and retries still run.
         private bool _minimapDisabledAfterError;
         private bool _minimapRuntimeActive;
-        private const float MinimapNormalSize = 200f;
-        private const float MinimapExpandedSize = 320f;
+        private const float MinimapNormalSize = 220f;
+        private const float MinimapExpandedSize = 336f;
 
         private const int MaxRenderedMinimapPoints = 6000;
         private const float MinimapRenderRadius = 240f;
