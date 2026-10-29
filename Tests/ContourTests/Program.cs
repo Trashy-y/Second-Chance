@@ -22,6 +22,16 @@ class Program
         31f*(float)Math.Exp(-((x-40)*(x-40)/900f+(z+62)*(z+62)/700f));
     static void Main(string[] args)
     {
+        Check(RadarSweep.Alpha(0,1,0)==1,"sweep reveals directly under the beam");
+        Check(RadarSweep.Alpha(1,0,0)==0,"future quarter has not been revealed");
+        Check(RadarSweep.Alpha(-1,0,0)>0,"previous quarter fades behind the beam");
+        Check(Math.Abs(RadarSweep.Alpha(1,0,2)-RadarSweep.Alpha(1,0,8))<0.00001,"sweep wraps without discontinuity after a complete rotation");
+        Check(RadarSweep.Alpha(0,-1,0)==0,"old opposite sector is fully faded");
+        Check(!RadarSweep.Visible(1,0,0.01,0),"fully faded terrain page is culled");
+        Check(RadarSweep.Visible(0,1,0.01,0),"page intersecting beam is kept");
+        Check(RadarSweep.Visible(0,0,1,0),"page surrounding player stays drawable");
+        Check(RadarSweep.Visible(0.01,1,0.05,0),"conservative page extent keeps the entering edge");
+        Check(MapElevation.Band(6)>MapElevation.Band(0) && MapElevation.Band(-6)<MapElevation.Band(0),"small hills above and below the survivor have distinct colors");
         var cutaway=new TerrainCutaway();
         cutaway.Add(1,0,1);cutaway.Add(9,30,9);
         Check(cutaway.Ceiling(0,0,0)==32,"a hillside height range across one cell cannot fabricate a ceiling");

@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.19";
+        public const string PluginVersion = "0.7.20";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -908,6 +908,9 @@ namespace SecondChance
                 LocalUser user=LocalUserManager.GetFirstLocalUser();
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
+                    bool sweep=_minimapHolographicStyle;
+                    ((MinimapSweepImage)_minimapRawImage).SweepEnabled=sweep;
+                    _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,sweep);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value);
                     if (!_minimapRouteFailed)
                     {
@@ -1605,7 +1608,7 @@ namespace SecondChance
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",
                 typeof(RectTransform),
-                typeof(RawImage)
+                typeof(MinimapSweepImage)
             );
 
             RectTransform rawRect =
@@ -2965,8 +2968,7 @@ namespace SecondChance
             foreach (TerrainContours.Path path in _terrainContours.Paths)
             {
                 yield return 0;
-                // Skip alternating minor tiers at the compact HUD scale.
-                if (path.Level % 2 != 0) continue;
+                // Every 4m contour is useful for reading a hill during a sweep.
                 if (path.Length < (path.Level % 4 == 0 ? 5f : 8f) || path.Points.Count < 2)
                     continue;
                 TerrainContours.Simplify(path, 0.3f);
@@ -4208,7 +4210,8 @@ namespace SecondChance
         {
             public NativeTerrainContours.SourceDiagnostic[] terrainSources;
             public int sourceFaces,sourceEvictions,pendingSourceMeshes;
-            public int terrainRenderPages,pendingTerrainRenderPages;
+            public int terrainRenderPages,pendingTerrainRenderPages,sweepVisiblePages;
+            public float sweepPeriod,sweepTrail;
             public float routeProjectionError;
             public double routeAverageRenderMilliseconds;
             public FloorProbe[] floorProbes;
@@ -4338,6 +4341,8 @@ namespace SecondChance
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
                     terrainRenderPages=_instance._minimapSurfaceRenderer?.PageCount??0,
+                    sweepVisiblePages=_instance._minimapSurfaceRenderer?.SweepVisiblePages??0,
+                    sweepPeriod=RadarSweep.Period,sweepTrail=RadarSweep.Trail,
                     pendingTerrainRenderPages=_instance._minimapSurfaceRenderer?.PendingPages??0,
                     routeProjectionError=_instance._minimapRouteWindow.ProjectionError,
                     routeAverageRenderMilliseconds=_instance._minimapRouteWindow.AverageRenderMilliseconds,

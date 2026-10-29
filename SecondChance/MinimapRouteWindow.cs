@@ -44,6 +44,8 @@ namespace SecondChance
                 rect.anchorMax = Vector2.one * ((1f + Fraction) * 0.5f);
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
             }
+            image.SweepEnabled=panel is MinimapSweepImage sweep && sweep.SweepEnabled;
+            image.SetVerticesDirty();
             camera.CopyFrom(source);
             camera.enabled = false;
             camera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
@@ -86,6 +88,7 @@ namespace SecondChance
     internal sealed class MinimapRouteImage : MaskableGraphic
     {
         public Texture Texture;
+        public bool SweepEnabled;
         public override Texture mainTexture => Texture ? Texture : Texture2D.whiteTexture;
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
@@ -101,7 +104,7 @@ namespace SecondChance
                 float radius = ring == 0 ? 0.78f : 1f;
                 Vector2 uv = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius * 0.5f);
                 mesh.AddVert(centre + Vector2.Scale(uv, rect.size),
-                    new Color(1f, 1f, 1f, ring == 0 ? 1f : 0f), uv + Vector2.one * 0.5f);
+                    new Color(1f, 1f, 1f, (ring == 0 ? 1f : 0f)*(SweepEnabled?RadarSweep.Alpha(uv.x,uv.y,Time.unscaledTime):1f)), uv + Vector2.one * 0.5f);
             }
             for (int i = 0; i < steps; i++)
             {

@@ -5,7 +5,7 @@ namespace SecondChance
 {
     // Complete 12m discovery cells share 4x4 render pages. Only dirty pages
     // rebuild; no terrain detail or elevation is discarded to reduce draw calls.
-    internal sealed class MinimapSurfaceRenderer
+    internal sealed partial class MinimapSurfaceRenderer
     {
         private const int PageSide=4;
         private sealed class Cell

@@ -64,6 +64,9 @@ namespace SecondChance
                 float x,y;
                 bool visible=MapProjection.TryPanel(point.x,point.y,point.z,uv.x,uv.y,uv.width,uv.height,
                     size.x,size.y,7f,out x,out y);
+                float alpha=rawImage is MinimapSweepImage sweep && sweep.SweepEnabled ? RadarSweep.Alpha(x,y,Time.unscaledTime) : 1f;
+                visible &= alpha>0.01f;
+                Color tint=marker.Image.color;tint.a=alpha;marker.Image.color=tint;
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;
                 marker.Image.rectTransform.anchoredPosition=new Vector2(x,y);
