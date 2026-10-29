@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.18";
+        public const string PluginVersion = "0.7.19";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -3198,7 +3198,7 @@ namespace SecondChance
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
                     (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
                     yield return step;
-                _minimapSurfaceRenderer.End();
+                foreach(int step in _minimapSurfaceRenderer.EndBuild()) yield return step;
             }
 
             yield return 0;
@@ -4208,6 +4208,7 @@ namespace SecondChance
         {
             public NativeTerrainContours.SourceDiagnostic[] terrainSources;
             public int sourceFaces,sourceEvictions,pendingSourceMeshes;
+            public int terrainRenderPages,pendingTerrainRenderPages;
             public float routeProjectionError;
             public double routeAverageRenderMilliseconds;
             public FloorProbe[] floorProbes;
@@ -4336,6 +4337,8 @@ namespace SecondChance
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
+                    terrainRenderPages=_instance._minimapSurfaceRenderer?.PageCount??0,
+                    pendingTerrainRenderPages=_instance._minimapSurfaceRenderer?.PendingPages??0,
                     routeProjectionError=_instance._minimapRouteWindow.ProjectionError,
                     routeAverageRenderMilliseconds=_instance._minimapRouteWindow.AverageRenderMilliseconds,
                     terrainSources=_instance._nativeTerrainContours.Diagnostics(),
