@@ -83,6 +83,11 @@ class Program
         var continuousMap=new NativeTerrainContours();Advance(continuousMap,500,sweepPlayer);Display(continuousMap,sweepPlayer);
         Check(continuousMap.HasVisibleFloor(new Vector3(2,0,74)) && continuousMap.HasVisibleFloor(new Vector3(74,0,2)),
             "continuous terrain maps every nearby direction independently of the icon sweep");
+        var wall=Tile(401,0,0);wall.sharedMesh.vertices=new[]{new Vector3(0,0,0),new Vector3(12,0,0),new Vector3(0,80,0)};
+        Physics.colliders=new Collider[]{wall,Tile(402,1,1)};
+        var floorOnly=new NativeTerrainContours();Advance(floorOnly,500,new Vector3(5,0,5));Display(floorOnly,new Vector3(5,0,5));
+        Check(floorOnly.SegmentCount==0 && floorOnly.HasVisibleFloor(new Vector3(2,0,2)),
+            "vertical walls add no contour stripes while solid ground remains visible");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
 }

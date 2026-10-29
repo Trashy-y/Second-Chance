@@ -1,3 +1,8 @@
+# ACTIVE — v0.7.27 installed, floor-focused candidate
+
+**Read RESUME-0727.md first.** Latest human direction prioritizes solid floors and platform edges over wall clutter.27removes upper-floor hatching and wall contours/panels from the normal view, clips floor colors at true height bands, targets primary equipment centering, and uses8secondbeam/2.25secondiconfade. User confirmed game closed before install and retains controls. Build0warnings/errors; local checks pass. No live27acceptance yet. Accepted dist remains21; preserve10%-remaining handoff/pause safeguard. Older wall-focused requirements below are superseded.
+
+---
 # ACTIVE — v0.7.26 installed, awaiting human test
 
 **Read RESUME-0726.md first.** Latest human correction: continuous terrain; faster sweep finds/fades/culls INTERACTABLE ICONS ONLY. Fewer major contour lines, no contour glow layer, circle six HUD units above actual equipment image. Source/bin/installed26, accepted dist21. User confirmed game closed before install and retains controls. Build0warnings/errors;126contour,16native,20recovery,8UIchecks pass. No live26acceptance yet. Preserve10%-remaininghandoffpause. Historical25terrainbeamgatebelowissuperseded.

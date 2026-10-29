@@ -1,0 +1,18 @@
+PASS: 120k floor source faces survive the full collider scan
+PASS: stationary dense footprint settles without eviction/rescan churn
+PASS: completed scan batch reaches the floor index without lost faces
+PASS: every physics-ground tile remains covered after indexing
+PASS: repeated overlap queries keep complete floor coverage stable
+PASS: newly discovered collider publishes alongside retained floors
+PASS: starting a staged display retains coverage of the cells still on the GPU
+PASS: over-capacity query remains bounded and finishes its source batch
+PASS: farther sources cannot evict the nearby floor working set
+PASS: repeated stationary over-capacity queries never churn or restart the floor index
+PASS: meaningful travel reconsiders rejected sources and loads the new nearby floor
+PASS: stage reset clears floor sources and diagnostic counters
+PASS: native floor publication follows the beam instead of displaying unscanned sectors
+PASS: newly swept native floors appear alongside previously revealed floors
+PASS: native floor geometry never disappears behind the rotating beam
+PASS: continuous terrain maps every nearby direction independently of the icon sweep
+PASS: vertical walls add no contour stripes while solid ground remains visible
+17 native scanner checks passed (engine doubles, not Unity performance).

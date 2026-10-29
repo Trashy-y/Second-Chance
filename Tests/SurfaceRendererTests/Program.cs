@@ -68,6 +68,39 @@ class Program {
   grouped.Begin();grouped.Submit(-1,0,new[]{face},0,0.05f,MapElevation.VerticalScale);grouped.Submit(0,0,new[]{face},0,0.05f,MapElevation.VerticalScale);grouped.End();
   Check(grouped.PageCount==2,"negative cell coordinates land on the correct side of a page boundary");
   grouped.Clear();Check(Mesh.All.All(m=>m.destroyed),"grouped stage cleanup releases every published page");
+  Mesh.All.Clear();MeshRenderer.All.Clear();
+  var slope=new MinimapSurfaceRenderer(new Transform(),palette);
+  var slopeFaces=new[]{new NativeTerrainContours.Face{A=new(0,0,0),B=new(12,24,0),C=new(0,0,12)},
+   new NativeTerrainContours.Face{A=new(12,24,0),B=new(12,24,12),C=new(0,0,12)}};
+  void Slope(float y){slope.Begin();slope.Submit(0,0,slopeFaces,y,1,1);slope.End();}
+  Slope(0);var slopeMesh=Mesh.All.Single();double area=0;bool correctBands=true;
+  for(int i=0;i<slopeMesh.Vertices.Length;i+=3){var a=slopeMesh.Vertices[i];var b=slopeMesh.Vertices[i+1];var c=slopeMesh.Vertices[i+2];area+=Math.Abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))/2;}
+  var slopeMaterials=MeshRenderer.All.Single().sharedMaterials;
+  for(int bandIndex=0;bandIndex<slopeMesh.subMeshCount;bandIndex++){
+   int band=Array.IndexOf(palette,slopeMaterials[bandIndex])-MapElevation.FillMaterial;
+   foreach(int i in slopeMesh.Triangles[bandIndex])correctBands &= slopeMesh.Vertices[i].y>=MapElevation.LowerBoundary(band)-0.0001 && slopeMesh.Vertices[i].y<=MapElevation.LowerBoundary(band+1)+0.0001;
+  }
+  Check(Math.Abs(area-144)<0.001,"height-band clipping retains the full floor area across both source triangles without overlap or holes");
+  Check(correctBands && slopeMesh.subMeshCount==4,"slope colors meet at actual height planes instead of the source triangle diagonal");
+  bool covered=true;
+  for(float x=0.25f;x<12;x+=0.5f)for(float z=0.25f;z<12;z+=0.5f){
+   bool hit=false;int expected=MapElevation.Band(x*2);
+   for(int sub=0;sub<slopeMesh.subMeshCount;sub++){
+    if(Array.IndexOf(palette,slopeMaterials[sub])!=MapElevation.FillMaterial+expected)continue;
+    var indices=slopeMesh.Triangles[sub];
+    for(int i=0;i<indices.Length;i+=6){
+     var a=slopeMesh.Vertices[indices[i]];var b=slopeMesh.Vertices[indices[i+1]];var c=slopeMesh.Vertices[indices[i+2]];
+     hit |= SurfaceClipper.Covers(new(a.x,a.y,a.z),new(b.x,b.y,b.z),new(c.x,c.y,c.z),new(x,x*2,z));
+    }
+   }
+   covered &= hit;
+  }
+  Check(covered,"all576 slope probes stay covered by the correct height color across the source diagonal");
+  int slopeUploads=Mesh.Uploads;Slope(0.5f);
+  Check(Mesh.Uploads==slopeUploads+1,"moving a color boundary through a slope refreshes the page even when average face bands stay unchanged");
+  slopeUploads=Mesh.Uploads;Slope(0.5f);
+  Check(Mesh.Uploads==slopeUploads,"unchanged clipped slope pages remain cached");
+  slope.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }
 }

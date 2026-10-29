@@ -188,7 +188,7 @@ namespace SecondChance
                 activeDiagnostic.triangles++;
                 if(normal.y>0.01f) activeDiagnostic.floors++;
                 else if(normal.y< -0.01f) activeDiagnostic.downward++;
-                if (normal.y >= -0.15f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
+                if (normal.y >= 0.35f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
                 structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
                 if (normal.y>0.01f && activeFaces.Count<100000)
                     activeFaces.Add(new SurfaceChunkCache.Face(Point(a0),Point(b0),Point(c0)));
@@ -344,7 +344,7 @@ namespace SecondChance
             {
                 Vector3 middle=(edge.A+edge.B)*0.5f;
                 Vector3 delta=edge.B-edge.A;
-                if (delta.sqrMagnitude < 36f) continue;
+                if (delta.sqrMagnitude < 36f || Mathf.Abs(delta.y)>0.35f*Mathf.Sqrt(delta.x*delta.x+delta.z*delta.z)) continue;
                 int steps=Mathf.Clamp(Mathf.CeilToInt(delta.magnitude/4f),1,512);
                 for (int i=0;i<steps;i++)
                 {

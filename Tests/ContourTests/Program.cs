@@ -53,7 +53,7 @@ class Program
         Check(RadarSweep.Alpha(1,0,0)==0,"future quarter has not been revealed");
         Check(RadarSweep.Alpha(-1,0,0)>0,"previous quarter fades behind the beam");
         Check(Math.Abs(RadarSweep.Alpha(1,0,2)-RadarSweep.Alpha(1,0,2+RadarSweep.Period))<0.00001,"sweep wraps without discontinuity after a complete rotation");
-        Check(RadarSweep.Alpha(-1,0,0)>RadarSweep.Alpha(0,-1,0) && RadarSweep.Alpha(0,-1,0)>0,"longer trail holds terrain for reading while older returns dim");
+        Check(RadarSweep.Alpha(0,1,0.5)>RadarSweep.Alpha(0,1,1.5) && RadarSweep.Alpha(0,1,1.5)>0,"shorter icon trail dims older returns before the next rotation");
         Check(!RadarSweep.Visible(1,0,0.01,0),"fully faded terrain page is culled");
         Check(RadarSweep.Visible(0,1,0.01,0),"page intersecting beam is kept");
         Check(RadarSweep.Visible(0,0,1,0),"page surrounding player stays drawable");
@@ -109,7 +109,7 @@ class Program
         });
         context.Visit(new(0,-100,0),new(12,-100,0),new(0,-100,12),0,(a,b,c)=>
             nearArea+=Math.Abs((b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X))/2);
-        Check(contextArea>0 && contextArea<25 && exactContextHeight,"upper floors remain at their exact height with sparse hatching to expose routes below");
+        Check(contextArea==72 && exactContextHeight,"upper floors retain their entire solid area at exact height without hatch holes");
         Check(nearArea==72,"all lower floor area remains solid in the height-context view");
         var explored=new TerrainExploration();explored.Visit(-2,-2);
         Check(explored.Contains(-1,-1) && explored.Contains(0,0),"continuous exploration fills nearby cells across negative coordinates");

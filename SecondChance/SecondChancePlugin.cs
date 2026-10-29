@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.26";
+        public const string PluginVersion = "0.7.27";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -721,7 +721,7 @@ namespace SecondChance
                         UpdateMinimapCameraView();
                         RebuildMinimapMesh(body.footPosition);
                         Chat.AddMessage("[Second Chance] Map style: " +
-                            (_minimapHolographicStyle ? "Hybrid (solid cliffs + contours)" : "Classic (legacy outlines)"));
+                            (_minimapHolographicStyle ? "Terrain (floors + platform edges)" : "Classic (legacy outlines)"));
                     }
 
                     // F9 toggles between detailed view and a zoomed-out overview.
@@ -1542,6 +1542,8 @@ namespace SecondChance
         private SkillIcon[] _minimapSkillAnchors;
         private EquipmentIcon[] _minimapEquipmentAnchors;
         private float _nextMinimapAnchorLookup;
+        private float _minimapEquipmentCentreError,_minimapEquipmentGap;
+        private string _minimapEquipmentAnchor;
         private void PositionMinimapAboveEquipment()
         {
             if(!_minimapPanelObject || !_cachedMinimapHud || !_cachedMinimapHud.mainContainer) return;
@@ -1578,7 +1580,7 @@ namespace SecondChance
             float equipmentCentre=float.MinValue,equipmentTop=float.MinValue;
             foreach(var equipment in _minimapEquipmentAnchors)
             {
-                if(!equipment || !equipment.gameObject.activeInHierarchy)continue;
+                if(!equipment || !equipment.gameObject.activeInHierarchy || equipment.displayAlternateEquipment)continue;
                 var rect=equipment.iconImage ? equipment.iconImage.rectTransform : equipment.asyncIconImage ? equipment.asyncIconImage.transform as RectTransform : equipment.transform as RectTransform;if(!rect)continue;
                 Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
                 Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
@@ -1590,7 +1592,7 @@ namespace SecondChance
                         RectTransformUtility.WorldToScreenPoint(sourceCamera,corner),targetCamera,out local))continue;
                     left=Mathf.Min(left,local.x);edge=Mathf.Max(edge,local.x);iconTop=Mathf.Max(iconTop,local.y);
                 }
-                if(edge!=float.MinValue && (left+edge)*0.5f>equipmentCentre){equipmentCentre=(left+edge)*0.5f;equipmentTop=iconTop;}
+                if(edge!=float.MinValue && (left+edge)*0.5f>equipmentCentre){equipmentCentre=(left+edge)*0.5f;equipmentTop=iconTop;_minimapEquipmentAnchor=equipment.name;}
             }
             // Center over equipment when space permits; expanded maps stay
             // fully inside the right edge instead of extending off-screen.
@@ -1601,6 +1603,8 @@ namespace SecondChance
             float x=Mathf.Clamp(right-panel.rect.width,parent.rect.xMin+8f,Mathf.Max(parent.rect.xMin+8f,parent.rect.xMax-panel.rect.width-8f));
             float y=Mathf.Clamp(top+6f+panel.rect.height,parent.rect.yMin+panel.rect.height+8f,parent.rect.yMax-8f);
             panel.anchoredPosition=new Vector2(x-parent.rect.xMin,y-parent.rect.yMax);
+            _minimapEquipmentCentreError=equipmentCentre==float.MinValue?float.NaN:x+panel.rect.width*0.5f-equipmentCentre;
+            _minimapEquipmentGap=equipmentTop==float.MinValue?float.NaN:y-panel.rect.height-equipmentTop;
         }
 
         private void EnsureMinimapHud(LocalUser localUser)
@@ -3349,7 +3353,7 @@ namespace SecondChance
             _minimapPatchedWallPointIndices.Clear();
             _minimapRenderedWallQuadEdges.Clear();
             _minimapRenderedWallPatchCount = 0;
-            if (_minimapShowFloorLinks && _minimapWallPatches.Count > 0)
+            if (!_minimapHolographicStyle && _minimapShowFloorLinks && _minimapWallPatches.Count > 0)
             {
                 int visibleWalls = 0;
                 for (int i = 0; i < _minimapWallPatches.Count; i++)
@@ -3418,7 +3422,7 @@ namespace SecondChance
             // Draw the short vertical bands as a fallback where four-corner
             // wall quads are unavailable. Reuse the same wall material bands.
             _minimapRenderedWallStripCount = 0;
-            if (_minimapShowFloorLinks && _minimapWallStrips.Count > 0)
+            if (!_minimapHolographicStyle && _minimapShowFloorLinks && _minimapWallStrips.Count > 0)
             {
                 int visibleStrips = 0;
                 for (int i = 0; i < _minimapWallStrips.Count; i++)
@@ -3504,7 +3508,7 @@ namespace SecondChance
             //      excluding standalone triangles and random scan islands,
             //   4) its physical length is plausible for our 4m/12m grids.
             // The former floor-link mesh remains OFF in Holographic style.
-            if (_minimapShowFloorLinks && _minimapHolographicStyle)
+            if (_minimapShowFloorLinks && _minimapHolographicStyle && _nativeTerrainContours.SourceFaces==0)
             {
                 // Track endpoints of edges shared by two rendered triangles.
                 foreach (KeyValuePair<ulong, int> edge in _minimapContourEdgeCounts)
@@ -3634,7 +3638,7 @@ namespace SecondChance
                     _minimapHiddenRoofDots++;
                     continue;
                 }
-                if (wall && HideMinimapWallAt(worldPoint, playerPosition))
+                if (wall && (_minimapHolographicStyle || HideMinimapWallAt(worldPoint, playerPosition)))
                 {
                     _minimapHiddenWallDots++;
                     continue;
@@ -4274,6 +4278,8 @@ namespace SecondChance
             public bool surfaceIndexPending,surfaceCacheWaiting;
             public int terrainRenderPages,pendingTerrainRenderPages,sweepVisiblePages;
             public float sweepPeriod,sweepTrail;
+            public float equipmentCentreError,equipmentGap;
+            public string equipmentAnchor;
             public float routeProjectionError;
             public double routeAverageRenderMilliseconds;
             public FloorProbe[] floorProbes;
@@ -4419,6 +4425,7 @@ namespace SecondChance
                     pendingSurfaceCells=_instance._nativeTerrainContours.PendingSurfaceCells,
                     surfaceIndexPending=_instance._nativeTerrainContours.SurfaceIndexPending,
                     surfaceCacheWaiting=_instance._nativeTerrainContours.SurfaceCacheWaiting,
+                    equipmentCentreError=_instance._minimapEquipmentCentreError,equipmentGap=_instance._minimapEquipmentGap,equipmentAnchor=_instance._minimapEquipmentAnchor,
                     floorProbes=_instance.ProbeMinimapFloors(body.footPosition),
                     currencyHierarchy=_instance.CurrencyHierarchy(),
                     markers=markerSnapshots,maximumIconErrorPixels=_instance._minimapInteractables.MaximumProjectionErrorPixels,

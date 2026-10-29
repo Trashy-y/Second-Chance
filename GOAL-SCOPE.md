@@ -1,5 +1,7 @@
 # Expanded Second Chance goal — active October 29 session
 
+Latest v0.7.27 direction: prioritize **solid floors/slopes/platform shapes instead of wall clutter**. Keep F7 legacy reference; center above the primary equipment slot; slightly slow the sweep and shorten interactable fade (candidate8seconds/2.25seconds). Terrain remains continuous, sweep affects icons only. F9overview accepted as wide enough. Full original quality/performance/recovery scope and10%-remaining safeguard remain. See RESUME-0727.md.
+
 Latest v0.7.26 correction supersedes v0.7.25 sweep scope: **keep terrain intact and continuously updating with movement; sweep only finds and culls interactable icons.** Faster six-second sweep, fewer contour lines, lower panel just above equipment. Preserve new-config enabled default, existing preferences, F7 shape comparison, all original quality/performance/radius/icon/recovery goals. See RESUME-0726.md.
 
 ## Latest human feedback — evening continuation, v0.7.25

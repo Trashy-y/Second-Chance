@@ -22,6 +22,7 @@ namespace SecondChance
         private readonly List<Vector2> uvs=new List<Vector2>();
         private readonly List<int>[] triangles=new List<int>[MapElevation.Bands];
         private readonly Dictionary<int,Material[]> materialSets=new Dictionary<int,Material[]>();
+        private readonly SurfaceClipper bandClipper=new SurfaceClipper();
         private readonly GameObject root;
         private readonly Material[] materials;
         public int PageCount=>pages.Count;
@@ -48,7 +49,12 @@ namespace SecondChance
             foreach(var face in faces)
             {
                 stamp=MixPoint(MixPoint(MixPoint(stamp,face.A),face.B),face.C);
-                stamp=Mix(stamp,MapElevation.Band((face.A.y+face.B.y+face.C.y)/3f-playerY));
+                int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-playerY);
+                int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-playerY);
+                stamp=Mix(Mix(stamp,low),high);
+                // Moving a band plane through a slope changes its clipped colors,
+                // even if its average triangle height remains in the same band.
+                if(low!=high)stamp=Mix(stamp,playerY.GetHashCode());
             }
             if(cells.TryGetValue(key,out var cell) && cell.Stamp==stamp) return;
             var copy=new NativeTerrainContours.Face[faces.Count];
@@ -81,15 +87,21 @@ namespace SecondChance
                 foreach(var face in cell.Faces)
                 {
                     if((work++ & 63)==0) yield return 0;
-                    Vector3 normal=Vector3.Cross(face.B-face.A,face.C-face.A).normalized;
-                    int first=vertices.Count;
-                    vertices.Add(Scale(face.A,cell.Scale,cell.VerticalScale));
-                    vertices.Add(Scale(face.B,cell.Scale,cell.VerticalScale));
-                    vertices.Add(Scale(face.C,cell.Scale,cell.VerticalScale));
-                    for(int i=0;i<3;i++) {normals.Add(normal);uvs.Add(Vector2.zero);}
-                    var list=triangles[MapElevation.Band((face.A.y+face.B.y+face.C.y)/3f-cell.PlayerY)];
-                    list.Add(first);list.Add(first+1);list.Add(first+2);
-                    list.Add(first+2);list.Add(first+1);list.Add(first);
+                    int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-cell.PlayerY);
+                    int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-cell.PlayerY);
+                    if(low==high){AppendFace(face.A,face.B,face.C,low,cell);continue;}
+                    // Color follows real elevation planes, not the source mesh's
+                    // arbitrary diagonal. Splitting preserves every bit of floor.
+                    var a=Point(face.A);var b=Point(face.B);var c=Point(face.C);
+                    for(int band=low;band<=high;band++)
+                    {
+                        var polygon=bandClipper.Clip(a,b,c,
+                            Math.Min(a.X,Math.Min(b.X,c.X)),Math.Max(a.X,Math.Max(b.X,c.X)),
+                            Math.Min(a.Z,Math.Min(b.Z,c.Z)),Math.Max(a.Z,Math.Max(b.Z,c.Z)),
+                            MapElevation.LowerBoundary(band)+cell.PlayerY,MapElevation.LowerBoundary(band+1)+cell.PlayerY);
+                        for(int i=1;i+1<polygon.Count;i++)
+                            AppendFace(Vector(polygon[0]),Vector(polygon[i]),Vector(polygon[i+1]),band,cell);
+                    }
                 }
             }
             if(vertices.Count==0)
@@ -118,6 +130,21 @@ namespace SecondChance
             for(int i=0;i<triangles.Length;i++) if(triangles[i].Count>0) page.Mesh.SetTriangles(triangles[i],submesh++,false);
             page.Renderer.sharedMaterials=usedMaterials;
             page.Mesh.RecalculateBounds();
+        }
+        private static TerrainContours.Point Point(Vector3 p)=>new TerrainContours.Point(p.x,p.y,p.z);
+        private static Vector3 Vector(TerrainContours.Point p)=>new Vector3(p.X,p.Y,p.Z);
+        private void AppendFace(Vector3 a,Vector3 b,Vector3 c,int band,Cell cell)
+        {
+            Vector3 cross=Vector3.Cross(b-a,c-a);
+            if(cross.x*cross.x+cross.y*cross.y+cross.z*cross.z<1e-12f)return;
+            Vector3 normal=cross.normalized;int first=vertices.Count;
+            vertices.Add(Scale(a,cell.Scale,cell.VerticalScale));
+            vertices.Add(Scale(b,cell.Scale,cell.VerticalScale));
+            vertices.Add(Scale(c,cell.Scale,cell.VerticalScale));
+            for(int i=0;i<3;i++){normals.Add(normal);uvs.Add(Vector2.zero);}
+            var list=triangles[band];
+            list.Add(first);list.Add(first+1);list.Add(first+2);
+            list.Add(first+2);list.Add(first+1);list.Add(first);
         }
         private static Vector3 Scale(Vector3 p,float horizontal,float vertical)=>new Vector3(p.x*horizontal,p.y*vertical,p.z*horizontal);
         private static void Destroy(Page page) {if(page.Object) UnityEngine.Object.Destroy(page.Object);if(page.Mesh) UnityEngine.Object.Destroy(page.Mesh);}

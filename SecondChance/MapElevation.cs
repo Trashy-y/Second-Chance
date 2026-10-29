@@ -9,6 +9,8 @@ namespace SecondChance
         public const int FillMaterial=21, ContourMaterial=FillMaterial+Bands;
         public const int MaterialCount=ContourMaterial+Bands;
         public const float VerticalScale=0.06f;
+        private static readonly float[] boundaries={-96,-60,-36,-20,-10,-4,4,10,20,36,60,96};
+        public static float LowerBoundary(int band)=>band<=0?-float.MaxValue:band>=Bands?float.MaxValue:boundaries[band-1];
         // Finer steps around the survivor distinguish ordinary hills; distant
         // elevations retain broad bands without removing deep floors.
         public static int Band(float relativeY)

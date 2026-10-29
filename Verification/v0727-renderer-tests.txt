@@ -1,0 +1,24 @@
+PASS: two completed cells retain all 32000 faces beyond the old shared 24000 limit
+PASS: cell geometry retains exact world-to-map scale for icon registration
+PASS: unchanged terrain reuses its GPU meshes without uploads
+PASS: pending source replacements retain the prior complete cell
+PASS: height-band changes update only the affected cell at unchanged world anchors
+PASS: cells outside the active view are released without dropping retained cells
+PASS: classic mode hides the separate native-fill root
+PASS: deep floor retains the same compressed height transform as map icon projection
+PASS: deep floor receives the lowest gradient band without being discarded
+PASS: stage cleanup releases every owned cell mesh
+PASS: sixteen neighboring cells share one draw page without losing any faces
+PASS: pages submit only nonempty elevation bands with the matching material
+PASS: unchanged grouped cells retain the same GPU page
+PASS: partial page assembly leaves the complete old page visible
+PASS: cancelling a page assembly keeps its replacement pending
+PASS: cancelled page resumes and swaps exactly one complete replacement
+PASS: negative cell coordinates land on the correct side of a page boundary
+PASS: grouped stage cleanup releases every published page
+PASS: height-band clipping retains the full floor area across both source triangles without overlap or holes
+PASS: slope colors meet at actual height planes instead of the source triangle diagonal
+PASS: all576 slope probes stay covered by the correct height color across the source diagonal
+PASS: moving a color boundary through a slope refreshes the page even when average face bands stay unchanged
+PASS: unchanged clipped slope pages remain cached
+23 cached renderer checks passed (engine doubles).
