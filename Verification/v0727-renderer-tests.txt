@@ -21,4 +21,6 @@ PASS: slope colors meet at actual height planes instead of the source triangle d
 PASS: all576 slope probes stay covered by the correct height color across the source diagonal
 PASS: moving a color boundary through a slope refreshes the page even when average face bands stay unchanged
 PASS: unchanged clipped slope pages remain cached
-23 cached renderer checks passed (engine doubles).
+PASS: 1000 varied steep and negative-height slopes preserve complete area and exact source surfaces
+PASS: all clipped vertices stay inside their actual color band across varied player elevations
+25 cached renderer checks passed (engine doubles).

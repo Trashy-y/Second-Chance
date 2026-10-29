@@ -35,14 +35,14 @@ The human was told27installed and to launch Thunderstore→SecondChance-ContourT
 
 Release build against local game/mod assemblies: **0warnings,0errors**, Verification/v0727-build.txt.
 -126contour/projection/discovery/echo checks, v0727-contour-tests.txt. Upper-floor area test now requires the entire72m² at exact height instead of accepting sparse hatching.
--23cached renderer checks, v0727-renderer-tests.txt. Two sloped source triangles retain the entire144m²; all576regular-grid probes are covered in the correct color band across their diagonal; moving height planes refreshes the affected page; unchanged pages remain cached. Cancellation retains complete previous pages.
+-25 cached renderer checks, v0727-renderer-tests.txt. Two sloped source triangles retain the entire144m²; all576regular-grid probes are covered in the correct color band across their diagonal; moving height planes refreshes the affected page; unchanged pages remain cached. Cancellation retains complete previous pages. An additional 1,000 varied steep/negative-height slope cases preserve area, source geometry and correct color ranges.
 -17native scanner checks, v0727-native-tests.txt, including wall-contour rejection with ground retained and terrain independent of icon sweep.
 -8UIgeometry checks, v0727-ui-tests.txt. Optional old fade helpers remain tested; production terrain does not use them.
 -20recovery/F5/lifecycle checks, v0727-recovery-tests.txt. VerifyRecoverySource.py confirms all six audited method bodies exactly unchanged versus4185d69.
 
 These are engine doubles / desktop tests, not proof of Unity frame time, all-stage floor completeness or visual acceptance. No new shaders. Solid upper floors may occlude far lower routes; local confirmed-roof cutaway remains, and live readability must decide whether further cutaway work is needed. Height-band splitting adds some vertices on crossing triangles while removing hatch fragmentation and wall drawing; do not claim a net FPS improvement without a walking sample.
 
-The26walking frame command was provided, but no matching v0726frame report or fresh contour export existed before27install. Latest raw snapshot still dates18:23; do not treat it as27evidence. Prior synthetic cache pressure and earlier stage/frame/icon data remain documented in RESUME-0725/0726 and Verification/GOAL-AUDIT-v0726.md. The audit's live gaps remain open; its26wall/sweep statements are historical.
+The26walking frame command was provided, but no matching v0726frame report or fresh contour export existed before27install. A later v0.7.26 snapshot dated19:04 was found and preserved as Verification/v0726-user-late-export.json/.png. It has81/81ground probes covered, about0.012px maximum icon error,181002source faces, zero pending source meshes/cells/index and20pending render pages. This is not settled27evidence or proof that every visible gap was covered. Prior synthetic cache pressure and earlier stage/frame/icon data remain documented in RESUME-0725/0726 and Verification/GOAL-AUDIT-v0726.md. The audit's live gaps remain open; its26wall/sweep statements are historical.
 
 ## Next steps
 
@@ -52,3 +52,6 @@ The26walking frame command was provided, but no matching v0726frame report or fr
 4. Verify8secondrotation,2.25secondiconfade, no terrain fading, correct chest positions through heading/zoom/movement and opened removal. Include a picture for each live test.
 5. Meaningful walking capture: F2 sc_profile_frames v0727_walk, close console and walk about25seconds; then sc_export_contours. User controls are preferred. Previous capped stationary60FPSdata and current screenshots do not establish walking headroom.
 6. Preserve recovery systems, existing save/retry state and full goal. Avoid another restart/build without evidence. Update Git, current handoff, candidate/hash and ZIP/bundle/checksums. At10% remaining, finish the comprehensive handoff and pause if incomplete.
+
+## Follow-up verification — approximately19:14Eastern
+Fresh log confirms27loaded with no minimap error in the inspected lines. No new27frame capture or contour export yet. The late26export above was inspected while the user retains controls. Tests/SurfaceRendererTests adds1,000randomized slope/color cases;25renderer checks now pass. No production code, installed DLL, or candidate hash changed. Human visual/placement/walking feedback is still pending. Avoid another build or restart without a concrete issue.

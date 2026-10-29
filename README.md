@@ -46,4 +46,4 @@ Launch modded play using **Thunderstore Mod Manager → Modded**. For manual ins
 
 Git history includes `baseline-v0.7.9` (`0ee7e14`), the audited v0.7.9 (`4185d69`), and separate contour commits. `AUDIT.md` describes the historical v0.7.9 audit.
 
-Current source/bin/installed test candidate: **v0.7.27**, awaiting human live acceptance. Release build0warnings/errors;126contour,23renderer,17native,20recovery and8UIchecks pass. Accepted dist remains **v0.7.21**. Read **RESUME-0727.md** for exact changes, hashes, limits and remaining tests.
+Current source/bin/installed test candidate: **v0.7.27**, awaiting human live acceptance. Release build0warnings/errors;126contour,25renderer,17native,20recovery and8UIchecks pass. Accepted dist remains **v0.7.21**. Read **RESUME-0727.md** for exact changes, hashes, limits and remaining tests.

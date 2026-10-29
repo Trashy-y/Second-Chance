@@ -101,6 +101,27 @@ class Program {
   slopeUploads=Mesh.Uploads;Slope(0.5f);
   Check(Mesh.Uploads==slopeUploads,"unchanged clipped slope pages remain cached");
   slope.Clear();
+  Mesh.All.Clear();MeshRenderer.All.Clear();
+  var varied=new MinimapSurfaceRenderer(new Transform(),palette);var random=new Random(727);
+  bool areasPreserved=true,sourcePreserved=true,colorsCorrect=true;
+  for(int trial=0;trial<1000;trial++){
+   float aY=(float)(random.NextDouble()*400-200),bY=(float)(random.NextDouble()*400-200),cY=(float)(random.NextDouble()*400-200);
+   float playerY=(float)(random.NextDouble()*100-50);
+   var source=new NativeTerrainContours.Face{A=new(0,aY,0),B=new(12,bY,0),C=new(0,cY,12)};
+   varied.Begin();varied.Submit(0,0,new[]{source},playerY,1,1);varied.End();
+   var mesh=Mesh.All.Single();double projectedArea=0;
+   for(int i=0;i<mesh.Vertices.Length;i+=3){var a=mesh.Vertices[i];var b=mesh.Vertices[i+1];var c=mesh.Vertices[i+2];projectedArea+=Math.Abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x))/2;}
+   areasPreserved &= Math.Abs(projectedArea-72)<0.002;
+   foreach(var p in mesh.Vertices)sourcePreserved &= p.x>=-0.0001 && p.z>=-0.0001 && p.x+p.z<=12.0001 && Math.Abs(p.y-(aY+(bY-aY)*p.x/12+(cY-aY)*p.z/12))<0.002;
+   var materials=MeshRenderer.All.Single().sharedMaterials;
+   for(int sub=0;sub<mesh.subMeshCount;sub++){
+    int band=Array.IndexOf(palette,materials[sub])-MapElevation.FillMaterial;
+    foreach(int i in mesh.Triangles[sub])colorsCorrect &= mesh.Vertices[i].y-playerY>=MapElevation.LowerBoundary(band)-0.002 && mesh.Vertices[i].y-playerY<=MapElevation.LowerBoundary(band+1)+0.002;
+   }
+  }
+  Check(areasPreserved && sourcePreserved,"1000 varied steep and negative-height slopes preserve complete area and exact source surfaces");
+  Check(colorsCorrect,"all clipped vertices stay inside their actual color band across varied player elevations");
+  varied.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }
 }
