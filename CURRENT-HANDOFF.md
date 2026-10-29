@@ -1,32 +1,101 @@
-# Active resume — v0.7.18 candidate
+# Resume here — Second Chance v0.7.21
 
-Resumed at the user's explicit request on 2026-10-28. This supersedes the paused status in PAUSED-HANDOFF.md; that document remains the historical v0.7.17 starting point.
+This is the authoritative handoff. Historical notes are in CONTINUATION-HISTORY-0718-0721.md and the older PAUSED-HANDOFF.md. The old paused status was superseded by the user's explicit resume. This goal is **incomplete and active** unless a newer appended note says paused.
 
-Baseline a7b1d8a was clean. v0.7.17 rebuild: zero warnings/errors, identical DLL SHA256. All 123 checks passed again; six recovery/radar methods match 4185d69.
+## User direction and control state
 
-Live v0.7.17 at Abyssal reference (-83.95,-149.34,-259.58): 173696 source faces, zero evictions, zero pending meshes, 86548 displayed faces, 918 completed cells. All 71 physics-confirmed floors covered, versus 54/71 missing before fix. Maximum icon error 0.02795 pixels. Verification/resumed-v0717-reference-close.json, full HUD PNG, raw map PNG, and log preserve evidence. User was protected by explicit peace enabled (log confirms god/no_enemies). This verifies the measured floor failure, not every stage.
+The latest candidate is accepted by the user as **“Readable and transparent enough.”** This refers specifically to the slower circular sweep and transparency, not to every stage, floor or performance requirement.
 
-v0.7.18 candidate now built and installed in ContourTest (DLL and PDB both copied successfully). DLL SHA256 2D5C4884A6D57FDAE1FF32C35BBA2C1E8EC2BFBFFE73B46E13CED86C6E784BDB. Launched only through Thunderstore Modded. Live verification still pending.
+The user explicitly requested: when remaining usage reaches **10%**, save a detailed handoff and pause the goal unless the entire objective is verified complete. Check get_usage_limits: remaining = 100-usedPercent for each window. Latest observed was 15% five-hour /56% weekly. Do not burn usage merely to reach the threshold; finish useful authorized work. At the threshold, finish saving the current state, call update_goal(status='paused'), report returned status, and stop.
 
-Changes: SecondChancePlugin.cs currency corners now go through screen projection before mapping to flat parent; SpringCanvas depth/tilt caused the prior offset. MinimapRouteWindow.cs adds a 192x192 cropped auxiliary camera, horizontal oblique near clip at player+12m, and 36%-width feathered circular UI composite under arrow/pulse/interactables. Existing terrain, shader and caches unchanged. Only renders in enabled-map LateUpdate, hidden for F7 classic, isolated error fallback to ordinary map, explicit stage/destroy cleanup. Snapshot adds routeProjectionError and routeAverageRenderMilliseconds. Camera projection check compares a world probe with main view, accounting for the crop. Render timing is CPU time of Camera.Render, not total GPU/frame time.
+The user pressed physical Escape during the last Windows Computer Use call. **Do not control or recapture the game through Computer Use until a new human handoff explicitly permits it.** Automatic goal continuation is not that handoff. Local source work, log reads, existing image inspection, and saving files continued afterward. No game input has been sent since Escape. Leave the currently running game and test checkpoint intact.
 
-Next: load isolated ProperSave checkpoint, protect with god 1; no_enemies 1, warp reference, wait scanner. Check cropped overlay alignment, lower route visibility, clipping direction, F9/F11/F7/F6, walking FPS, F8. Export diagnostics and show full HUD screenshot each live test. If overlay fails, fix/revert just route view. Confirm currency position visually. Then Titanic Plains/cliff and tight Abyssal. Do not claim completion without visual feedback. Package dist, update README/handoff/reports, commit and archive only after verification.
+Every live map test must include a map picture in chat. v0721-first-live.png was saved before the Escape interruption and verified on disk. It shows the circular/translucent map, partly covered by BepInExGUI. Embed it with an absolute path when reporting this test. Never claim an obscured shot proves all readability or enemy visibility.
 
-Thunderstore launch workaround: sky.launch_app OverwolfLauncher opens Appstore; search Thunderstore -> installed listing -> LAUNCH ON OVERWOLF -> Risk of Rain 2 -> Steam -> select game -> SecondChance-ContourTest -> Select -> Modded. Can dismiss old launch notice X before restart. No fresh downloads needed. Current game window id is ephemeral. Use sky list_windows/get_window, never stale ids. Input guard often detects human control; refresh and respect it. Minimized game capture may show Codex; activate game and refresh before any input. No shell UI automation.
+## Paths and build identity
 
-Second v0.7.18 candidate update: overview hit source budget (13 evictions) and snapshot reported 44/71 coverage, but discovered that coverage dictionary was cleared during staged rendering even though previous complete GPU cells were retained. Coverage diagnostics now mirror cell publication and retain pending cells. Native cache now chooses farthest XZ bounds first rather than FIFO; rejected IDs are deferred until >=48m query-centre travel, preventing stationary rescan/index churn. NativeTerrainTests now has 12 passing checks, including staged diagnostics and an over-capacity footprint, stationary stability, and new-nearby coverage after travel. Source budget remains 200k. Route camera disables irrelevant baked occlusion/depth texture. Rebuilt clean; latest installed DLL/PDB SHA256 BC67367D39378DA8B1F3B9262E56C43EF7B3E497D9543B58EEF78AF934D6300A. Launched through Thunderstore; needs live check. First-candidate route projection error 2.44e-6 viewport units and Camera.Render CPU average ~5.78ms; monitor overhead and do not claim smooth walking/performance yet. Currency alignment visually correct in compact and expanded (saved images). Initial overview screenshot delivered only via tools; include full screenshot again in chat when reporting this test.
+Workspace: C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my
+Repository: workspace\outputs\SecondChance (Git master)
+Original Downloads source and Dev profiles were not changed.
 
-2026-10-29 continuation: user explicitly handed controls back after Escape. Live final v0.7.18 at reference overview retained 205896 displayed faces, 199499 source faces, 8 evictions, 0 pending meshes, 1695 chunks; all 71 ground probes covered. Icon error 0.02368px, route projection error 2.44e-6, route CPU render ~5.47ms. However wide view settled around41FPS versus60FPS in F7 classic and F10 surfaces-off. F6 off cleanly hid map; F8 successfully returned to saved spawn, verified in screenshot/chat and log. One retry had been consumed before protected test; log confirms peace enabled by human. Saved v0718-policy-* screenshots/JSON/log. This validates bounded cache candidate but exposes rendering overhead; do not call performance complete.
+Current source/bin/dist/installed version: **0.7.21**.
+DLL SHA256: **1B76D140D813FFEA651F28099D959917DDA70409450CEEC2C8A4D59071F4A007**.
+Installed DLL and PDB were copied after a normal console quit with the game process absent, then launched through Thunderstore Modded. Log confirms Loading [Second Chance 0.7.21]. Verify hashes again before any later deployment.
 
-Now v0.7.19 candidate: MinimapSurfaceRenderer groups up to4x4 complete12m cells into48m render pages, uses only nonempty elevation submeshes, retains exact geometry/material bands and caches unchanged pages. EndBuild yields every64faces and between pages through existing coroutine budget; old page remains until atomic upload, cancellation leaves dirty page retryable. Plugin uses stagedEndBuild, export adds terrainRenderPages/pendingTerrainRenderPages. 18 renderer checks pass, including16->1page, nonempty material mapping, unchanged no uploads, interrupted replacement retention/retry, negative page boundary, cleanup. Build0warnings/errors; six recovery bodies unchanged. Current bin/installed DLL+PDB SHA25640CDB0C727934C17ED9889E249C8CC6055A3D5EA3D0AC9CDAF2AC752711449DF; installed with game absent, launched via Thunderstore. Latest patch not yet committed or copied into dist (dist is0718). Need live samepositionwide performance comparison, native coverage/geometry, pagecountpending0, clipraisedfloor, F6/F8/stagechange, screenshots. README still0718candidate needs final update. User handoff control remains authorized unless newphysicalEscape/inputguard.
+Test profile: C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest
+Plugin: BepInEx\plugins\SecondChance\SecondChance.dll and .pdb
+Config: BepInEx\config\com.secondchance.ror2.cfg
+Log: BepInEx\LogOutput.log
+Exports: BepInEx\SecondChance-contour-snapshot.json and .png
+ProperSave test saves redirect to workspace\work\contour-game-profile\saves.
 
+A session filesystem grant allowed writes to this test plugin folder. If a later session lacks that grant, request only the needed path. Do not request unsandboxed execution; approval policy rejects that category.
 
-2026-10-29 radar continuation: user reports v0.7.19 seems smoother and requests a rotating reveal/fade for all terrain and icons, actual rendering culling, and clearer hills. Committed v0.7.19 baseline b6c68ea before changes; walking screenshot was embedded in chat.
+## Current functionality and implementation
 
-v0.7.20 implemented: RadarSweep.cs pure screen-space clockwise clock (6s period /2.8s trail), MinimapSweepImage.cs ordinary UI textured triangle sector with fading tail (no new shader), MinimapSurfaceSweep.cs conservative projected-bounds page intersection disables faded floor MeshRenderers, pulse replaced by continuous aligned beam. Interactable alpha uses exactly the same screen-space clock without moving anchors. Local route overlay also fades. Cached discovery/floors are retained. Native shared contour mesh still renders behind UI sector, so not every draw call is culled. Page visibility count included in export. MapElevation near-player thresholds 4/10/20/36/60/96m make smaller hills distinguishable; no elevation rejected. Retained all 4m contours rather than alternating 8m minor tiers. Known shader and six recovery/radar methods unchanged.
+Recovery systems must remain intact: F8 to first safely grounded stage spawn; special/void-death ReviveAPI recovery with 3s invulnerability; exactly two regular stage retries via ProperSave and RetryButton; two pink hearts; solo. F5 owns a reversible native scanner reveal and never destroys the real scanner's indicators.
 
-Build clean 0warnings/errors; 96 contour/sweep checks +18 renderer +12 native +20 regression all passed this candidate. Six recovery/radar source bodies match baseline. Installed DLL+PDB and dist SHA256 57F7B8F3EFA91D1D56CBA4A0E3FD2A4AC372A6F93507DAB54E8F83A2008C3A6F after normal console quit; launched through Thunderstore Modded, log confirms Loading Second Chance0.7.20. Current game window31263686 (ephemeral), manager1442990. Human began loading lobby/checkpoint; input guard respected. Live sweep verification and screenshot still pending at this note.
+Minimap remains **off by default** (Config.Bind Minimap/Enabled=false). F6 intentionally enabling it persists in the test profile. F5 is independently off by default. F7 preserves legacy continuous outlines; F9 changes close/overview zoom, F10 hides surfaces/native contours, F11 toggles 200/320 panel size. [ and ] change reveal by64m, range64–512m, default256m. Reducing radius keeps discoveries. HUD has no map text and is centered under currency on the left. SpringCanvas tilt/depth required world-to-screen-to-flat-parent projection for correct alignment.
 
-Next: protect test session god1/no_enemies1, enable F6, inspect sweep/icon synchronization and lower-route compositing (check central cutaway for faint residual leakage near origin), export central reference overview (-83.95,-149.34,-259.58) when pending pages0; compare active pages/total, floor coverage, icon error and FPS. Raw export PNG excludes UI sector and route composite; full HUD screenshot mandatory. Need F7/F6/F8 and cliff/Titanic Plains comparison. No claims of full late-stage performance. Current goal remains active; no new pause requested. Do not spawn agents. UI via skill node_repl+@oai/sky only; latest guard indicated human navigating lobby, so observe before input. Source v0.7.20 not committed at this note; baseline and binaries preserved. Work-sweep-edit scripts are temporary repo-root files, not required project sources.
+Native collision triangles retain real slopes and all elevations. Discovery cells are12m. Source retention is bounded at200k faces, prioritizes nearby collider XZ bounds, defers rejected IDs until48m travel, and publishes complete scan batches. Pending replacements retain old displayed geometry and coverage diagnostics. Geometry reconstruction does not fabricate bridges across real gaps.
 
-Live v0.7.20: human loaded isolated checkpoint; initial screenshot v0720-live-sweep.png captured and embedded in chat. Rotating sector visible, log overlay obscures top. New async feedback question asks lifetime/readability/hill clarity. No controlled FPS/page-count snapshot yet. Preserve CURRENT-HANDOFF and Verification/SWEEP.md for next work; goal active.
+v0.7.19 batches4x4 discovery cells into48m render pages. Only dirty pages rebuild, in staged64-face yields and page yields. Old published page stays until atomic upload. Cancellation leaves page dirty for retry. Only nonempty elevation submeshes draw. This preserves detail while reducing draw objects; user reported smoother movement.
+
+v0.7.20 introduced a screen-space clockwise sweep. v0.7.21 slows it to **12s per rotation /7.5s fading trail** and makes the HUD circular and translucent. RadarSweep.cs shares angular timing with terrain, pulse and markers. MinimapSweepImage.cs draws textured UI sector triangles with existing UI rendering; no new shader. MinimapSurfaceSweep.cs projects page mesh bounds, conservatively tests angular overlap, and disables faded floor MeshRenderers. Cache data stays intact. The shared contour mesh still submits behind the UI sector: do not claim all rendering cost is culled. Pages crossing the player may stay enabled all rotation.
+
+MinimapRadarFrame.cs draws a thin circular gray rim and8%-alpha backing. Main texture alpha=.62. Local route overlay alpha=.62, so overlap is denser near the player; the user nevertheless accepted transparency in gameplay. Icons hide outside the circle without shifting anchors, use native ping sprites and footprint/support anchors, and fade on the same screen-space angle. Opened targets are removed through ShouldShowOnScanner. Arrow remains visible above terrain.
+
+MinimapRouteWindow.cs uses a192x192 auxiliary camera with matching cropped projection and horizontal oblique near clip12m above the player. Feathered circle is36% of map width. This exposes local routes under high terrain while keeping surrounding elevation context. v0.7.21 fixes its old shared opaque centre: each angular sector has its own fading centre and no geometry extends into the inactive sector. F7 hides the route and beam.
+
+MapElevation.cs has13 bands: blue below, teal near player, amber above. Threshold magnitudes4/10/20/36/60/96m improve ordinary hill contrast. All4m minor contours are retained, major tiers every16m. Known terrain shader remains **Hopoo Games/Deferred/Standard**. Minimap exceptions disable only the map; recovery runs separately. Do not add unsupported shaders.
+
+## Verification and limits
+
+Production v0.7.21 Release build: zero warnings/errors against local game/Unity/BepInEx/ReviveAPI assemblies.
+Latest timing change:96 contour/sweep checks passed.
+New Tests/RunRadarUiTests.ps1:8 actual UI geometry checks passed for circle containment, exact texture projection, translucency, F7 full circle, no cutaway leakage and transparent frame corners. It extracts the actual route image class, compiles the actual sweep/frame files, and uses engine doubles. It does not measure Unity performance.
+v0.7.20 had18 cached renderer,12 native scanner and20 lifecycle/retry/radar checks pass. Those production methods were not changed in21; do not describe all suites as freshly rerun21.
+Tests/VerifyRecoverySource.py now matches actual private method declarations exactly once (the earlier workspace scratch verifier could match invocations). Corrected verifier confirms all six recovery/radar bodies match audited Git baseline4185d69. Report: Verification/recovery-source-comparison.json.
+
+Live v0.7.18 central Abyssal reference (-83.95,-149.34,-259.58), overview:199499 source faces,205896 displayed faces,1695 discovery chunks,0 pending,71/71 physics-ground probes covered, icon error.02368px. However ~41FPS versus60 in F7/F10; this motivated batching. Earlier pre18 coverage snapshots could undercount during staged builds; do not treat all those counts as literal GPU holes.
+
+Live v0.7.20 walking location (not central reference):34 render pages,27 active at exported sweep phase,0 pending, route Camera.Render CPU average1.28157ms, icon error0 at that phase, HUD60FPS. This proves some page culling, not worst-case performance. Files v0720-walking-export.json /unobscured.png. Raw export PNG omits the UI sweep, route composite, icons and arrow; use full HUD shots for visual QA.
+
+Live v0.7.21: screenshot confirms circular/translucent UI. User says readable and transparent enough. Controlled overview/page-count/coverage comparison still pending. Log independently recorded an ordinary Imp damage-over-time death, auto RetryButton activation consuming2/2, manual retry disabled, ProperSave reload, and restored used-count2. Current test run therefore has **no retries left**; do not reset it casually. God and no_enemies were then enabled by the human, confirmed in log. F8 last verified live in18 while F6 was off. Need current enabled-map test when controls are handed back.
+
+The log contains existing R2API version warnings, game pool warnings and an addressable shader error outside the map path. No new minimap failure was seen. Do not conflate unrelated warnings with our shader. Full stage recognition, late-stage cost and all cliff/overhang cases remain unproven.
+
+## Next useful work, in order
+
+1. Honor Escape; wait for explicit new human control handoff before Windows UI work. Monitor usage and pause at10% with this handoff updated.
+2. Once authorized, minimize BepInExGUI, enable protection explicitly (god1; no_enemies1), keep F6 enabled. Do not use peace blindly because it toggles. Current checkpoint has2 retries used.
+3. Warp to the reproducible central reference, expand/overview using F11/F9 as needed, wait until pending source meshes AND pending render pages are0. Export sc_export_contours, record active/total pages,71 floor probes, icon projection and settled FPS across sweep phases. Compare F7 at the same world/camera position. Do not call a single FPS frame a performance benchmark.
+4. Test raised platform/cliff: lower landings, local cutaway registration, hill shape recognition and icons at different heights. Test opening an interactable removes its icon. F6 off/reenable mid-build must retain complete meshes; verify F8 with map enabled and no map exceptions.
+5. Test Titanic Plains and a tight Abyssal route with full HUD pictures. Stages have prior historical checks, but latest renderer has not had a controlled multi-stage pass. Preserve discovered detail and real gaps; do not flatten all heights or use abs(normal.y).
+6. If render cost remains high, consider paging contour geometry too, or a retained render strategy; merely masking UI does not eliminate 3D draws. Any architecture change must preserve exact icon registration and completed floor publication.
+7. Rebuild only after real changes, deploy only with game absent, launch only through Thunderstore SecondChance-ContourTest Modded. Update report/handoff/hash, commit, package and preserve a full Git bundle.
+
+## Reproducible commands
+
+Run from repository unless stated otherwise. Set DOTNET_CLI_HOME to workspace\work\dotnet-home and MSBuildEnableWorkloadResolver=false.
+
+    dotnet build SecondChance/SecondChance.csproj -c Release --no-restore
+    dotnet run --project Tests/ContourTests/ContourTests.csproj -c Release --no-restore -- work/preview
+    dotnet run --project Tests/SurfaceRendererTests/SurfaceRendererTests.csproj -c Release --no-restore
+    dotnet run --project Tests/NativeTerrainTests/NativeTerrainTests.csproj -c Release --no-restore
+    & Tests/RunRegression.ps1
+    & Tests/RunRadarUiTests.ps1
+    python Tests/VerifyRecoverySource.py
+
+Bundled Python: C:\Users\evolu\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe
+Console: F2; sc_export_contours; sc_test_position -83.95 -149.34 -259.58; next_stage golemplains (Titanic Plains); next_stage dampcavesimple (Abyssal). These commands are authorized test tools but still require a fresh UI observation and control handoff after Escape.
+
+## Windows automation recovery
+
+Use computer-use skill via node_repl and @oai/sky only. No cua_repl, shell input injection or direct game exe launch. Read skill/docs if fresh context. Fresh list_windows -> exact unique title -> get_window. IDs2558660 game /3934742 GUI /1442990 manager are ephemeral hints only.
+
+One input then fresh get_window_state per cell. A minimized game may capture Codex: never input into that capture. Respect active-input guard. Physical Escape immediately ends Computer Use and requires a new human handoff; automatic continuations do not revoke it.
+
+BepInExGUI captures may include15x15 screenshot0 and483x301 screenshot1. Choose the screenshot by returned bounds. On observed GUI screenshot1, minimize was at364,13. A minimized-error after the click means minimization succeeded. Thunderstore1350x720 profile screen Modded button was874,74; old launch notice closes at914,77. Always refresh before reusing coordinates. F2 console2560x1440 text input around290,1092; type only after observed focus. First screenshot after typing can lag one frame—refresh before duplicating text.
+
+Last successful Windows action was a game state capture; physical Escape interrupted the subsequent GUI selection. No further Windows automation since then. The current screenshot is saved, so use it without recapturing the live app.

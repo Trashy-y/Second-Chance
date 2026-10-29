@@ -1,5 +1,6 @@
 {
   "baseline": "4185d69",
+  "declarationsMatchedExactlyOnce": true,
   "unchangedMethods": {
     "UpdateRecovery": true,
     "OnCharacterDeath": true,

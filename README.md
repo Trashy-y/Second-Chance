@@ -1,6 +1,6 @@
-# Second Chance v0.7.20 — experimental rotating radar candidate
+# Second Chance v0.7.21 — experimental rotating radar candidate
 
-Read `CURRENT-HANDOFF.md` for active testing state. The native view now uses a clockwise six-second radar sweep and 2.8-second fading trail, shared by terrain, local cutaway and interactable icons. Fully faded floor render pages are disabled without discarding cached terrain. F7 retains the continuous legacy comparison. Ordinary hills receive finer near-player height bands and every 4m contour. **Late-stage performance and gameplay readability still need validation.**
+Read `CURRENT-HANDOFF.md` for active testing state. The circular translucent native view now uses a clockwise twelve-second radar sweep and 7.5-second fading trail, shared by terrain, local cutaway and interactable icons. Fully faded floor render pages are disabled without discarding cached terrain. F7 retains the continuous legacy comparison. Ordinary hills receive finer near-player height bands and every 4m contour. **Late-stage performance and gameplay readability still need validation.**
 
 Single-player Risk of Rain 2 / BepInEx 5 mod. The recovery systems from the audited v0.7.9 baseline are retained. The original Downloads project and Dev profiles are untouched; live tests use **SecondChance-ContourTest** in **Thunderstore Mod Manager**.
 

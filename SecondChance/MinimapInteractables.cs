@@ -65,7 +65,9 @@ namespace SecondChance
                 bool visible=MapProjection.TryPanel(point.x,point.y,point.z,uv.x,uv.y,uv.width,uv.height,
                     size.x,size.y,7f,out x,out y);
                 float alpha=rawImage is MinimapSweepImage sweep && sweep.SweepEnabled ? RadarSweep.Alpha(x,y,Time.unscaledTime) : 1f;
-                visible &= alpha>0.01f;
+                // Hide edge icons instead of moving their true world anchors.
+                float radius=Mathf.Min(size.x,size.y)*0.5f-8f;
+                visible &= alpha>0.01f && x*x+y*y<=radius*radius;
                 Color tint=marker.Image.color;tint.a=alpha;marker.Image.color=tint;
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;

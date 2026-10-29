@@ -12,7 +12,7 @@ namespace SecondChance
             mesh.Clear();Rect rect=rectTransform.rect;
             float angle=(float)RadarSweep.Head(Time.unscaledTime);
             Vector2 d=new Vector2(Mathf.Sin(angle),Mathf.Cos(angle));
-            float length=Mathf.Min(rect.width*0.5f/Mathf.Max(0.00001f,Mathf.Abs(d.x)),rect.height*0.5f/Mathf.Max(0.00001f,Mathf.Abs(d.y)));
+            float length=Mathf.Min(rect.width,rect.height)*0.5f;
             Vector2 side=new Vector2(-d.y,d.x)*0.7f,tip=rect.center+d*length;
             Color tint=new Color(0.48f,0.94f,0.82f,0.65f);
             mesh.AddVert(rect.center-side,tint,Vector2.zero);mesh.AddVert(tip-side,tint,Vector2.zero);

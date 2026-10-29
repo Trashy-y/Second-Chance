@@ -4,7 +4,7 @@ namespace SecondChance
     // Screen-space clockwise sweep; terrain and markers use the same clock.
     internal static class RadarSweep
     {
-        public const float Period=6f, Trail=2.8f;
+        public const float Period=12f, Trail=7.5f;
         public static double Head(double time)=>time/Period*Math.PI*2;
         public static double Age(double x,double y,double time)
         {

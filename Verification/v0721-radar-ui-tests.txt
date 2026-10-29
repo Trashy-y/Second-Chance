@@ -1,0 +1,9 @@
+PASS: sweep terrain never enters the circular scope corners
+PASS: circular crop preserves exact texture projection for icons
+PASS: map remains translucent and its trailing edge fully fades
+PASS: F7 retains a full circular view with no rotating sector
+PASS: cutaway has no opaque centre triangles leaking into the faded sector
+PASS: cutaway keeps its feathered circular footprint
+PASS: continuous cutaway remains available without a sweep
+PASS: scope backing and rim leave rectangular corners transparent
+8 radar UI geometry checks passed (engine doubles).

@@ -95,23 +95,27 @@ namespace SecondChance
             mesh.Clear();
             Rect rect = rectTransform.rect;
             Vector2 centre = rect.center;
-            mesh.AddVert(centre, Color.white, Vector2.one * 0.5f);
             const int steps = 64;
-            for (int ring = 0; ring < 2; ring++)
             for (int i = 0; i < steps; i++)
             {
-                float angle = i * Mathf.PI * 2f / steps;
-                float radius = ring == 0 ? 0.78f : 1f;
-                Vector2 uv = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius * 0.5f);
-                mesh.AddVert(centre + Vector2.Scale(uv, rect.size),
-                    new Color(1f, 1f, 1f, (ring == 0 ? 1f : 0f)*(SweepEnabled?RadarSweep.Alpha(uv.x,uv.y,Time.unscaledTime):1f)), uv + Vector2.one * 0.5f);
-            }
-            for (int i = 0; i < steps; i++)
-            {
-                int a = 1 + i, b = 1 + (i + 1) % steps;
-                mesh.AddTriangle(0, a, b);
-                mesh.AddTriangle(a, a + steps, b + steps);
-                mesh.AddTriangle(a, b + steps, b);
+                float extent=SweepEnabled?RadarSweep.Trail/RadarSweep.Period*Mathf.PI*2:Mathf.PI*2;
+                float head=SweepEnabled?(float)RadarSweep.Head(Time.unscaledTime):0;
+                float a=head-extent*i/steps,b=head-extent*(i+1)/steps;
+                float alphaA=SweepEnabled?Mathf.Pow(1-i/(float)steps,0.65f):1;
+                float alphaB=SweepEnabled?Mathf.Pow(1-(i+1)/(float)steps,0.65f):1;
+                Vector2 p=new Vector2(Mathf.Sin(a),Mathf.Cos(a))*0.5f;
+                Vector2 q=new Vector2(Mathf.Sin(b),Mathf.Cos(b))*0.5f;
+                int n=mesh.currentVertCount;
+                // Each sector owns its centre: a shared opaque centre leaked
+                // a faint disc into the already-faded half of the radar.
+                mesh.AddVert(centre,new Color(1,1,1,(alphaA+alphaB)*0.5f*0.62f),Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(p*0.78f,rect.size),new Color(1,1,1,alphaA*0.62f),p*0.78f+Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(q*0.78f,rect.size),new Color(1,1,1,alphaB*0.62f),q*0.78f+Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(p,rect.size),Color.clear,p+Vector2.one*0.5f);
+                mesh.AddVert(centre+Vector2.Scale(q,rect.size),Color.clear,q+Vector2.one*0.5f);
+                mesh.AddTriangle(n,n+1,n+2);
+                mesh.AddTriangle(n+1,n+3,n+4);
+                mesh.AddTriangle(n+1,n+4,n+2);
             }
         }
     }

@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.20";
+        public const string PluginVersion = "0.7.21";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -910,6 +910,7 @@ namespace SecondChance
                 {
                     bool sweep=_minimapHolographicStyle;
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=sweep;
+                    if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,sweep);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value);
                     if (!_minimapRouteFailed)
@@ -1578,7 +1579,7 @@ namespace SecondChance
             _minimapPanelObject = new GameObject(
                 "SecondChanceMinimapPanel",
                 typeof(RectTransform),
-                typeof(Image)
+                typeof(MinimapRadarFrame)
             );
 
             RectTransform panelRect =
@@ -1594,16 +1595,7 @@ namespace SecondChance
             panelRect.anchoredPosition = new Vector2(24f, -170f);
             panelRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
 
-            Image bg = _minimapPanelObject.GetComponent<Image>();
-            bg.color = new Color(0.16f, 0.17f, 0.18f, 0.86f);
-            bg.raycastTarget = false;
-            Outline frame = _minimapPanelObject.AddComponent<Outline>();
-            frame.effectColor = new Color(0.64f, 0.69f, 0.72f, 0.85f);
-            frame.effectDistance = new Vector2(1f, -1f);
-            Shadow shadow = _minimapPanelObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0.01f, 0.02f, 0.03f, 0.65f);
-            shadow.effectDistance = new Vector2(2f, -3f);
-
+            _minimapPanelObject.GetComponent<MinimapRadarFrame>().raycastTarget=false;
 
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",
@@ -1622,6 +1614,7 @@ namespace SecondChance
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
+            _minimapRawImage.color=new Color(1f,1f,1f,0.62f);
             var pulseMask=new GameObject("SecondChanceRadarPulseMask",typeof(RectTransform),typeof(RectMask2D));
             var maskRect=pulseMask.GetComponent<RectTransform>();maskRect.SetParent(rawRect,false);
             maskRect.anchorMin=Vector2.zero;maskRect.anchorMax=Vector2.one;maskRect.offsetMin=Vector2.zero;maskRect.offsetMax=Vector2.zero;

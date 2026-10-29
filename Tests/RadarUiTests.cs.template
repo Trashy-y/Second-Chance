@@ -1,0 +1,39 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.UI;
+namespace UnityEngine {
+ public class Texture {public static implicit operator bool(Texture t)=>t!=null;} public class Texture2D:Texture {public static Texture whiteTexture=new();}
+ public struct Vector2 {public float x,y;public Vector2(float x,float y){this.x=x;this.y=y;}public static Vector2 zero=>new();public static Vector2 one=>new(1,1);public static Vector2 operator +(Vector2 a,Vector2 b)=>new(a.x+b.x,a.y+b.y);public static Vector2 operator -(Vector2 a,Vector2 b)=>new(a.x-b.x,a.y-b.y);public static Vector2 operator *(Vector2 a,float b)=>new(a.x*b,a.y*b);public static Vector2 Scale(Vector2 a,Vector2 b)=>new(a.x*b.x,a.y*b.y);}
+ public struct Color {public float r,g,b,a;public Color(float r,float g,float b,float a){this.r=r;this.g=g;this.b=b;this.a=a;}public static Color white=>new(1,1,1,1);public static Color clear=>new();public static Color operator +(Color a,Color b)=>new(a.r+b.r,a.g+b.g,a.b+b.b,a.a+b.a);public static Color operator *(Color a,float b)=>new(a.r*b,a.g*b,a.b*b,a.a*b);}
+ public struct Rect {public float x,y,width,height;public Rect(float x,float y,float w,float h){this.x=x;this.y=y;width=w;height=h;}public Vector2 center=>new(x+width/2,y+height/2);public Vector2 size=>new(width,height);}
+ public class RectTransform {public Rect rect=new(-100,-100,200,200);}
+ public static class Time {public static float unscaledTime;}
+ public static class Mathf {public const float PI=MathF.PI;public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);public static float Min(float a,float b)=>MathF.Min(a,b);public static float Pow(float a,float b)=>MathF.Pow(a,b);}
+}
+namespace UnityEngine.UI {
+ public class VertexHelper {public record V(Vector2 p,Color c,Vector2 uv);public List<V> Vertices=new();public List<int> Indices=new();public int currentVertCount=>Vertices.Count;public void Clear(){Vertices.Clear();Indices.Clear();}public void AddVert(Vector2 p,Color c,Vector2 uv)=>Vertices.Add(new(p,c,uv));public void AddTriangle(int a,int b,int c){Indices.Add(a);Indices.Add(b);Indices.Add(c);}}
+ public class MaskableGraphic {public RectTransform rectTransform=new();public Color color=Color.white;public virtual Texture mainTexture=>null;protected void SetVerticesDirty(){}protected virtual void OnPopulateMesh(VertexHelper mesh){}}
+ public class RawImage:MaskableGraphic {public Rect uvRect=new(0,0,1,1);}
+}
+namespace SecondChance { /* ACTUAL ROUTE IMAGE */ }
+class Program {
+ static int checks;static void Check(bool ok,string message){if(!ok)throw new Exception(message);checks++;Console.WriteLine("PASS: "+message);}
+ static VertexHelper Build(object graphic){var v=new VertexHelper();graphic.GetType().GetMethod("OnPopulateMesh",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(graphic,new object[]{v});return v;}
+ static bool Circle(VertexHelper mesh,float radius)=>mesh.Vertices.All(v=>v.p.x*v.p.x+v.p.y*v.p.y<=radius*radius+0.01f);
+ static void Main(){
+ var image=new SecondChance.MinimapSweepImage{SweepEnabled=true,color=new Color(1,1,1,0.62f)};
+ var sector=Build(image);Check(Circle(sector,100),"sweep terrain never enters the circular scope corners");
+ Check(sector.Vertices.All(v=>Math.Abs(v.uv.x-(v.p.x/200+0.5f))<0.00001 && Math.Abs(v.uv.y-(v.p.y/200+0.5f))<0.00001),"circular crop preserves exact texture projection for icons");
+ Check(sector.Vertices.Max(v=>v.c.a)<=0.62f && sector.Vertices.Min(v=>v.c.a)==0,"map remains translucent and its trailing edge fully fades");
+ image.SweepEnabled=false;var classic=Build(image);Check(Circle(classic,100) && classic.Vertices.Any(v=>v.p.x>99) && classic.Vertices.Any(v=>v.p.x< -99),"F7 retains a full circular view with no rotating sector");
+ var route=new SecondChance.MinimapRouteImage{SweepEnabled=true,Texture=new Texture()};var mesh=Build(route);
+ bool noLeak=true;for(int i=0;i<mesh.Indices.Count;i+=3){var a=mesh.Vertices[mesh.Indices[i]];var b=mesh.Vertices[mesh.Indices[i+1]];var c=mesh.Vertices[mesh.Indices[i+2]];float x=(a.p.x+b.p.x+c.p.x)/3,y=(a.p.y+b.p.y+c.p.y)/3;if(SecondChance.RadarSweep.Alpha(x,y,0)==0 && a.c.a+b.c.a+c.c.a>0.0001)noLeak=false;}
+ Check(noLeak,"cutaway has no opaque centre triangles leaking into the faded sector");Check(Circle(mesh,100),"cutaway keeps its feathered circular footprint");
+ route.SweepEnabled=false;Check(Build(route).Vertices.Any(v=>v.p.x>99),"continuous cutaway remains available without a sweep");
+ Check(Circle(Build(new SecondChance.MinimapRadarFrame()),100),"scope backing and rim leave rectangular corners transparent");
+ Console.WriteLine(checks+" radar UI geometry checks passed (engine doubles).");
+ }
+}
