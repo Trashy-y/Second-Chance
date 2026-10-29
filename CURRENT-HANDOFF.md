@@ -1,3 +1,8 @@
+# OLD GOAL ACCEPTED COMPLETE — new polish goal pending human definition
+
+Read Verification/ACCEPTED-GOAL-COMPLETION-0730.md and RESUME-0730.md. Human explicitly accepted the current goal as completed and wants a NEW five-hour polish goal before scheduling. v0.7.30remains installed and preserved. No automation or new goal created yet. Proposed window20:58–01:58Easternneeds the new objective. Consultation before quota handoff is underway. Historical "active/incomplete" status below is superseded by human acceptance; remaining broad validation/polish must be scoped in the NEW goal.
+
+---
 # ACTIVE — v0.7.30 installed; consult human before quota handoff
 
 **Read RESUME-0730.md first.** Routine build checkpoint, not a10%pause. Human explicitly requires consultation BEFORE the quota handoff so they can arrange the next automated five-hour session. Last check17%remaining, actual reset20:57:26Eastern.30adds shared continuous interactable/map gradient,0.75siconhold/3.5stotalreturn and normalized transparent cutaway feather. Final hashC74EB4A5810A257873154601D28D5BCF9C929053DC71C3B62E02D66260941C65. User confirmed game closed;30installed19:45. No live30acceptance yet. Accepted dist21 unchanged; full goal incomplete.
