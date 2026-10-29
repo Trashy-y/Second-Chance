@@ -109,3 +109,43 @@ Final implementation commit: f0c2b50. User accepted v0.7.21 as readable and tran
 Backups in the repository's parent outputs directory: SecondChance-v0.7.21-circular-radar-experimental.zip, SecondChance-v0.7.21-full-history.bundle, SecondChance-v0.7.21-backup-checksums.json and SecondChance-v0.7.21-RESTORE.txt. The ZIP includes this handoff; the bundle contains full Git history and audited baseline. Integrity and bundled DLL hash were verified before pausing; backups are refreshed with the final pause note.
 
 Resume with the Next useful work section above. Do not mark the broad map goal complete based only on accepted UI timing/transparency. The most valuable remaining check is controlled central Abyssal overview versus F7, then cliff/lower-route and Titanic Plains checks, with full HUD screenshots and settled source/render queues.
+
+# Overnight amendment — authorized by the human on 2026-10-29
+
+This amendment supersedes conflicting earlier timing, HUD placement and control-handoff instructions. Keep all previous implementation detail, evidence, recovery invariants and remaining verification requirements. The original handoff is preserved verbatim in HANDOFF-BEFORE-OVERNIGHT-2026-10-29.md.
+
+## Scheduled resumption and work window
+
+The human explicitly requests resumption at **4:27 AM on October 29, 2026, America/New_York (Eastern Daylight Time)**, when their five-hour quota is expected to renew. A single-occurrence heartbeat automation was created and verified:
+- Name: Resume Second Chance overnight
+- ID: resume-second-chance-overnight
+- Target: this existing chat, 01a18113-6dcc-7032-9140-87ababc29606
+- Scheduled local time: 04:27; one occurrence only.
+
+Remain paused until that scheduled restart. At the wakeup, this human instruction explicitly authorizes resuming the existing work. Check actual usage and reset availability; do not assume credits renewed. Target productive work across the five-hour window **04:27–09:27 Eastern**, finishing sooner only if the entire expanded objective is proven complete. Conserve usage to sustain the session: batch independent source reads, make small purposeful patches, use the cheapest sufficient local verification, reuse valid evidence, avoid repeated unchanged builds/tests and unnecessary UI polling. Do not waste tokens or idle merely to fill the window. No proactive subagents. Check quota at meaningful milestones rather than after every action.
+
+The prior safeguard remains: at10% usage remaining, save comprehensive state and pause rather than exhausting the account. At the end of the five-hour session, save and pause if the expanded objective is still incomplete. Never claim a guaranteed five-hour uninterrupted runtime or quota availability; report concrete execution problems. Update the handoff before stopping, including exact source/installed versions and hashes, Git state, test evidence, screenshot locations, current scene/controls, remaining defects, and next actions. If renewed quota is unavailable, preserve the paused state and report the failed start.
+
+## Expanded goal — additive to the original objective
+
+1. **Move the minimap to the right, above the character abilities.** The current upper-left position covers the player's drone and teammate HUD. The old requirement to center beneath currency is superseded. Anchor to the abilities region/right-side HUD in a way that remains correct at both map sizes and supported HUD scaling. Keep objectives, abilities, teammate/drone lists and other critical HUD unobstructed. Confirm visually in game rather than relying on guessed screen offsets.
+2. Polish floors a little further: close unintended floor/slope-corner gaps, improve hill and elevation clarity, retain all legitimate lower floors and stable detail. Preserve real holes, cliffs and disconnected islands; do not fill everything indiscriminately.
+3. Make the circular radar look as clean and native to Risk of Rain 2 as possible. Preserve the accepted12s rotation/7.5s trail and transparency unless evidence supports a useful refinement. User already accepted v0.7.21 readability/transparency. Keep accurate interactable anchors, open-chest removal, no map text, and recognizable stage/structure shapes. Compare the F7 legacy outlines at identical positions.
+4. Optimize performance **without sacrificing visual quality, geometry, exploration stability or icon accuracy**. Measure settled worst-case overview and walking performance. Shared contour submissions are a known remaining cost. Do not substitute faster but sparse/ambiguous terrain or call a single FPS frame proof.
+5. Preserve every original recovery/default/dependency requirement: solo use, F8 saved safe spawn, special/void revival and invulnerability, exactly two regular retries with hearts, clean reversible F5, minimap disabled by default, known shader and recovery error isolation. Build against local assemblies and checkpoint with Git.
+
+The full expanded scope is also saved in GOAL-SCOPE.md. The available goal tools expose status changes but no edit to the existing objective text and no programmatic resume control; do not replace or mark the unfinished goal complete just to change its label. Treat the user's new chat instruction, GOAL-SCOPE.md and this amendment as binding scope for the scheduled resumption, retaining the original goal. Do not falsely claim its native objective field was edited.
+
+## Explicit unattended test authorization — new human handoff
+
+The human explicitly authorizes the next overnight tests to **open Risk of Rain 2 through Thunderstore Mod Manager, select SecondChance-ContourTest, use Modded, restart the game as needed to load test DLLs, and control the game while they are asleep**. This is fresh authorization after the prior physical Escape, and supersedes the old requirement to wait for another handoff before these tests. Do not ask the sleeping user for routine permission already granted. Use the established solo test profile and protected test character. Do not launch the game exe directly or alter unrelated profiles/saves.
+
+This authorization does not override a **new** physical Escape, later human stop, UI safety guard, locked Windows session, or mandatory tool approval. A new Escape must stop Computer Use immediately. Respect active human input and reobserve. Follow the Computer Use skill via node_repl + @oai/sky. Provide a full HUD map picture in chat **each time you live-test**. Use existing local images if automation is stopped; do not recapture after Escape without a new human handoff.
+
+## Recommended opening steps at 04:27
+
+- Read this amendment and GOAL-SCOPE.md, inspect Git status/current source and usage; retain the accepted v0.7.21 baseline.
+- Review EnsureMinimapHud/UpdateMinimapPanelPlacement and HUD anchor projection before editing. Replace currency attachment with right-side ability-area attachment; account for SpringCanvas tilt and both sizes. The active placement helper may override initial panel creation offsets.
+- Inspect actual running game/profile from fresh UI state only after reading the skill. Enable explicit god1/no_enemies1 for controlled geometry checks; current checkpoint has already consumed2/2 retries. Keep that evidence; do not silently reset the counter.
+- Implement and compile a small HUD placement patch, test it, capture a picture and verify no important HUD overlap. Then use remaining time on floor polish, controlled F7 comparisons and measured performance.
+- Maintain a concise evidence-based log and update backups at meaningful checkpoints. Save the final handoff and pause by09:27 if incomplete, or sooner at the quota safeguard.
