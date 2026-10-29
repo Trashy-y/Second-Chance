@@ -45,3 +45,5 @@ The known working game shader and all recovery methods remain intact. The minima
 Launch modded play using **Thunderstore Mod Manager → Modded**. For manual installation, back up the existing plugin, replace its DLL with `dist/SecondChance.dll`, and avoid installing a second copy. The provided DLL is an experimental test build; it has been installed only in the isolated contour test profile here.
 
 Git history includes `baseline-v0.7.9` (`0ee7e14`), the audited v0.7.9 (`4185d69`), and separate contour commits. `AUDIT.md` describes the historical v0.7.9 audit.
+
+Current source candidate: **v0.7.22** (build passed; not installed/live-tested), adding ability-HUD-based right-side map placement. Accepted dist/installed build remainsv0.7.21. Read the final delayed-wake section of CURRENT-HANDOFF.md before resuming. The scheduled04:27wake was delivered at09:20:51Eastern; a full overnight run did not occur.

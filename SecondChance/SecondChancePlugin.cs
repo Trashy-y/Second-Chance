@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.21";
+        public const string PluginVersion = "0.7.22";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -690,7 +690,7 @@ namespace SecondChance
                 try
                 {
                     EnsureMinimapHud(localUser);
-                    PositionMinimapUnderCurrency();
+                    PositionMinimapAboveAbilities();
                     EnsureMinimapScene();
                     ApplyMinimapRuntimeState(true);
                     _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks);
@@ -1535,24 +1535,47 @@ namespace SecondChance
                 left=Mathf.Min(left,local.x);right=Mathf.Max(right,local.x);bottom=Mathf.Min(bottom,local.y);
             }
         }
-        private void PositionMinimapUnderCurrency()
+        private Transform _minimapSkillAnchorRoot;
+        private SkillIcon[] _minimapSkillAnchors;
+        private float _nextMinimapAnchorLookup;
+        private void PositionMinimapAboveAbilities()
         {
-            if(!_minimapPanelObject || !_cachedMinimapHud || !_cachedMinimapHud.moneyText) return;
+            if(!_minimapPanelObject || !_cachedMinimapHud || !_cachedMinimapHud.mainContainer) return;
             var panel=_minimapPanelObject.GetComponent<RectTransform>();
             var parent=panel.parent as RectTransform;
-            var money=_cachedMinimapHud.moneyText.transform as RectTransform;
-            if(!parent || !money) return;
-            float left=float.MaxValue,right=float.MinValue,bottom=float.MaxValue;
-            IncludeCurrencyRect(money,parent,ref left,ref right,ref bottom);
-            if(left==float.MaxValue) return;
-            // MoneyText is on the complete MoneyRoot row, not its number label.
-            // The surrounding cluster has layout padding; use the visible row
-            // for centering, and the active coin rows only for vertical clearance.
-            float centre=(left+right)*0.5f;
-            if(_cachedMinimapHud.lunarCoinContainer) IncludeCurrencyRect(_cachedMinimapHud.lunarCoinContainer.transform as RectTransform,parent,ref left,ref right,ref bottom);
-            if(_cachedMinimapHud.voidCoinContainer) IncludeCurrencyRect(_cachedMinimapHud.voidCoinContainer.transform as RectTransform,parent,ref left,ref right,ref bottom);
-            float x=Mathf.Clamp(centre-panel.rect.width*0.5f,parent.rect.xMin+8,parent.rect.xMax-panel.rect.width-8);
-            panel.anchoredPosition=new Vector2(x-parent.rect.xMin,bottom-parent.rect.yMax-12);
+            if(!parent) return;
+            Transform root=_cachedMinimapHud.mainContainer.transform;
+            if(_minimapSkillAnchorRoot!=root || (_minimapSkillAnchors==null || _minimapSkillAnchors.Length==0) && Time.unscaledTime>=_nextMinimapAnchorLookup)
+            {
+                _minimapSkillAnchorRoot=root;
+                _minimapSkillAnchors=root.GetComponentsInChildren<SkillIcon>(true);
+                _nextMinimapAnchorLookup=Time.unscaledTime+1f;
+            }
+            float right=float.MinValue,top=float.MinValue;
+            Canvas targetCanvas=parent.GetComponentInParent<Canvas>();
+            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?targetCanvas.worldCamera:null;
+            foreach(var skill in _minimapSkillAnchors)
+            {
+                if(!skill || !skill.gameObject.activeInHierarchy) continue;
+                var rect=skill.transform as RectTransform;
+                if(!rect) continue;
+                Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
+                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
+                rect.GetWorldCorners(_currencyCorners);
+                foreach(var corner in _currencyCorners)
+                {
+                    Vector2 local;
+                    if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,
+                        RectTransformUtility.WorldToScreenPoint(sourceCamera,corner),targetCamera,out local)) continue;
+                    right=Mathf.Max(right,local.x);top=Mathf.Max(top,local.y);
+                }
+            }
+            // Right-side fallback also keeps the drone/teammate list clear while
+            // the ability HUD is still constructing. Real skill bounds take over.
+            if(right==float.MinValue){right=parent.rect.xMax-24f;top=parent.rect.yMin+116f;}
+            float x=Mathf.Clamp(right-panel.rect.width,parent.rect.xMin+8f,Mathf.Max(parent.rect.xMin+8f,parent.rect.xMax-panel.rect.width-8f));
+            float y=Mathf.Clamp(top+12f+panel.rect.height,parent.rect.yMin+panel.rect.height+8f,parent.rect.yMax-8f);
+            panel.anchoredPosition=new Vector2(x-parent.rect.xMin,y-parent.rect.yMax);
         }
 
         private void EnsureMinimapHud(LocalUser localUser)
@@ -1591,8 +1614,8 @@ namespace SecondChance
             panelRect.anchorMax = new Vector2(0f, 1f);
             panelRect.pivot = new Vector2(0f, 1f);
 
-            // Below currency on the left, clear of objectives and stage info.
-            panelRect.anchoredPosition = new Vector2(24f, -170f);
+            // Above the right-side abilities; projected live bounds refine this fallback.
+            panelRect.anchoredPosition = new Vector2(0f, -170f);
             panelRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
 
             _minimapPanelObject.GetComponent<MinimapRadarFrame>().raycastTarget=false;
