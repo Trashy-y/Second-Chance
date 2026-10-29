@@ -1,0 +1,4 @@
+radius=256m initial=7.811ms walking600: median=0.078ms p95=0.407ms max=5.070ms allocated=8775088B iconVolumes=133563 terrainCells=5760
+radius=256m stationary600=3.549ms (first visit may add volumes; previous count=133563, final=133563)
+radius=512m initial=12.504ms walking600: median=0.149ms p95=0.500ms max=7.426ms allocated=18209880B iconVolumes=318975 terrainCells=12900
+radius=512m stationary600=6.350ms (first visit may add volumes; previous count=318975, final=318975)
