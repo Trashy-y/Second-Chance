@@ -44,6 +44,25 @@ class Program
         colliders.Add(Tile(21,73,1));Physics.colliders=colliders.ToArray();
         Advance(map,500,player);Display(map,player);
         Check(map.SourceFaces==126000 && map.HasVisibleFloor(new Vector3(74,0,2)),"newly discovered collider publishes alongside retained floors");
+        using(var staged=map.BuildVisibleSurfaces(player,145,(x,z,faces)=>{}).GetEnumerator())
+        {
+            staged.MoveNext();
+            Check(map.HasVisibleFloor(new Vector3(74,0,2)) && map.VisibleSurfaceCount==126000,
+                "starting a staged display retains coverage of the cells still on the GPU");
+        }
+        for(int i=22;i<=42;i++) colliders.Add(Tile(i,300+(i-22)*12,1));
+        Physics.colliders=colliders.ToArray();Advance(map,1500,player);Display(map,player);
+        int evictions=map.Evictions;
+        Check(map.SourceFaces<=200000 && evictions>0 && map.PendingMeshes==0,
+            "over-capacity query remains bounded and finishes its source batch");
+        Check(map.HasVisibleFloor(new Vector3(74,0,2)) && map.HasVisibleFloor(new Vector3(2,0,2)),
+            "farther sources cannot evict the nearby floor working set");
+        Advance(map,1500,player);Display(map,player);
+        Check(map.Evictions==evictions && map.PendingMeshes==0,
+            "repeated stationary over-capacity queries never churn or restart the floor index");
+        var moved=new Vector3(500,0,0);Advance(map,1500,moved);Display(map,moved);
+        Check(map.HasVisibleFloor(new Vector3(542,0,2)),
+            "meaningful travel reconsiders rejected sources and loads the new nearby floor");
         map.Clear(4);Check(map.SourceFaces==0 && map.MeshCount==0 && map.Evictions==0,"stage reset clears floor sources and diagnostic counters");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
@@ -52,8 +71,11 @@ class Program
 namespace UnityEngine
 {
     public class Object {public static implicit operator bool(Object value)=>value!=null;}
-    public class Collider:Object {public string name;public int id;public bool enabled=true;public Transform transform=new();public int GetInstanceID()=>id;}
-    public class MeshCollider:Collider {public Mesh sharedMesh;}
+    public class Collider:Object {public string name;public int id;public bool enabled=true;public Transform transform=new();public int GetInstanceID()=>id;public virtual Bounds bounds=>new();}
+    public struct Bounds {public Vector3 min,max;}
+    public class MeshCollider:Collider {public Mesh sharedMesh;public override Bounds bounds=>new Bounds {
+        min=new Vector3(sharedMesh.vertices.Min(v=>v.x),0,sharedMesh.vertices.Min(v=>v.z)),
+        max=new Vector3(sharedMesh.vertices.Max(v=>v.x),0,sharedMesh.vertices.Max(v=>v.z))};}
     public class Mesh:Object {public string name;public bool isReadable=true;public Vector3[] vertices;public int[] triangles;}
     public class Transform {public Matrix4x4 localToWorldMatrix=new();}
     public struct Matrix4x4 {public float determinant=>1;public Vector3 MultiplyPoint3x4(Vector3 p)=>p;}
@@ -67,6 +89,7 @@ namespace UnityEngine
     public struct Vector3
     {
         public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}
+        public static Vector3 zero=>new();
         public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
         public static Vector3 operator *(Vector3 a,float s)=>new(a.x*s,a.y*s,a.z*s);

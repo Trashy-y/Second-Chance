@@ -14,12 +14,16 @@ namespace SecondChance
         private sealed class CachedMesh
         {
             public int Id;
+            public Bounds Bounds;
             public SourceDiagnostic Diagnostic;
             public List<Segment> Segments = new List<Segment>();
             public List<Feature> Features = new List<Feature>();
             public List<SurfaceChunkCache.Face> Faces = new List<SurfaceChunkCache.Face>();
         }
-        private readonly Queue<CachedMesh> cached = new Queue<CachedMesh>();
+        private readonly List<CachedMesh> cached = new List<CachedMesh>();
+        private readonly HashSet<int> deferred = new HashSet<int>();
+        private Vector3 queryOrigin;
+        private Bounds activeBounds;
         private readonly StructureEdges structureEdges = new StructureEdges();
         private int segmentCount, featureCount, faceCount, activeId;
         [Serializable]
@@ -68,7 +72,7 @@ namespace SecondChance
 
         public void Clear(float step)
         {
-            cached.Clear(); segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
+            cached.Clear(); deferred.Clear(); queryOrigin=Vector3.zero; segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
             ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
@@ -79,6 +83,10 @@ namespace SecondChance
             if (Time.time >= nextQuery)
             {
                 nextQuery = Time.time + 2f;
+                // Reconsider budget-rejected sources after meaningful travel,
+                // never repeatedly rescan the same over-capacity stationary set.
+                if ((player-queryOrigin).sqrMagnitude>=48f*48f)
+                { deferred.Clear(); queryOrigin=player; }
                 // Query the horizontal map footprint through the stage's height;
                 // a sphere can miss the lower landing when standing on a cliff.
                 float queryRadius=Mathf.Max(180f,viewRadius+24f);
@@ -88,7 +96,7 @@ namespace SecondChance
                 {
                     MeshCollider mesh = collider as MeshCollider;
                     if (mesh && mesh.sharedMesh && mesh.sharedMesh.isReadable &&
-                        seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
+                        !deferred.Contains(mesh.GetInstanceID()) && seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
                 }
             }
             exploration.RevealRadius=revealRadius;
@@ -107,6 +115,7 @@ namespace SecondChance
                         Mesh mesh = collider.sharedMesh;
                         vertices = mesh.vertices; indices = mesh.triangles;
                         matrix = collider.transform.localToWorldMatrix;
+                        activeBounds=collider.bounds;
                         activeDiagnostic=new SourceDiagnostic {id=collider.GetInstanceID(),name=collider.name+"/"+mesh.name,determinant=matrix.determinant};
                         cursor = 0; activeFaces.Clear(); activeId=collider.GetInstanceID(); slicer.Clear(step); structureEdges.Clear();
                     }
@@ -114,12 +123,12 @@ namespace SecondChance
                 }
                 if (cursor + 2 >= indices.Length)
                 {
-                    CachedMesh complete = new CachedMesh { Id=activeId,Diagnostic=activeDiagnostic };
+                    CachedMesh complete = new CachedMesh { Id=activeId,Bounds=activeBounds,Diagnostic=activeDiagnostic };
                     slicer.VisitSegments((a,b,level) => complete.Segments.Add(new Segment { A=a, B=b, Level=level }));
                     structureEdges.Visit((a,b) => complete.Features.Add(new Feature {
                         A=new Vector3(a.X,a.Y,a.Z), B=new Vector3(b.X,b.Y,b.Z) }));
                     complete.Faces.AddRange(activeFaces); faceCount+=complete.Faces.Count;
-                    cached.Enqueue(complete);
+                    cached.Add(complete);
                     segmentCount+=complete.Segments.Count; featureCount+=complete.Features.Count;
                     // Eviction allows subsequent areas and revisits to be scanned;
                     // a full cache must never permanently stop the stage scanner.
@@ -129,7 +138,17 @@ namespace SecondChance
                     // while remaining bounded (about 7.2 MB of source vertices).
                     while ((segmentCount>240000 || featureCount>32000 || faceCount>200000) && cached.Count>1)
                     {
-                        CachedMesh old=cached.Dequeue(); seen.Remove(old.Id);
+                        int farthest=0; float distance=-1f;
+                        for(int i=0;i<cached.Count;i++)
+                        {
+                            Bounds bounds=cached[i].Bounds;
+                            float dx=Mathf.Max(0f,Mathf.Max(bounds.min.x-player.x,player.x-bounds.max.x));
+                            float dz=Mathf.Max(0f,Mathf.Max(bounds.min.z-player.z,player.z-bounds.max.z));
+                            float score=dx*dx+dz*dz;
+                            if(score>=distance) {distance=score;farthest=i;}
+                        }
+                        CachedMesh old=cached[farthest]; cached.RemoveAt(farthest);
+                        seen.Remove(old.Id); deferred.Add(old.Id);
                         Evictions++;
                         segmentCount-=old.Segments.Count; featureCount-=old.Features.Count; faceCount-=old.Faces.Count;
                     }
@@ -242,7 +261,10 @@ namespace SecondChance
         }
         public IEnumerable<int> BuildVisibleSurfaces(Vector3 player,float radius,Action<int,int,IReadOnlyList<Face>> visitor)
         {
-            visibleFloors.Clear();VisibleSurfaceCount=0;
+            // Match the renderer's cell-by-cell publication. Clearing here made
+            // diagnostics report holes while the old complete GPU cells were
+            // still correctly displayed during a staged rebuild.
+            var publishedCells=new HashSet<Vector2Int>();
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> append=(a,b,c)=>
                 displayCell.Add(new Face {A=new Vector3(a.X,a.Y,a.Z),B=new Vector3(b.X,b.Y,b.Z),C=new Vector3(c.X,c.Y,c.Z)});
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
@@ -251,9 +273,10 @@ namespace SecondChance
             foreach(var key in visibleCells)
             {
                 yield return 0;
+                Vector2Int cell=new Vector2Int(key.X,key.Z);
+                publishedCells.Add(cell);
                 var faces=surfaceChunks.Get(key);
                 if(faces==null) {visitor(key.X,key.Z,null);continue;} // Retain previous complete display cell.
-                Vector2Int cell=new Vector2Int(key.X,key.Z);
                 displayCell.Clear();
                 int work=0;
                 foreach(var face in faces)
@@ -261,9 +284,13 @@ namespace SecondChance
                     if ((work++ & 31)==0) yield return 0;
                     cutaway.VisitClipped(face.A,face.B,face.C,key.X,key.Z,player.y,Ceiling(cell,player),collect);
                 }
-                visibleFloors.Add(cell,new List<Face>(displayCell));
+                if(visibleFloors.TryGetValue(cell,out var previous)) VisibleSurfaceCount-=previous.Count;
+                visibleFloors[cell]=new List<Face>(displayCell);
                 visitor(key.X,key.Z,displayCell);VisibleSurfaceCount+=displayCell.Count;
             }
+            var removedCells=new List<Vector2Int>();
+            foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
+            foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);}
         }
         public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
         {

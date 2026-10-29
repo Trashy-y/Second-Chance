@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.17";
+        public const string PluginVersion = "0.7.18";
 
         // Second Chance recovery build: terrain minimap OFF by default.
         // Toggleable radar interactable markers are separate from the map.
@@ -63,6 +63,8 @@ namespace SecondChance
         private GameObject _minimapPanelObject;
         private RawImage _minimapRawImage;
         private RenderTexture _minimapTexture;
+        private readonly MinimapRouteWindow _minimapRouteWindow = new MinimapRouteWindow();
+        private bool _minimapRouteFailed;
 
         private GameObject _minimapSceneRoot;
         private Transform _minimapRotationPivot;
@@ -905,7 +907,20 @@ namespace SecondChance
             {
                 LocalUser user=LocalUserManager.GetFirstLocalUser();
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
+                {
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value);
+                    if (!_minimapRouteFailed)
+                    {
+                        try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
+                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle); }
+                        catch (System.Exception ex)
+                        {
+                            _minimapRouteFailed = true;
+                            _minimapRouteWindow.Clear();
+                            Logger.LogWarning("[MINIMAP] Local route view unavailable; using ordinary map. " + ex);
+                        }
+                    }
+                }
             }
             catch(System.Exception ex)
             {
@@ -1501,10 +1516,18 @@ namespace SecondChance
         private void IncludeCurrencyRect(RectTransform rect,RectTransform parent,ref float left,ref float right,ref float bottom)
         {
             if(!rect || !rect.gameObject.activeInHierarchy) return;
+            Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
+            Canvas targetCanvas=parent.GetComponentInParent<Canvas>();
+            Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? sourceCanvas.worldCamera : null;
+            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? targetCanvas.worldCamera : null;
             rect.GetWorldCorners(_currencyCorners);
             foreach(var corner in _currencyCorners)
             {
-                var local=parent.InverseTransformPoint(corner);
+                // SpringCanvas tilts the currency row in depth. Project onto
+                // the screen before finding the flat minimap parent's bounds.
+                Vector2 local;
+                if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,
+                    RectTransformUtility.WorldToScreenPoint(sourceCamera,corner),targetCamera,out local)) continue;
                 left=Mathf.Min(left,local.x);right=Mathf.Max(right,local.x);bottom=Mathf.Min(bottom,local.y);
             }
         }
@@ -2862,6 +2885,7 @@ namespace SecondChance
             CancelMinimapBuild();
             _minimapSurfaceRenderer?.Clear();
             _minimapInteractables.Clear();
+            _minimapRouteWindow.Clear();
             _minimapStructureSegments = 0;
             _terrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
             _nativeTerrainContours.Clear(_minimapContourInterval != null ? _minimapContourInterval.Value : 4f);
@@ -4184,6 +4208,8 @@ namespace SecondChance
         {
             public NativeTerrainContours.SourceDiagnostic[] terrainSources;
             public int sourceFaces,sourceEvictions,pendingSourceMeshes;
+            public float routeProjectionError;
+            public double routeAverageRenderMilliseconds;
             public FloorProbe[] floorProbes;
             public string[] currencyHierarchy;
             public Vector3[] points;
@@ -4310,6 +4336,8 @@ namespace SecondChance
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
                     _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
+                    routeProjectionError=_instance._minimapRouteWindow.ProjectionError,
+                    routeAverageRenderMilliseconds=_instance._minimapRouteWindow.AverageRenderMilliseconds,
                     terrainSources=_instance._nativeTerrainContours.Diagnostics(),
                     sourceFaces=_instance._nativeTerrainContours.SourceFaces,
                     sourceEvictions=_instance._nativeTerrainContours.Evictions,
@@ -4384,6 +4412,7 @@ namespace SecondChance
         private void OnDestroy()
         {
             CancelMinimapBuild();
+            _minimapRouteWindow.Clear();
             _minimapSurfaceRenderer?.Clear();
             _minimapInteractables.Clear();
             RestoreRetryButton();
