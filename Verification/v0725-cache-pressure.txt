@@ -1,0 +1,14 @@
+PASS: pressure waits for an unconsumed replacement without evicting the first floor
+PASS: backpressure bounds residency to the cache budget plus one complete cell
+Pressure: sourceFaces=120000, deliveredCells=40/40, extraPublications=0, pending=False
+PASS: delivered floor copies permit bounded raw-cache eviction without repeat work
+PASS: all clipped source area survives pressure without filling the gaps between tiles
+PASS: changed display context settles after complete publication
+PASS: a released display cell is reconstructed on immediate return
+PASS: changed display context settles after complete publication
+PASS: relative-height changes revisit every previously evicted source cell
+PASS: changed display context settles after complete publication
+PASS: a new source generation replaces all old displayed terrain under pressure
+PASS: changed display context settles after complete publication
+PASS: leaving and revisiting the footprint preserves complete floor coverage
+PASS: stage cleanup discards publication memos and resident terrain

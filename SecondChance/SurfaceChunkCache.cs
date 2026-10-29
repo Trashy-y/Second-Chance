@@ -7,11 +7,13 @@ namespace SecondChance
     internal sealed class SurfaceChunkCache
     {
         internal struct Face { public P A,B,C; public Face(P a,P b,P c) { A=a;B=b;C=c; } }
-        private sealed class Chunk { public int Generation; public List<Face> Faces; }
+        private sealed class Chunk { public int Generation; public List<Face> Faces; public bool Published; }
         private readonly Dictionary<(int,int),Chunk> complete=new Dictionary<(int,int),Chunk>();
         private readonly Queue<((int,int) Key,Chunk Value)> eviction=new Queue<((int,int),Chunk)>();
         private readonly Queue<(int,int)> pending=new Queue<(int,int)>();
         private readonly HashSet<(int,int)> queued=new HashSet<(int,int)>();
+        private readonly HashSet<(int,int)> requested=new HashSet<(int,int)>(),publishedEvictions=new HashSet<(int,int)>();
+        private readonly List<(int,int)> requestOrder=new List<(int,int)>();
         private readonly SurfaceClipper clipper=new SurfaceClipper();
         private IReadOnlyList<IReadOnlyList<Face>> sources=new List<IReadOnlyList<Face>>();
         private IReadOnlyList<IReadOnlyList<Face>> activeSources;
@@ -22,12 +24,17 @@ namespace SecondChance
         private (int X,int Z) activeKey;
         private int generation,activeGeneration,sourceIndex,faceIndex,storedFaces;
         public int CompletedCount=>complete.Count;
+        public int StoredFaces=>storedFaces;
+        public int PublishedEvictions=>publishedEvictions.Count;
+        public int PendingCells=>pending.Count+(staging==null?0:1);
+        public bool IndexPending=>buildingIndex!=null;
+        public bool WaitingForPublication=>OverBudget;
         public bool HasPending=>buildingIndex!=null || staging!=null || pending.Count>0;
         public void Clear()
-        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
+        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();requested.Clear();publishedEvictions.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
         public void SetSources(IReadOnlyList<IReadOnlyList<Face>> value)
         {
-            sources=value;generation++;
+            sources=value;generation++;publishedEvictions.Clear();
             buildingIndex=new Dictionary<(int,int),List<Face>>();buildingLargeFaces=new List<Face>();
             indexSource=0;indexFace=0;indexReferences=0;
         }
@@ -51,15 +58,48 @@ namespace SecondChance
         }
         public void Request(IEnumerable<(int X,int Z)> cells)
         {
-            foreach(var key in cells)
-                if((!complete.TryGetValue(key,out var chunk)||chunk.Generation!=generation) && queued.Add(key)) pending.Enqueue(key);
+            requested.Clear();requestOrder.Clear();foreach(var key in cells)if(requested.Add(key))requestOrder.Add(key);
+            publishedEvictions.RemoveWhere(key=>!requested.Contains(key));
+            foreach(var key in requestOrder)
+                if(!publishedEvictions.Contains(key) &&
+                    (!complete.TryGetValue(key,out var chunk)||chunk.Generation!=generation) && queued.Add(key)) pending.Enqueue(key);
         }
         public IReadOnlyList<Face> Get((int X,int Z) key)=>complete.TryGetValue(key,out var c)?c.Faces:null;
+        // Call only after the consumer owns a complete copy. Merely reading a
+        // cell is insufficient: a cancelled display build must not lose it.
+        public void Acknowledge((int X,int Z) key,IReadOnlyList<Face> faces)
+        {if(complete.TryGetValue(key,out var chunk) && ReferenceEquals(chunk.Faces,faces))chunk.Published=true;}
+        public void ForgetPublication((int X,int Z) key)
+        {
+            publishedEvictions.Remove(key);
+            if(complete.TryGetValue(key,out var chunk))chunk.Published=false;
+        }
+        // Relative height styling changes even when raw terrain does not.
+        // Evicted source cells must be available again for that display pass.
+        public void InvalidatePublications()
+        {publishedEvictions.Clear();foreach(var chunk in complete.Values)chunk.Published=false;}
+        private bool OverBudget=>storedFaces>240000 || complete.Count>2048;
+        private bool Trim()
+        {
+            int remaining=eviction.Count;
+            while(OverBudget && remaining-->0 && eviction.Count>0)
+            {
+                var item=eviction.Dequeue();
+                if(!complete.TryGetValue(item.Key,out var entry) || !ReferenceEquals(entry,item.Value))continue;
+                if(!entry.Published && requested.Contains(item.Key)){eviction.Enqueue(item);continue;}
+                storedFaces-=entry.Faces.Count;complete.Remove(item.Key);
+                if(entry.Published && entry.Generation==generation && requested.Contains(item.Key))publishedEvictions.Add(item.Key);
+            }
+            return !OverBudget;
+        }
         public bool Advance(int work)
         {
             bool changed=false;
             while(work-->0)
             {
+                // One completed cell may cross the cap. Do not produce another
+                // until the renderer consumes it or it leaves the requested view.
+                if(!Trim())break;
                 if(buildingIndex!=null)
                 {
                     if(indexSource>=sources.Count)
@@ -71,6 +111,7 @@ namespace SecondChance
                 {
                     if(pending.Count==0) break;
                     activeKey=pending.Dequeue();activeGeneration=generation;
+                    if(!requested.Contains(activeKey)){queued.Remove(activeKey);continue;}
                     index.TryGetValue(activeKey,out var nearby);
                     activeSources=new IReadOnlyList<Face>[] {nearby ?? (IReadOnlyList<Face>)Array.Empty<Face>(),largeFaces};
                     staging=new List<Face>();sourceIndex=0;faceIndex=0;
@@ -84,12 +125,7 @@ namespace SecondChance
                     // Old generation records must not keep replaced face lists alive indefinitely.
                     if(eviction.Count>complete.Count*2+64)
                     {eviction.Clear();foreach(var pair in complete) eviction.Enqueue((pair.Key,pair.Value));}
-                    while((storedFaces>240000 || complete.Count>2048) && eviction.Count>0)
-                    {
-                        var item=eviction.Dequeue();
-                        if(complete.TryGetValue(item.Key,out var entry) && ReferenceEquals(entry,item.Value))
-                        { storedFaces-=entry.Faces.Count;complete.Remove(item.Key); }
-                    }
+                    Trim();
                     continue;
                 }
                 if(faceIndex>=activeSources[sourceIndex].Count) {sourceIndex++;faceIndex=0;continue;}

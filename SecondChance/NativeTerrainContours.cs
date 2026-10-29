@@ -50,8 +50,15 @@ namespace SecondChance
         private readonly List<Face> displayCell=new List<Face>();
         private readonly ElevationContext elevationContext=new ElevationContext();
         private float nextSurfaceRequest;
+        private float publicationHeight;
+        private bool hasPublicationHeight;
         private bool sourcesDirty;
         public int CompletedChunks=>surfaceChunks.CompletedCount;
+        public int CachedSurfaceFaces=>surfaceChunks.StoredFaces;
+        public int PublishedSurfaceEvictions=>surfaceChunks.PublishedEvictions;
+        public int PendingSurfaceCells=>surfaceChunks.PendingCells;
+        public bool SurfaceIndexPending=>surfaceChunks.IndexPending;
+        public bool SurfaceCacheWaiting=>surfaceChunks.WaitingForPublication;
         public int ExploredCells=>exploration.Count;
         public bool IsExplored(Vector3 p)=>exploration.Contains(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
         private readonly Dictionary<Vector2Int,List<Face>> visibleFloors = new Dictionary<Vector2Int,List<Face>>();
@@ -74,7 +81,7 @@ namespace SecondChance
         {
             cached.Clear(); deferred.Clear(); queryOrigin=Vector3.zero; segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
-            ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
+            ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; hasPublicationHeight=false;sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
 
         public bool Update(Vector3 player, float step, float revealRadius, float viewRadius)
@@ -187,7 +194,7 @@ namespace SecondChance
             for(int i=0;i<32 && surfaceChunks.HasPending;i++)
             {
                 changed |= surfaceChunks.Advance(64);
-                if(Time.realtimeSinceStartup-start>0.002f) break;
+                if(surfaceChunks.WaitingForPublication || Time.realtimeSinceStartup-start>0.002f) break;
             }
             return changed;
         }
@@ -261,6 +268,11 @@ namespace SecondChance
         }
         public IEnumerable<int> BuildVisibleSurfaces(Vector3 player,float radius,Action<int,int,IReadOnlyList<Face>> visitor)
         {
+            if(!hasPublicationHeight || Mathf.Abs(player.y-publicationHeight)>=2f)
+            {
+                surfaceChunks.InvalidatePublications();publicationHeight=player.y;hasPublicationHeight=true;
+                nextSurfaceRequest=0;
+            }
             // Match the renderer's cell-by-cell publication. Clearing here made
             // diagnostics report holes while the old complete GPU cells were
             // still correctly displayed during a staged rebuild.
@@ -287,10 +299,11 @@ namespace SecondChance
                 if(visibleFloors.TryGetValue(cell,out var previous)) VisibleSurfaceCount-=previous.Count;
                 visibleFloors[cell]=new List<Face>(displayCell);
                 visitor(key.X,key.Z,displayCell);VisibleSurfaceCount+=displayCell.Count;
+                surfaceChunks.Acknowledge(key,faces);
             }
             var removedCells=new List<Vector2Int>();
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
-            foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);}
+            foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
         public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
         {

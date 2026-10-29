@@ -4229,6 +4229,8 @@ namespace SecondChance
         {
             public NativeTerrainContours.SourceDiagnostic[] terrainSources;
             public int sourceFaces,sourceEvictions,pendingSourceMeshes;
+            public int cachedSurfaceFaces,publishedSurfaceEvictions,pendingSurfaceCells;
+            public bool surfaceIndexPending,surfaceCacheWaiting;
             public int terrainRenderPages,pendingTerrainRenderPages,sweepVisiblePages;
             public float sweepPeriod,sweepTrail;
             public float routeProjectionError;
@@ -4369,6 +4371,11 @@ namespace SecondChance
                     sourceFaces=_instance._nativeTerrainContours.SourceFaces,
                     sourceEvictions=_instance._nativeTerrainContours.Evictions,
                     pendingSourceMeshes=_instance._nativeTerrainContours.PendingMeshes,
+                    cachedSurfaceFaces=_instance._nativeTerrainContours.CachedSurfaceFaces,
+                    publishedSurfaceEvictions=_instance._nativeTerrainContours.PublishedSurfaceEvictions,
+                    pendingSurfaceCells=_instance._nativeTerrainContours.PendingSurfaceCells,
+                    surfaceIndexPending=_instance._nativeTerrainContours.SurfaceIndexPending,
+                    surfaceCacheWaiting=_instance._nativeTerrainContours.SurfaceCacheWaiting,
                     floorProbes=_instance.ProbeMinimapFloors(body.footPosition),
                     currencyHierarchy=_instance.CurrencyHierarchy(),
                     markers=markerSnapshots,maximumIconErrorPixels=_instance._minimapInteractables.MaximumProjectionErrorPixels,
