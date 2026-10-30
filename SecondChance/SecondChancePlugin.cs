@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.30";
+        public const string PluginVersion = "0.7.31";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -706,7 +706,7 @@ namespace SecondChance
                         {
                             _minimapRevealRadius.Value=Mathf.Clamp(_minimapRevealRadius.Value+radiusStep*64f,64f,512f);
                             _minimapMeshDirty=true;
-                            Chat.AddMessage("[Second Chance] Reveal radius: "+_minimapRevealRadius.Value.ToString("F0")+"m. [ / ] adjust; F9 zooms.");
+                            Chat.AddMessage("[Second Chance] Reveal radius: "+_minimapRevealRadius.Value.ToString("F0")+"m. [ / ] adjust; F9/F11 expand and zoom.");
                         }
                     }
 
@@ -724,16 +724,12 @@ namespace SecondChance
                             (_minimapHolographicStyle ? "Terrain (floors + platform edges)" : "Classic (legacy outlines)"));
                     }
 
-                    // F9 toggles between detailed view and a zoomed-out overview.
-                    if (!localUser.isUIFocused && Input.GetKeyDown(KeyCode.F9) && _minimapCamera)
+                    // Both shortcuts select the same coherent size/zoom state.
+                    if (!localUser.isUIFocused && (Input.GetKeyDown(KeyCode.F9) || Input.GetKeyDown(KeyCode.F11)))
                     {
-                        bool overview = _minimapCamera.orthographicSize < 9f;
-                        _minimapCamera.orthographicSize = overview ? 12f : 5f;
-                        RebuildMinimapMesh(body.footPosition);
-                        Chat.AddMessage("[Second Chance] Minimap: " +
-                            (overview ? "Overview" : "Close-up"));
+                        SetMinimapView(!_minimapExpanded,body.footPosition);
+                        Chat.AddMessage("[Second Chance] Map: "+(_minimapExpanded?"Expanded overview":"Compact close-up"));
                     }
-
                     // Toggle validated filled floors + links versus the original dots.
                     if (!localUser.isUIFocused && Input.GetKeyDown(KeyCode.F10))
                     {
@@ -745,20 +741,6 @@ namespace SecondChance
                             _minimapRenderedWidePatchCount + " wide, " +
                             _minimapRenderedWallPatchCount + " wall quads, " +
                             _minimapRenderedWallStripCount + " wall strips)");
-                    }
-
-                    // F11 expands the same texture for a readable inspection view;
-                    // this does not change terrain discovery or zoom (F9).
-                    if (!localUser.isUIFocused && Input.GetKeyDown(KeyCode.F11) &&
-                        _minimapPanelObject)
-                    {
-                        _minimapExpanded = !_minimapExpanded;
-                        RectTransform mapRect =
-                            _minimapPanelObject.GetComponent<RectTransform>();
-                        if (mapRect)
-                            mapRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
-                        Chat.AddMessage("[Second Chance] Map panel: " +
-                            (_minimapExpanded ? "Expanded" : "Compact"));
                     }
 
                     if (_minimapRawImage && _minimapTexture &&
@@ -1660,6 +1642,14 @@ namespace SecondChance
             arrowRect.anchorMin=arrowRect.anchorMax=new Vector2(0.5f,0.5f);arrowRect.anchoredPosition=Vector2.zero;
             arrowRect.sizeDelta=new Vector2(20,24);playerArrow.GetComponent<MinimapPlayerArrow>().raycastTarget=false;
         }
+        private void SetMinimapView(bool expanded,Vector3 position)
+        {
+            _minimapExpanded=expanded;
+            if(_minimapPanelObject){var rect=_minimapPanelObject.GetComponent<RectTransform>();if(rect)rect.sizeDelta=MinimapPanelSize(expanded);}
+            if(_minimapCamera)_minimapCamera.orthographicSize=MapPresentation.ViewZoom(expanded);
+            PositionMinimapAboveEquipment();
+            RebuildMinimapMesh(position);
+        }
         private static Vector2 MinimapPanelSize(bool expanded)
         {
             float size=expanded?MinimapExpandedSize:MinimapNormalSize;
@@ -1820,7 +1810,7 @@ namespace SecondChance
 
             _minimapCamera = cameraObject.AddComponent<Camera>();
             _minimapCamera.orthographic = true;
-            _minimapCamera.orthographicSize = 5f;
+            _minimapCamera.orthographicSize = MapPresentation.ViewZoom(_minimapExpanded);
             _minimapCamera.clearFlags = CameraClearFlags.SolidColor;
             _minimapCamera.backgroundColor = new Color(0.045f, 0.05f, 0.055f, 0.92f);
             _minimapCamera.nearClipPlane = 0.1f;

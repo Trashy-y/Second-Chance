@@ -25,6 +25,16 @@ namespace SecondChance
             public float meanMs,medianMs,p95Ms,p99Ms,maxMs;
             public bool modeChanged=false;
             public float[] frameMilliseconds;
+            public LoadInfo loadStart=null,loadEnd=null;
+            public int minimumMonsters=0,maximumMonsters=0;
+            public float averageMonsters=0;
+        }
+        [Serializable] internal sealed class LoadInfo
+        {
+            public string version="",scene="",difficulty="",view="",utc="";
+            public int stage=0,stageClearCount=0,inventoryItems=0,inventoryTypes=0,monsters=0,voidMonsters=0,lunarMonsters=0,interactables=0;
+            public float runSeconds=0,difficultyCoefficient=0,ambientLevel=0,playerLevel=0,zoom=0,panelWidth=0;
+            public int sourceFaces=0,displayFaces=0,renderPages=0,pendingPages=0,pendingCells=0;
         }
         public Report Finish()
         {

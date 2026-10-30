@@ -11,6 +11,15 @@ namespace SecondChance
         public const float VerticalScale=0.06f;
         private static readonly float[] boundaries={-96,-60,-36,-20,-10,-4,4,10,20,36,60,96};
         private static readonly float[] heights={0,4,10,20,36,60,96};
+        private static readonly (float R,float G,float B)[] palette={
+            (0.13f,0.09f,0.34f), // Deep violet: far below.
+            (0.055f,0.21f,0.43f), // Blue.
+            (0.055f,0.34f,0.40f), // Cyan.
+            (0.12f,0.37f,0.37f), // Teal: survivor level, retained from30.
+            (0.34f,0.43f,0.14f), // Lime.
+            (0.48f,0.36f,0.18f), // Amber.
+            (0.48f,0.16f,0.12f)  // Coral: far above.
+        };
         public static float LowerBoundary(int band)=>band<=0?-float.MaxValue:band>=Bands?float.MaxValue:boundaries[band-1];
         public static float HeightPosition(float relativeY)
         {
@@ -26,10 +35,9 @@ namespace SecondChance
         public static (float R,float G,float B) Tint(float position,bool bright)
         {
             float t=Math.Max(0,Math.Min(1,position));
-            float a=t<=0.5f?t*2:(t-0.5f)*2;
-            float r=t<=0.5f?0.075f+(0.12f-0.075f)*a:0.12f+(0.48f-0.12f)*a;
-            float g=t<=0.5f?0.19f+(0.37f-0.19f)*a:0.37f+(0.36f-0.37f)*a;
-            float b=t<=0.5f?0.34f+(0.37f-0.34f)*a:0.37f+(0.18f-0.37f)*a;
+            float scaled=t*(palette.Length-1);int index=Math.Min(palette.Length-2,(int)scaled);
+            float a=scaled-index;var low=palette[index];var high=palette[index+1];
+            float r=low.R+(high.R-low.R)*a,g=low.G+(high.G-low.G)*a,b=low.B+(high.B-low.B)*a;
             float scale=bright?1f/Math.Max(r,Math.Max(g,b)):1f;
             return(r*scale,g*scale,b*scale);
         }

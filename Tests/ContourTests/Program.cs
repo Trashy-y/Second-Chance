@@ -59,14 +59,17 @@ class Program
         Check(RadarSweep.Visible(0,0,1,0),"page surrounding player stays drawable");
         Check(RadarSweep.Visible(0.01,1,0.05,0),"conservative page extent keeps the entering edge");
         Check(MapElevation.Band(6)>MapElevation.Band(0) && MapElevation.Band(-6)<MapElevation.Band(0),"small hills above and below the survivor have distinct colors");
-        bool heightMonotone=true,hueMatches=true;float previousPosition=-1,previousRatio=-1;
+        bool heightMonotone=true,hueMatches=true;float previousPosition=-1,previousHue=361;
         for(int i=-1200;i<=1200;i++){
             float y=i/10f,position=MapElevation.HeightPosition(y);var floorTint=MapElevation.Tint(position,false);var iconTint=MapElevation.Tint(position,true);
-            heightMonotone &= position>=previousPosition && iconTint.R/iconTint.B>=previousRatio-0.00001;
-            previousPosition=position;previousRatio=iconTint.R/iconTint.B;
+            float max=Math.Max(iconTint.R,Math.Max(iconTint.G,iconTint.B)),min=Math.Min(iconTint.R,Math.Min(iconTint.G,iconTint.B));
+            float hue=max==iconTint.R?(iconTint.G-iconTint.B)/(max-min):max==iconTint.G?2+(iconTint.B-iconTint.R)/(max-min):4+(iconTint.R-iconTint.G)/(max-min);
+            hue*=60;if(hue<0)hue+=360;
+            heightMonotone &= position>=previousPosition && hue<=previousHue+0.001;
+            previousPosition=position;previousHue=hue;
             hueMatches &= Math.Abs(floorTint.R/floorTint.B-iconTint.R/iconTint.B)<0.00001 && Math.Abs(floorTint.G/floorTint.B-iconTint.G/iconTint.B)<0.00001;
         }
-        Check(heightMonotone,"interactable height gradient changes continuously from lower blue through teal to higher amber");
+        Check(heightMonotone,"seven-stop elevation hue progresses continuously from deep violet through blue/cyan/teal to lime/amber/coral");
         Check(hueMatches,"floor and bright interactable gradients use identical hues at every relative elevation");
         var nearTint=MapElevation.Tint(0.5f,false);
         Check(nearTint.R==0.12f && nearTint.G==0.37f && nearTint.B==0.37f && MapElevation.HeightPosition(-96)==0 && MapElevation.HeightPosition(96)==1,

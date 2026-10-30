@@ -24,6 +24,8 @@ static class MapPresentationTests
         check(opacityStable,"cutaway crossfade preserves total opacity through the feather instead of producing a dark ring");
         check(MapPresentation.BaseCutawayAlpha(0.62f,1)==0 && Math.Abs(MapPresentation.BaseCutawayAlpha(0.62f,0)-0.62f)<0.00001,
             "cutaway keeps the upper center absent and restores the normal outer map opacity");
+        check(MapPresentation.ViewZoom(false)==5 && MapPresentation.ViewZoom(true)==12,
+            "compact and expanded view states select close and overview zoom together");
         bool cardinals=MapPresentation.TryHeading(0,1,out float n)&&Math.Abs(n)<0.001 &&
             MapPresentation.TryHeading(1,0,out float e)&&Math.Abs(e+90)<0.001 &&
             MapPresentation.TryHeading(0,-1,out float s)&&Math.Abs(Math.Abs(s)-180)<0.001 &&

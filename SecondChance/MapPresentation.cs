@@ -3,6 +3,7 @@ namespace SecondChance
 {
     internal static class MapPresentation
     {
+        public static float ViewZoom(bool expanded)=>expanded?12f:5f;
         public static int RelativeHeight(float delta)
             =>float.IsNaN(delta)||float.IsInfinity(delta)||Math.Abs(delta)<=6f?0:delta>0?1:-1;
         public static float BaseCutawayAlpha(float opacity,float localWeight)
