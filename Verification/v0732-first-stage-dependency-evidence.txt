@@ -1,0 +1,3 @@
+Installed ProperSave3.1.2 / RetryButton evidence, inspected with local Mono.Cecil without modifying dependencies:
+Saving.StageOnStageStartGlobal checks Loading.FirstRunStage. If true it setsfalse and leaves without callingSaveGame. Otherwise normal stage handling may callSaving.SaveGame. RespawnButtonController.shouldBeInteractable evaluates ProperSave.Loading.CurrentSave != null.
+Runtime v0732-first-stage-no-save.log records ordinary BlindPest death at51s in snowyforest, retry wait2remaining then15s timeout. UI showed disabledRetry button. No retry consumed. Later goolake/frozenwall/dampcavesimple/skymeadow checkpoints were created after transitions. This is an unresolved first-stage dependency limitation, not a demonstrated source-regression fix.

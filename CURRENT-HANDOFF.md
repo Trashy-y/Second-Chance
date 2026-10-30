@@ -1,3 +1,7 @@
+# LATEST CHECKPOINT — v0.7.32 weekly-quota pause
+
+Read **POLISH-HANDOFF.md** first. Human explicitly chose pause at the weekly10%remaining safeguard on October29,2026around22:14Eastern. Source/candidate/installed32; five-stage stationary simulations saved, expandedAbyssalperformance and stage1ProperSavecheckpoint limitation unresolved. NEWpolishgoal remains incomplete. One-shot continuation deleted after firing; no next run scheduled. Older instructions below are history and do not supersede the latest handoff.
+
 # QUOTA PAUSE CHECKPOINT — single restart confirmed for20:58Eastern
 
 Read POLISH-HANDOFF.md. Automation second-chance-final-polish-session is ACTIVE, same chat, COUNT=1, October29at20:58Eastern; work untilOctober30at01:58Eastern. Pause at10%remaining now after backups. Human consulted and supplied full new goal, including combined expansion/zoom and realistic five-stage compact+expanded load tests. Human leaves game open. Next run must ALSO save a detailed10%handoff and pause for the run after it. No C#changes for new goal yet; baseline30unchanged.
