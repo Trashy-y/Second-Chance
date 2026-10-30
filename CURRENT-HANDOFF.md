@@ -1,3 +1,9 @@
+# QUOTA PAUSE CHECKPOINT — single restart confirmed for20:58Eastern
+
+Read POLISH-HANDOFF.md. Automation second-chance-final-polish-session is ACTIVE, same chat, COUNT=1, October29at20:58Eastern; work untilOctober30at01:58Eastern. Pause at10%remaining now after backups. Human consulted and supplied full new goal, including combined expansion/zoom and realistic five-stage compact+expanded load tests. Human leaves game open. Next run must ALSO save a detailed10%handoff and pause for the run after it. No C#changes for new goal yet; baseline30unchanged.
+
+---
+
 # NEW POLISH GOAL — QUOTA HANDOFF, v0.7.30 baseline
 
 **Read POLISH-HANDOFF.md first.** Old goal complete; NEW goal requires richer shared gradients, combined expansion+zoom, stable faithful floors, quality-preserving optimization and a realistic five-stage loop tested in compact AND expanded view. Human will leave game open. Single20:58–01:58Easterncontinuation is being scheduled; verify automation confirmation below.10%remaining reached; consultation occurred before this handoff. Next run must AGAIN save a detailed handoff at10%remaining for the run after it, then pause if incomplete. No new C# changes yet; installed30hashC74EB4A5810A257873154601D28D5BCF9C929053DC71C3B62E02D66260941C65. Preserve all recovery/shader/checkpoint invariants.
