@@ -1,3 +1,8 @@
+# NEW POLISH GOAL — QUOTA HANDOFF, v0.7.30 baseline
+
+**Read POLISH-HANDOFF.md first.** Old goal complete; NEW goal requires richer shared gradients, combined expansion+zoom, stable faithful floors, quality-preserving optimization and a realistic five-stage loop tested in compact AND expanded view. Human will leave game open. Single20:58–01:58Easterncontinuation is being scheduled; verify automation confirmation below.10%remaining reached; consultation occurred before this handoff. Next run must AGAIN save a detailed handoff at10%remaining for the run after it, then pause if incomplete. No new C# changes yet; installed30hashC74EB4A5810A257873154601D28D5BCF9C929053DC71C3B62E02D66260941C65. Preserve all recovery/shader/checkpoint invariants.
+
+---
 # OLD GOAL ACCEPTED COMPLETE — new polish goal pending human definition
 
 Read Verification/ACCEPTED-GOAL-COMPLETION-0730.md and RESUME-0730.md. Human explicitly accepted the current goal as completed and wants a NEW five-hour polish goal before scheduling. v0.7.30remains installed and preserved. No automation or new goal created yet. Proposed window20:58–01:58Easternneeds the new objective. Consultation before quota handoff is underway. Historical "active/incomplete" status below is superseded by human acceptance; remaining broad validation/polish must be scoped in the NEW goal.

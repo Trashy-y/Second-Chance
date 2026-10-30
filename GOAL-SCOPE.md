@@ -1,3 +1,7 @@
+# NEW active goal: final polish and five-stage validation
+
+POLISH-HANDOFF.md now defines the complete new objective and acceptance gates, including the latest combined expansion/zoom and expanded-view stress tests. The prior functional goal is accepted complete. Preserve10%handoff safeguard for this AND next session; single next session20:58–01:58Eastern, not recurring. Historical scope follows.
+
 # Expanded Second Chance goal — active October 29 session
 
 Latest v0.7.30 scope: continuous interactable height gradients matching the map palette, longer returns before fade, and no black cutaway outline. Human29overall feedback is positive. Preserve accepted compass, panel/placement and8srotation. **Consult the human BEFORE writing the10%-remaining quota handoff** to arrange their next five-hour automation window; do not schedule without directions. See RESUME-0730.md. Full original goal remains.
