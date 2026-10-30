@@ -102,6 +102,16 @@ class Program
             "coalesced display publishes bounded cache batches and settles instead of starving source preparation");
         Check(Enumerable.Range(0,20).All(i=>coalesced.HasVisibleFloor(new Vector3((i%5)*24+12,0,(i/5)*24+12))),
             "coalesced startup retains every dense floor tile across source-cell boundaries");
+        var layered=new MeshCollider{id=800,name="Layered floors and hidden shell",sharedMesh=new Mesh{name="layered",
+            vertices=new[]{new Vector3(1,0,1),new Vector3(1,0,9),new Vector3(9,0,1),
+                new Vector3(1,-24,1),new Vector3(1,-24,9),new Vector3(9,-24,1),new Vector3(1,20,1)},
+            triangles=new[]{0,1,2,3,4,5,0,2,1,0,6,1}}};
+        Physics.colliders=new Collider[]{layered};var layeredMap=new NativeTerrainContours();Advance(layeredMap,500,new Vector3(5,0,5));Display(layeredMap,new Vector3(5,0,5));
+        var diagnostic=layeredMap.Diagnostics().Single();
+        Check(layeredMap.SourceFaces==2 && diagnostic.floors==2 && diagnostic.skippedEdgeFaces==2,
+            "upward floors at both heights are retained while underside/vertical faces skip edge welding");
+        Check(layeredMap.HasVisibleFloor(new Vector3(2,-24,2)) && layeredMap.HasVisibleFloor(new Vector3(2,0,2)),
+            "edge optimization preserves both an upper floor and its lower walkable landing");
         Console.WriteLine(checks+" native scanner checks passed (engine doubles, not Unity performance).");
     }
 }

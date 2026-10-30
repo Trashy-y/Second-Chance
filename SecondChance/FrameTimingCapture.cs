@@ -7,6 +7,7 @@ namespace SecondChance
         private readonly float[] samples;
         private int warmup,index;
         public bool Complete=>index==samples.Length;
+        public bool Sampling=>warmup==0 && !Complete;
         public FrameTimingCapture(int count=1200,int warmupFrames=120)
         {
             if(count<1 || count>6000 || warmupFrames<0) throw new ArgumentOutOfRangeException();
@@ -28,6 +29,8 @@ namespace SecondChance
             public LoadInfo loadStart=null,loadEnd=null;
             public int minimumMonsters=0,maximumMonsters=0;
             public float averageMonsters=0;
+            public int mapCpuSamples=0;
+            public float meanMapCpuMs=0,maxMapCallbackCpuMs=0;
         }
         [Serializable] internal sealed class LoadInfo
         {

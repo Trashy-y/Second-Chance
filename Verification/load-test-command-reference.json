@@ -1,0 +1,26 @@
+[
+  {
+    "Command": "no_enemies",
+    "Help": "Prevent Monster spawning. Requires 0 or 1 arguments: [enable (0|1)]"
+  },
+  {
+    "Command": "next_stage",
+    "Help": "Forces a stage change to the specified stage. Requires 0 arguments: [specific_stage]"
+  },
+  {
+    "Command": "fixed_time",
+    "Help": "Sets the run timer to the specified value. Requires 0 or 1 argument: [time]"
+  },
+  {
+    "Command": "give_item",
+    "Help": "Gives the specified item to a target. Requires 1 (4 if from server) argument: {item} [count:1] [item_type:Permanent] [target (player|'pinged'|'evolution'|'simulacrum'|'voidfields'|'devotion'):<self>]"
+  },
+  {
+    "Command": "random_items",
+    "Help": "Generate random items from the available item tiers. Requires 1 (4 if from server) argument: {count} [droptable (droptable|'all'):'Tier1:100,Tier2:60,Tier3:4'] [item_type:Permanent] [target (player|'pinged'|'evolution'|'simulacrum'|'voidfields'|'devotion'):<self>]"
+  },
+  {
+    "Command": "spawn_ai",
+    "Help": "Spawns the specified CharacterMaster. Requires 1 argument: {ai} [count:1] [elite:None] [braindead (0|1):0/false] [team (team|'ally'):Monster]"
+  }
+]

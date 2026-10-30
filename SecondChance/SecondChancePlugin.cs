@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.31";
+        public const string PluginVersion = "0.7.32";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -622,6 +622,7 @@ namespace SecondChance
 
             // Recovery runs first, outside optional visual code and error paths.
             UpdateRecovery(localUser, body);
+            long mapTimingStart=_frameCapture!=null && _frameCapture.Sampling?System.Diagnostics.Stopwatch.GetTimestamp():0;
             try
             {
                 UpdateOptionalVisuals(localUser, body);
@@ -633,6 +634,7 @@ namespace SecondChance
                 HideOptionalVisuals();
                 Logger.LogError("[VISUALS] Optional visuals disabled; recovery remains active. " + ex);
             }
+            finally {RecordMapCpu(mapTimingStart);}
         }
 
         private void UpdateOptionalVisuals(LocalUser localUser, CharacterBody body)
@@ -866,6 +868,7 @@ namespace SecondChance
         private void LateUpdate()
         {
             if(_minimapEnabled==null || !_minimapEnabled.Value || _minimapDisabledAfterError || !_minimapRawImage || !_minimapCamera) return;
+            long mapTimingStart=_frameCapture!=null && _frameCapture.Sampling?System.Diagnostics.Stopwatch.GetTimestamp():0;
             try
             {
                 LocalUser user=LocalUserManager.GetFirstLocalUser();
@@ -898,6 +901,7 @@ namespace SecondChance
                 Logger.LogError("[MINIMAP] Disabled after icon projection error; recovery remains active. "+ex);
                 ApplyMinimapRuntimeState(false);
             }
+            finally {RecordMapCpu(mapTimingStart);}
         }
 
         private void UpdateRecovery(LocalUser localUser, CharacterBody body)

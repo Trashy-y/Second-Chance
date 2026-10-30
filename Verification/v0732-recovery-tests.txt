@@ -1,0 +1,21 @@
+PASS: eligible target receives owned native indicator
+PASS: refresh does not duplicate indicators
+PASS: real scanner takes precedence and remains untouched
+PASS: radar returns after real scanner expires
+PASS: opened interactable loses owned indicator
+PASS: targets beyond 500 units are excluded
+PASS: 500-unit boundary is included
+PASS: toggle-off immediately hides and destroys owned objects
+PASS: inactive interactable is excluded
+PASS: loss of server authority clears markers
+PASS: death clears markers
+PASS: destroyed targets are cleaned up
+PASS: automatic retry counted exactly once before loader
+PASS: manual retry after timeout is counted before loader
+PASS: third click cannot load a checkpoint
+PASS: disabling restores original button event
+PASS: recreated defeat button cannot bypass exhausted limit
+PASS: disabling disposes an unfinished map build and schedules a fresh one for reenable
+PASS: minimap off hides panel, root and camera
+PASS: reenabling restores visuals without resetting scan throttle each frame
+20 regression checks passed (engine doubles; in-game validation still required).

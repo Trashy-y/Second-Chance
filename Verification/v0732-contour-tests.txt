@@ -1,0 +1,143 @@
+PASS: source scanning and indexing finish before a costly display build can pause their progress
+PASS: ordinary cell completion coalesces into one coherent terrain publication
+PASS: cache backpressure always permits publication so waiting for all cells cannot deadlock
+PASS: interactable height cues distinguish above from below using physical anchor height
+PASS: nearby elevations keep neutral icons inside the six-metre band
+PASS: invalid target heights cannot produce a misleading directional height cue
+PASS: cutaway crossfade preserves total opacity through the feather instead of producing a dark ring
+PASS: cutaway keeps the upper center absent and restores the normal outer map opacity
+PASS: compact and expanded view states select close and overview zoom together
+PASS: north-up map arrow points correctly for every cardinal viewing direction
+PASS: arrow heading follows direction without depending on projection scale or zoom
+PASS: vertical-only or invalid aim keeps the previous usable arrow heading
+PASS: startup shows immediate local ground and the beam sector without revealing the future quarter
+PASS: clockwise sweep adds new terrain while earlier terrain remains mapped
+PASS: a complete sweep discovers each candidate direction
+PASS: leaving an area or reducing reveal radius never erases discoveries
+PASS: a long staged build cannot skip the angular sectors crossed between updates
+PASS: reenabling the map preserves knowledge without counting hidden rotations as new scans
+PASS: heading rotation maps the visible beam into the correct world direction
+PASS: invalid projection cannot reveal an arbitrary part of the map
+PASS: stage reset clears persistent radar discovery
+PASS: a new chest echo stays hidden before the beam reaches it
+PASS: a chest appears when the faster beam crosses its position
+PASS: interactable returns remain fully present during the brief hold before fading
+PASS: a pinged icon fades while the terrain remains independent
+PASS: an old interactable echo is culled after its trail expires
+PASS: the next rotation pings the same chest again
+PASS: frame intervals crossing the angular seam do not miss a ping
+PASS: an unobserved return is not fabricated from a fading angular sector
+PASS: invalid icon projection cannot create a radar return
+PASS: a reset clock clears a stale icon return instead of flashing it
+PASS: orthographic bounds include both projected horizontal extents
+PASS: degenerate bounds round outward at the sweep boundary
+PASS: reflected terrain transforms preserve conservative bounds
+PASS: affine bounds cover every corner of1000 skewed rotated and scaled projections without inflating the footprint
+PASS: optimized bounds never cull an original visible page across the complete radar rotation
+PASS: sweep reveals directly under the beam
+PASS: future quarter has not been revealed
+PASS: previous quarter fades behind the beam
+PASS: sweep wraps without discontinuity after a complete rotation
+PASS: shorter icon trail dims older returns before the next rotation
+PASS: fully faded terrain page is culled
+PASS: page intersecting beam is kept
+PASS: page surrounding player stays drawable
+PASS: conservative page extent keeps the entering edge
+PASS: small hills above and below the survivor have distinct colors
+PASS: seven-stop elevation hue progresses continuously from deep violet through blue/cyan/teal to lime/amber/coral
+PASS: floor and bright interactable gradients use identical hues at every relative elevation
+PASS: shared gradient preserves accepted nearby floor colors and saturates at the same outer height range
+PASS: frame capture ignores invalid intervals and warmup samples
+PASS: bounded frame capture stops exactly at its sample limit
+PASS: frame percentiles include the slow tail with nearest-rank statistics
+PASS: frame capture counts visible stall thresholds
+PASS: exported frame arrays cannot mutate captured samples
+PASS: incomplete capture cannot be reported as a valid benchmark
+PASS: a hillside height range across one cell cannot fabricate a ceiling
+PASS: paired hits in the same vertical column cut a confirmed overhead floor
+PASS: standing on the upper platform restores its surface
+PASS: a distant lower floor cannot cut unrelated terrain around the player
+PASS: an overhead column cannot cut the neighbouring slope corner
+PASS: roof cutaway preserves every square metre of an adjacent raised slope corner
+PASS: spatial cutaway still hides the confirmed overhead surface itself
+PASS: stage reset clears ceiling evidence
+PASS: all-elevation mode retains floors far below cliffs and above the player
+PASS: all-elevation mode cuts only a confirmed local roof and leaves other heights visible
+PASS: height gradient covers the entire elevation range without an overflow or missing band
+PASS: upper floors retain their entire solid area at exact height without hatch holes
+PASS: all lower floor area remains solid in the height-context view
+PASS: continuous exploration fills nearby cells across negative coordinates
+PASS: continuous exploration does not reveal distant terrain
+PASS: expanded reveal reaches terrain roughly 120m away on either side
+PASS: expanded reveal retains a circular boundary instead of uncovering distant diagonal corners
+PASS: ordinary movement leaves a continuous explored corridor
+PASS: teleports do not reveal the space between destinations
+PASS: invalid exploration cannot add cells
+PASS: stage reset clears continuous terrain exploration
+PASS: adjusted 256m reveal reaches terrain beyond the former radius
+PASS: unsorted radar discovery keeps exactly the same reveal footprint without repeated distance sorting
+PASS: exhausting a frame budget never publishes a partial terrain cell
+PASS: adjoining completed chunks retain every square metre across their common seam
+PASS: old completed geometry remains while its replacement is incomplete
+PASS: replacement swaps all cell faces together at their real elevation
+PASS: chunk filling preserves a genuine gap between separate terrain islands
+PASS: stage reset discards both completed and pending surfaces
+PASS: indexed cell completes within a small work budget regardless of thousands of distant faces
+PASS: enormous triangles retain exact coverage through the bounded common list
+PASS: wide nearby reveal retains completed cells instead of repeatedly evicting them
+PASS: icon projection maps texture coordinates to the correct panel quadrant
+PASS: expanding the map scales icon positions with the terrain
+PASS: cropped texture UVs keep map icons registered
+PASS: flipped texture UVs do not invert marker placement incorrectly
+PASS: icons behind the map camera are hidden
+PASS: icons near the border are hidden instead of shifted away from their world anchors
+PASS: invalid icon projections cannot enter the HUD
+PASS: native surface is clipped exactly at explored cell boundaries
+PASS: surface clipping preserves the source slope rather than flattening terrain
+PASS: cutaway clips crossing faces at the elevation window
+PASS: unexplored native geometry produces no filled surface
+PASS: invalid mesh positions are rejected by the surface clipper
+PASS: fallback coverage distinguishes stacked floors at the same horizontal position
+PASS: native triangle bounds do not fill holes outside the triangle
+PASS: unvisited stage has no known interactables
+PASS: nearby discovery handles negative world coordinates
+PASS: interactable discovery reaches the enlarged nearby terrain area
+PASS: distant scanner targets remain undiscovered
+PASS: an overhead chest is not discovered from far below
+PASS: standing still does not grow discovery storage
+PASS: discovery persists after leaving an area
+PASS: stage reset discards discovered volumes
+PASS: invalid positions cannot reveal terrain
+PASS: small radius leaves far interactables undiscovered
+PASS: increasing radius while stationary immediately reveals farther interactables
+PASS: reducing radius preserves already discovered interactables
+PASS: frontier discovery exactly matches full disks across diagonal movement, elevation, teleports and radius edits
+PASS: stage reset also resets frontier subtraction history
+PASS: flat platform keeps its four sides and removes its diagonal
+PASS: a right angle structure retains its shared corner edge
+PASS: stage reset removes old structure edges
+PASS: adjacent triangles form three closed elevation rings
+PASS: shared endpoints connect without duplicate closing vertex
+PASS: every point lies on an absolute 4m height plane
+PASS: exact-height triangle vertices do not punch gaps or add peak spikes
+PASS: restitching existing terrain is stable
+PASS: duplicate scans do not duplicate contour strokes
+PASS: overlapping wide and fine scans union into single continuous contours
+PASS: disconnected terrain islands never join across undiscovered space
+PASS: negative world heights retain correctly aligned levels
+PASS: sub-1.5m intersections are retained for stitching
+PASS: flat platforms do not receive fabricated contour layers
+PASS: unexplored triangle boundary remains an open path
+PASS: rounding preserves open endpoints
+PASS: rounding cannot drift between elevation levels
+PASS: invalid physics samples are rejected safely
+PASS: invalid contour spacing is rejected
+PASS: stage reset and spacing changes discard old topology
+PASS: extreme input obeys bounded segment budget
+PASS: display-scale simplification retains a closed curved hill with fewer vertices
+PASS: simplification preserves exact contour elevation
+PASS: simplification preserves open fog boundaries
+PASS: native topology joins without redundant overlap rebuilding
+PASS: curved multi-hill terrain produces continuous rings and open fog edges
+PASS: representative 96x96 terrain stays inside geometry budget
+142 contour checks passed. Synthetic terrain: 17064 triangles, 5901 segments, 28 paths, 18.33 ms (desktop .NET, not Unity).

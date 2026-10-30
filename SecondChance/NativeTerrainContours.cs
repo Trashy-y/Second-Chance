@@ -29,7 +29,7 @@ namespace SecondChance
         [Serializable]
         internal sealed class SourceDiagnostic
         {
-            public int id, triangles, floors, downward;
+            public int id, triangles, floors, downward, skippedEdgeFaces;
             public string name;
             public float determinant;
         }
@@ -189,7 +189,11 @@ namespace SecondChance
                 if(normal.y>0.01f) activeDiagnostic.floors++;
                 else if(normal.y< -0.01f) activeDiagnostic.downward++;
                 if (normal.y >= 0.35f) slicer.AddTriangle(Point(a0), Point(b0), Point(c0));
-                structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
+                // Only upward surfaces contribute floor boundaries. Processing
+                // underside and vertical triangles wastes weld/edge budget and
+                // adds interior wall seams; every upward floor stays intact.
+                if(normal.y>0.01f) structureEdges.AddTriangle(Point(a0),Point(b0),Point(c0));
+                else activeDiagnostic.skippedEdgeFaces++;
                 if (normal.y>0.01f && activeFaces.Count<100000)
                     activeFaces.Add(new SurfaceChunkCache.Face(Point(a0),Point(b0),Point(c0)));
                 if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
