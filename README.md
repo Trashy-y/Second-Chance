@@ -1,4 +1,4 @@
-> **Beginner onboarding / November 5, 2026:** Read [COMPLETE-BEGINNER-HANDOFF.md](COMPLETE-BEGINNER-HANDOFF.md) for the full mod explanation, verified PC paths, current v0.7.32 status, build/install/restore instructions and unresolved work. The v0.7.30 description below is historical; its separate F9/F11 behavior and distribution advice are superseded by that guide. Development remains paused.
+> **AI agent entry point / November 5, 2026:** Read [AI-AGENT-HANDOFF.md](AI-AGENT-HANDOFF.md) for current v0.7.32 state, paths, constraints, build/deployment, evidence and remaining tasks. The v0.7.30 description below is historical; its separate F9/F11 behavior and distribution advice are superseded. Development remains paused.
 
 # Second Chance v0.7.30 — north-up floors / shared elevation gradient
 

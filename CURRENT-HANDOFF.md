@@ -1,4 +1,4 @@
-> **November 5, 2026 documentation update:** Start with [COMPLETE-BEGINNER-HANDOFF.md](COMPLETE-BEGINNER-HANDOFF.md) for beginner onboarding, verified paths, current on-disk configuration/save differences, build/install/restore procedures and remaining tasks. Then read POLISH-HANDOFF.md for detailed historical test evidence. No development, game testing or deployment was resumed for this documentation update. Older game/save/automation states below are historical.
+> **November 5, 2026 documentation update:** Start with [AI-AGENT-HANDOFF.md](AI-AGENT-HANDOFF.md). It consolidates current state, paths, constraints, build/deployment, evidence and next tasks for the next agent. Older game/save/automation states below are historical. This documentation update does not resume development or testing.
 
 # LATEST CHECKPOINT — v0.7.32 weekly-quota pause
 
