@@ -1,3 +1,5 @@
+> **November 5, 2026 documentation update:** Start with [COMPLETE-BEGINNER-HANDOFF.md](COMPLETE-BEGINNER-HANDOFF.md) for beginner onboarding, verified paths, current on-disk configuration/save differences, build/install/restore procedures and remaining tasks. Then read POLISH-HANDOFF.md for detailed historical test evidence. No development, game testing or deployment was resumed for this documentation update. Older game/save/automation states below are historical.
+
 # LATEST CHECKPOINT — v0.7.32 weekly-quota pause
 
 Read **POLISH-HANDOFF.md** first. Human explicitly chose pause at the weekly10%remaining safeguard on October29,2026around22:14Eastern. Source/candidate/installed32; five-stage stationary simulations saved, expandedAbyssalperformance and stage1ProperSavecheckpoint limitation unresolved. NEWpolishgoal remains incomplete. One-shot continuation deleted after firing; no next run scheduled. Older instructions below are history and do not supersede the latest handoff.
