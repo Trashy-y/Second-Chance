@@ -27,6 +27,20 @@ namespace SecondChance
         private readonly Material[] materials;
         public int PageCount=>pages.Count;
         public int PendingPages=>dirty.Count;
+        // Direction toward the (orthographic, fixed-pitch) map camera in page
+        // space. Each face is emitted once, wound to face this direction. This
+        // shows exactly the side the former duplicated back-to-back pair
+        // showed, including steep slopes seen from behind, at half the cost.
+        private float viewX,viewY=1,viewZ;
+        public void SetViewDirection(float x,float y,float z)
+        {
+            float length=(float)Math.Sqrt(x*x+y*y+z*z);
+            if(!(length>1e-6f)) return;
+            x/=length;y/=length;z/=length;
+            if(Math.Abs(x-viewX)+Math.Abs(y-viewY)+Math.Abs(z-viewZ)<1e-4f) return;
+            viewX=x;viewY=y;viewZ=z;
+            foreach(var key in cells.Keys) dirty.Add(PageKey(key.Item1,key.Item2));
+        }
         public MinimapSurfaceRenderer(Transform parent,Material[] palette)
         {
             root=new GameObject("SecondChanceCachedTerrainCells");root.transform.SetParent(parent,false);
@@ -138,13 +152,15 @@ namespace SecondChance
             Vector3 cross=Vector3.Cross(b-a,c-a);
             if(cross.x*cross.x+cross.y*cross.y+cross.z*cross.z<1e-12f)return;
             Vector3 normal=cross.normalized;int first=vertices.Count;
-            vertices.Add(Scale(a,cell.Scale,cell.VerticalScale));
-            vertices.Add(Scale(b,cell.Scale,cell.VerticalScale));
-            vertices.Add(Scale(c,cell.Scale,cell.VerticalScale));
+            Vector3 sa=Scale(a,cell.Scale,cell.VerticalScale),sb=Scale(b,cell.Scale,cell.VerticalScale),sc=Scale(c,cell.Scale,cell.VerticalScale);
+            vertices.Add(sa);vertices.Add(sb);vertices.Add(sc);
+            // Lighting keeps the source normal, as the duplicated pair did.
             for(int i=0;i<3;i++){normals.Add(normal);uvs.Add(Vector2.zero);}
+            // Facing is decided in page space (after the positive axis scale).
+            Vector3 scaled=Vector3.Cross(sb-sa,sc-sa);
             var list=triangles[band];
-            list.Add(first);list.Add(first+1);list.Add(first+2);
-            list.Add(first+2);list.Add(first+1);list.Add(first);
+            if(scaled.x*viewX+scaled.y*viewY+scaled.z*viewZ>=0){list.Add(first);list.Add(first+1);list.Add(first+2);}
+            else {list.Add(first+2);list.Add(first+1);list.Add(first);}
         }
         private static Vector3 Scale(Vector3 p,float horizontal,float vertical)=>new Vector3(p.x*horizontal,p.y*vertical,p.z*horizontal);
         private static void Destroy(Page page) {if(page.Object) UnityEngine.Object.Destroy(page.Object);if(page.Mesh) UnityEngine.Object.Destroy(page.Mesh);}

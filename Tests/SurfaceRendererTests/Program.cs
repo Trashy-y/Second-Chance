@@ -31,7 +31,7 @@ class Program {
   renderer.Begin();renderer.Submit(0,0,null,0,0.05f,MapElevation.VerticalScale);renderer.Submit(4,0,faces,0,0.05f,MapElevation.VerticalScale);renderer.End();
   Check(Mesh.Uploads==uploads && !Mesh.All[0].destroyed,"pending source replacements retain the prior complete cell");
   renderer.Begin();renderer.Submit(0,0,faces,20,0.05f,MapElevation.VerticalScale);renderer.Submit(4,0,faces,0,0.05f,MapElevation.VerticalScale);renderer.End();
-  Check(Mesh.Uploads==uploads+1 && Mesh.All[0].Triangles[0].Length==96000 && MeshRenderer.All[0].sharedMaterials[0]==palette[MapElevation.FillMaterial+MapElevation.Band(-20)],"height-band changes update only the affected cell at unchanged world anchors");
+  Check(Mesh.Uploads==uploads+1 && Mesh.All[0].Triangles[0].Length==48000 && MeshRenderer.All[0].sharedMaterials[0]==palette[MapElevation.FillMaterial+MapElevation.Band(-20)],"height-band changes update only the affected cell at unchanged world anchors");
   renderer.Begin();renderer.Submit(0,0,faces,20,0.05f,MapElevation.VerticalScale);renderer.End();
   Check(Mesh.All[1].destroyed && !Mesh.All[0].destroyed,"cells outside the active view are released without dropping retained cells");
   renderer.Show(false);Check(!GameObject.All.First().activeSelf,"classic mode hides the separate native-fill root");
@@ -39,7 +39,7 @@ class Program {
   var deep=new[]{new NativeTerrainContours.Face{A=new(0,-160,0),B=new(12,-160,0),C=new(0,-160,12)}};
   renderer.Submit(2,0,deep,0,0.05f,MapElevation.VerticalScale);renderer.End();
   Check(Mesh.All.Single(m=>!m.destroyed).Vertices[0].y==-160*MapElevation.VerticalScale,"deep floor retains the same compressed height transform as map icon projection");
-  Check(Mesh.All.Single(m=>!m.destroyed).Triangles[0].Length==6,"deep floor receives the lowest gradient band without being discarded");
+  Check(Mesh.All.Single(m=>!m.destroyed).Triangles[0].Length==3,"deep floor receives the lowest gradient band without being discarded, as one camera-facing triangle");
   renderer.Clear();Check(Mesh.All.All(m=>m.destroyed),"stage cleanup releases every owned cell mesh");
   Mesh.All.Clear();MeshRenderer.All.Clear();Mesh.Uploads=0;
   var grouped=new MinimapSurfaceRenderer(new Transform(),palette);
@@ -88,7 +88,7 @@ class Program {
    for(int sub=0;sub<slopeMesh.subMeshCount;sub++){
     if(Array.IndexOf(palette,slopeMaterials[sub])!=MapElevation.FillMaterial+expected)continue;
     var indices=slopeMesh.Triangles[sub];
-    for(int i=0;i<indices.Length;i+=6){
+    for(int i=0;i<indices.Length;i+=3){
      var a=slopeMesh.Vertices[indices[i]];var b=slopeMesh.Vertices[indices[i+1]];var c=slopeMesh.Vertices[indices[i+2]];
      hit |= SurfaceClipper.Covers(new(a.x,a.y,a.z),new(b.x,b.y,b.z),new(c.x,c.y,c.z),new(x,x*2,z));
     }
@@ -122,6 +122,31 @@ class Program {
   Check(areasPreserved && sourcePreserved,"1000 varied steep and negative-height slopes preserve complete area and exact source surfaces");
   Check(colorsCorrect,"all clipped vertices stay inside their actual color band across varied player elevations");
   varied.Clear();
+  // Single-sided emission: every face is wound toward the map camera.
+  Mesh.All.Clear();MeshRenderer.All.Clear();
+  var facing=new MinimapSurfaceRenderer(new Transform(),palette);
+  static float Toward(Mesh m,int sub,int t,float vx,float vy,float vz){
+   var idx=m.Triangles[sub];var a=m.Vertices[idx[t]];var b=m.Vertices[idx[t+1]];var c=m.Vertices[idx[t+2]];
+   var n=Vector3.Cross(b-a,c-a);return n.x*vx+n.y*vy+n.z*vz;}
+  var upWound=new NativeTerrainContours.Face{A=new(0,0,0),B=new(0,0,12),C=new(12,0,0)};
+  var downWound=new NativeTerrainContours.Face{A=new(0,0,0),B=new(12,0,0),C=new(0,0,12)};
+  facing.Begin();facing.Submit(0,0,new[]{upWound,downWound},0,1,1);facing.End();
+  var flat=Mesh.All.Single();
+  Check(flat.Triangles[0].Length==6 && Toward(flat,0,0,0,1,0)>0 && Toward(flat,0,3,0,1,0)>0,"flat floors are emitted once each and wound toward an overhead camera regardless of source winding");
+  // Steep slope facing north (+Z), away from the south-side tilted map camera.
+  var north=new NativeTerrainContours.Face{A=new(0,0,0),B=new(12,0,0),C=new(0,20,-4)};
+  facing.Begin();facing.Submit(0,0,new[]{north},0,1,1);facing.End();
+  int uploadsBeforeView=Mesh.Uploads;
+  facing.SetViewDirection(0,28,-24);
+  facing.Begin();facing.Submit(0,0,new[]{north},0,1,1);facing.End();
+  var steep=Mesh.All.Single(m=>!m.destroyed);
+  Check(Mesh.Uploads==uploadsBeforeView+1,"a changed camera direction re-uploads otherwise unchanged pages");
+  bool allToward=true;
+  for(int sub=0;sub<steep.subMeshCount;sub++)for(int t=0;t<steep.Triangles[sub].Length;t+=3)allToward&=Toward(steep,sub,t,0,28,-24)>=0;
+  Check(allToward,"steep slopes seen from behind stay visible: their single triangle faces the tilted camera");
+  facing.Begin();facing.Submit(0,0,new[]{north},0,1,1);facing.End();
+  Check(Mesh.Uploads==uploadsBeforeView+1,"an unchanged camera direction keeps cached pages");
+  facing.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }
 }

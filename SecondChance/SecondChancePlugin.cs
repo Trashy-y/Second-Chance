@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.32";
+        public const string PluginVersion = "0.7.33";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -65,6 +65,9 @@ namespace SecondChance
         private RenderTexture _minimapTexture;
         private readonly MinimapRouteWindow _minimapRouteWindow = new MinimapRouteWindow();
         private bool _minimapRouteFailed;
+        // Map cameras redraw only when the pivot, zoom or scene changed.
+        private readonly MinimapRenderGate _minimapRenderGate = new MinimapRenderGate();
+        private int _minimapSceneVersion;
 
         private GameObject _minimapSceneRoot;
         private Transform _minimapRotationPivot;
@@ -882,10 +885,17 @@ namespace SecondChance
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value,
                         null,sweep);
+                    // Terrain textures persist between renders. Icons, arrow and
+                    // pulse are UI and still update every frame regardless.
+                    if (Input.anyKeyDown) _minimapRenderGate.Invalidate();
+                    Vector3 pivot = _minimapTranslationPivot ? _minimapTranslationPivot.localPosition : Vector3.zero;
+                    bool redraw = _minimapRenderGate.ShouldRender(pivot.x, pivot.y, pivot.z,
+                        _minimapCamera.orthographicSize, _minimapSceneVersion, Time.unscaledTime, 0.001f);
+                    _minimapCamera.enabled = redraw;
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
-                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle); }
+                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle, redraw); }
                         catch (System.Exception ex)
                         {
                             _minimapRouteFailed = true;
@@ -893,6 +903,13 @@ namespace SecondChance
                             Logger.LogWarning("[MINIMAP] Local route view unavailable; using ordinary map. " + ex);
                         }
                     }
+                }
+                else
+                {
+                    // Without a living body nothing gates the map; keep the
+                    // previous every-frame behavior.
+                    _minimapCamera.enabled = true;
+                    _minimapRenderGate.Invalidate();
                 }
             }
             catch(System.Exception ex)
@@ -995,6 +1012,8 @@ namespace SecondChance
         // entirely by Update while Minimap/Enabled is false.
         private void ApplyMinimapRuntimeState(bool enabled)
         {
+            // Called every frame while enabled; only a real transition invalidates.
+            if (enabled != _minimapRuntimeActive) { _minimapSceneVersion++; _minimapRenderGate.Invalidate(); }
             if (!enabled) {CancelMinimapBuild();_nativeTerrainContours.PauseDiscovery();}
             if (_minimapPanelObject)
                 _minimapPanelObject.SetActive(enabled);
@@ -1852,6 +1871,7 @@ namespace SecondChance
         private float _minimapFloorEmission=0.25f;
         private void ApplyMinimapVisualStyle()
         {
+            _minimapSceneVersion++;
             Color[] colors = _minimapHolographicStyle
                 ? MinimapHolographicPalette : _minimapClassicPalette;
             for (int i = 0; i < _minimapTerrainMaterials.Length; i++)
@@ -3128,6 +3148,7 @@ namespace SecondChance
         private void AdvanceMinimapBuild()
         {
             if (_minimapBuild == null) return;
+            _minimapSceneVersion++; // A build step may change any map mesh.
             float start = Time.realtimeSinceStartup;
             bool more;
             do { more = _minimapBuild.MoveNext(); }
@@ -3230,6 +3251,7 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
+                _minimapSurfaceRenderer.SetView(_minimapCamera);
                 _minimapSurfaceRenderer.Begin();
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
                     (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
@@ -4264,6 +4286,7 @@ namespace SecondChance
             public string equipmentAnchor;
             public float routeProjectionError;
             public double routeAverageRenderMilliseconds;
+            public int mapRendersGated, mapRendersSkipped, routeRendersSkipped;
             public FloorProbe[] floorProbes;
             public string[] currencyHierarchy;
             public Vector3[] points;
@@ -4397,6 +4420,9 @@ namespace SecondChance
                     pendingTerrainRenderPages=_instance._minimapSurfaceRenderer?.PendingPages??0,
                     routeProjectionError=_instance._minimapRouteWindow.ProjectionError,
                     routeAverageRenderMilliseconds=_instance._minimapRouteWindow.AverageRenderMilliseconds,
+                    mapRendersGated=_instance._minimapRenderGate.Rendered,
+                    mapRendersSkipped=_instance._minimapRenderGate.Skipped,
+                    routeRendersSkipped=_instance._minimapRouteWindow.SkippedRenders,
                     terrainSources=_instance._nativeTerrainContours.Diagnostics(),
                     sourceFaces=_instance._nativeTerrainContours.SourceFaces,
                     sourceEvictions=_instance._nativeTerrainContours.Evictions,

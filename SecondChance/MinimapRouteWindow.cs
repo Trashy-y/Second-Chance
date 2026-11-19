@@ -18,13 +18,17 @@ namespace SecondChance
         public double AverageRenderMilliseconds => renderCount == 0 ? 0 : renderTotal / renderCount;
         public float ProjectionError { get; private set; }
 
-        public void Render(Camera source, RawImage panel, Transform scene, float heightScale, bool show)
+        public int SkippedRenders { get; private set; }
+        // redraw=false reuses the last texture: the caller has established that
+        // the source camera, scene pivot and scene contents are unchanged.
+        public void Render(Camera source, RawImage panel, Transform scene, float heightScale, bool show, bool redraw = true)
         {
-            if(mainImage!=panel){if(mainImage)mainImage.SetCutaway(0);mainImage=panel as MinimapSweepImage;}
+            if(mainImage!=panel){if(mainImage)mainImage.SetCutaway(0);mainImage=panel as MinimapSweepImage;redraw=true;}
             if (image) image.gameObject.SetActive(show);
             if (!show) {if(mainImage)mainImage.SetCutaway(0);return;}
             if (!camera)
             {
+                redraw = true;
                 var obj = new GameObject("SecondChanceRouteCamera");
                 obj.transform.SetParent(scene, false);
                 camera = obj.AddComponent<Camera>();
@@ -46,9 +50,18 @@ namespace SecondChance
                 rect.anchorMax = Vector2.one * ((1f + Fraction) * 0.5f);
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
             }
-            image.SweepEnabled=panel is MinimapSweepImage sweep && sweep.SweepEnabled;
-            image.Opacity=panel.color.a;
-            image.SetVerticesDirty();
+            // The overlay mesh depends only on the sweep flag, opacity and (while
+            // sweeping) the clock. Dirtying it every frame rebuilt the HUD canvas
+            // batch each frame for no visible change.
+            bool sweepEnabled=panel is MinimapSweepImage sweep && sweep.SweepEnabled;
+            float opacity=panel.color.a;
+            if (sweepEnabled || image.SweepEnabled!=sweepEnabled || image.Opacity!=opacity)
+            {
+                image.SweepEnabled=sweepEnabled;
+                image.Opacity=opacity;
+                image.SetVerticesDirty();
+            }
+            if (!redraw) { SkippedRenders++; if(mainImage)mainImage.SetCutaway(Fraction); return; }
             camera.CopyFrom(source);
             // The local view must not paint the main map's dark backing into
             // its feathered edge when no clipped floor is present.
@@ -89,7 +102,7 @@ namespace SecondChance
             if (image) Object.Destroy(image.gameObject);
             if (texture) { texture.Release(); Object.Destroy(texture); }
             camera = null; image = null; texture = null;
-            renderTotal = 0; renderCount = 0; ProjectionError = 0;
+            renderTotal = 0; renderCount = 0; ProjectionError = 0; SkippedRenders = 0;
         }
     }
 

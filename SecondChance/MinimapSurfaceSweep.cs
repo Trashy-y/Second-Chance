@@ -4,6 +4,17 @@ namespace SecondChance
     internal sealed partial class MinimapSurfaceRenderer
     {
         public int SweepVisiblePages {get;private set;}
+        // Express the camera direction in page space so face winding can be
+        // chosen there. InverseTransformVector includes ancestor scale, which
+        // is what facing requires; a mirrored ancestor reverses winding.
+        public void SetView(Camera camera)
+        {
+            if(!camera || !root) return;
+            Vector3 local=root.transform.InverseTransformVector(-camera.transform.forward);
+            Vector3 s=root.transform.lossyScale;
+            if(s.x*s.y*s.z<0) local=-local;
+            SetViewDirection(local.x,local.y,local.z);
+        }
         public void UpdateSweep(Camera camera,bool enabled)
         {
             SweepVisiblePages=0;

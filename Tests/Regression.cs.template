@@ -97,6 +97,9 @@ public sealed class TestPlugin : MonoBehaviour {
     bool _minimapRuntimeActive, _minimapDisabledAfterError, _minimapMeshDirty;
     IEnumerator<int> _minimapBuild;
     float _nextMinimapVisualRefreshTime, _nextMinimapScanTime;
+    sealed class RenderGate { public int Invalidations; public void Invalidate() { Invalidations++; } }
+    readonly RenderGate _minimapRenderGate = new();
+    int _minimapSceneVersion;
     /* ACTUAL METHODS */
     static int checks;
     static void Check(bool result, string name) {
@@ -158,7 +161,9 @@ public sealed class TestPlugin : MonoBehaviour {
         Check(p._minimapBuild==null && buildDisposed && p._minimapMeshDirty,
             "disabling disposes an unfinished map build and schedules a fresh one for reenable");
         Check(!p._minimapPanelObject.activeSelf && !p._minimapSceneRoot.activeSelf && !p._minimapCamera.enabled, "minimap off hides panel, root and camera");
+        int invalidationsBefore = p._minimapRenderGate.Invalidations;
         p.ApplyMinimapRuntimeState(true); p._nextMinimapScanTime = 42; p.ApplyMinimapRuntimeState(true);
+        Check(p._minimapRenderGate.Invalidations == invalidationsBefore + 1, "per-frame reenable calls invalidate the map render gate only on the real transition");
         Check(p._minimapPanelObject.activeSelf && p._minimapSceneRoot.activeSelf && p._minimapCamera.enabled && p._nextMinimapScanTime == 42 && p._nextMinimapVisualRefreshTime == 0 && p._minimapMeshDirty && !p._minimapDisabledAfterError, "reenabling restores visuals without resetting scan throttle each frame");
         Console.WriteLine($"{checks} regression checks passed (engine doubles; in-game validation still required).");
     }
