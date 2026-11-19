@@ -7,7 +7,22 @@ namespace SecondChance
     {
         public const int Bands=13;
         public const int FillMaterial=21, ContourMaterial=FillMaterial+Bands;
-        public const int MaterialCount=ContourMaterial+Bands;
+        // Same hues, darker: floors on a stacked level other than the survivor's.
+        public const int DimFillMaterial=ContourMaterial+Bands;
+        public const int MaterialCount=DimFillMaterial+Bands;
+        public const float DimValue=0.38f;
+        public const int SurvivorBand=Bands/2; // |relative height| < 4m.
+        // Readability: the survivor's own height reads brightest; neighbours
+        // stay clear; distant heights recede. Hue (height) is unchanged.
+        // Returns (color value multiplier, emission multiplier).
+        public static (float Value,float Emission) Emphasis(int band)
+        {
+            int distance=Math.Abs(band-SurvivorBand);
+            return distance==0?(1.25f,3.2f):distance==1?(1f,1.4f):distance==2?(0.8f,0.6f):(0.62f,0.3f);
+        }
+        public static bool IsFill(int material)=>material>=FillMaterial && material<ContourMaterial;
+        public static bool IsContour(int material)=>material>=ContourMaterial && material<DimFillMaterial;
+        public static bool IsDimFill(int material)=>material>=DimFillMaterial && material<MaterialCount;
         public const float VerticalScale=0.06f;
         private static readonly float[] boundaries={-96,-60,-36,-20,-10,-4,4,10,20,36,60,96};
         private static readonly float[] heights={0,4,10,20,36,60,96};

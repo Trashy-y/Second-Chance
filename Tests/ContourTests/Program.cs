@@ -24,7 +24,7 @@ class Program
     {
         if(args.Length>0 && args[0]=="--cache-pressure") {CachePressureTests.Run();return;}
         if(args.Length>0 && args[0]=="--discovery-profile") {DiscoveryProfile.Run();return;}
-        MapPresentationTests.Run(Check);RadarDiscoveryTests.Run(Check);RadarIconEchoTests.Run(Check);RenderGateTests.Run(Check);
+        MapPresentationTests.Run(Check);RadarDiscoveryTests.Run(Check);RadarIconEchoTests.Run(Check);RenderGateTests.Run(Check);WalkableLayerTests.Run(Check);ReadabilityTests.Run(Check);
         Check(Math.Abs(ProjectedBounds.Radius(2,0,0,3,0,0)-Math.Sqrt(13))<0.00002,
             "orthographic bounds include both projected horizontal extents");
         Check(ProjectedBounds.Radius(0,0,0,0,0,0)>0,

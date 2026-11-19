@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.33";
+        public const string PluginVersion = "0.7.35";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -469,6 +469,7 @@ namespace SecondChance
             _minimapRevealRadius = Config.Bind("Minimap", "RevealRadiusMeters", 256f,
                 new ConfigDescription("Persistent terrain and interactable reveal radius. [ decreases / ] increases by 64m while the map is enabled. F9 changes visible zoom.",
                     new AcceptableValueRange<float>(64f,512f)));
+            BindWalkableLayerConfig();
             _minimapRadiusDecreaseKey = Config.Bind("Minimap","RadiusDecreaseKey",KeyCode.LeftBracket,"Decrease reveal radius by 64m.");
             _minimapRadiusIncreaseKey = Config.Bind("Minimap","RadiusIncreaseKey",KeyCode.RightBracket,"Increase reveal radius by 64m.");
             _minimapToggleKey = Config.Bind(
@@ -1652,7 +1653,7 @@ namespace SecondChance
 
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
-            _minimapRawImage.color=new Color(1f,1f,1f,0.62f);
+            _minimapRawImage.color=new Color(1f,1f,1f,_minimapOpacity!=null?_minimapOpacity.Value:0.9f);
             var pulseMask=new GameObject("SecondChanceRadarPulseMask",typeof(RectTransform),typeof(RectMask2D));
             var maskRect=pulseMask.GetComponent<RectTransform>();maskRect.SetParent(rawRect,false);
             maskRect.anchorMin=Vector2.zero;maskRect.anchorMax=Vector2.one;maskRect.offsetMin=Vector2.zero;maskRect.offsetMax=Vector2.zero;
@@ -1883,12 +1884,17 @@ namespace SecondChance
                     material.color = tint;
                     // Same proven shader; optional supported emission keeps contour
                     // cores readable without introducing another shader lookup.
-                    bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || i>=MapElevation.ContourMaterial);
-                    bool floor = _minimapHolographicStyle && i>=MapElevation.FillMaterial && i<MapElevation.ContourMaterial;
+                    bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || MapElevation.IsContour(i));
+                    bool floor = _minimapHolographicStyle && MapElevation.IsFill(i);
+                    bool dim = _minimapHolographicStyle && MapElevation.IsDimFill(i);
                     if (material.HasProperty("_EmColor"))
-                        material.SetColor("_EmColor", contour || floor ? tint : Color.black);
+                        material.SetColor("_EmColor", contour || floor || dim ? tint : Color.black);
+                    // Fills glow most at the survivor's own height so "where am I"
+                    // reads at a glance; other levels' fills barely glow.
+                    float emphasis = floor || dim ? MapElevation.Emphasis(i - (floor ? MapElevation.FillMaterial : MapElevation.DimFillMaterial)).Emission : 1f;
                     if (material.HasProperty("_EmPower"))
-                        material.SetFloat("_EmPower", contour ? 1f : floor ? _minimapFloorEmission : 0f);
+                        material.SetFloat("_EmPower", contour ? 1f : floor ? _minimapFloorEmission * emphasis :
+                            dim ? _minimapFloorEmission * 0.25f : 0f);
                 }
             }
             if (_minimapRadarObject)
@@ -1897,11 +1903,13 @@ namespace SecondChance
 
         private static Color ElevationColor(int material)
         {
-            bool contour=material>=MapElevation.ContourMaterial;
-            int band=material-(contour?MapElevation.ContourMaterial:MapElevation.FillMaterial);
+            bool contour=MapElevation.IsContour(material);
+            bool dim=MapElevation.IsDimFill(material);
+            int band=material-(contour?MapElevation.ContourMaterial:dim?MapElevation.DimFillMaterial:MapElevation.FillMaterial);
             float t=band/(float)(MapElevation.Bands-1);
             var tint=MapElevation.Tint(t,contour);
-            return new Color(tint.R,tint.G,tint.B,1f);
+            float value=(dim?MapElevation.DimValue:1f)*(contour?1f:MapElevation.Emphasis(band).Value);
+            return new Color(Mathf.Min(1f,tint.R*value),Mathf.Min(1f,tint.G*value),Mathf.Min(1f,tint.B*value),1f);
         }
 
         // Range guides are a separate, tiny mesh; their vertices never get
@@ -2944,6 +2952,7 @@ namespace SecondChance
         {
             CancelMinimapBuild();
             _minimapSurfaceRenderer?.Clear();
+            ClearWalkableLayers();
             _minimapInteractables.Clear();
             _minimapRouteWindow.Clear();
             _minimapStructureSegments = 0;
@@ -3252,6 +3261,7 @@ namespace SecondChance
             {
                 _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
                 _minimapSurfaceRenderer.SetView(_minimapCamera);
+                UpdateWalkableLayers(playerPosition);
                 _minimapSurfaceRenderer.Begin();
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
                     (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
@@ -4287,6 +4297,7 @@ namespace SecondChance
             public float routeProjectionError;
             public double routeAverageRenderMilliseconds;
             public int mapRendersGated, mapRendersSkipped, routeRendersSkipped;
+            public int floorLayerNodes, floorLayerStackedColumns, floorLayerDimmedFaces;
             public FloorProbe[] floorProbes;
             public string[] currencyHierarchy;
             public Vector3[] points;
@@ -4423,6 +4434,9 @@ namespace SecondChance
                     mapRendersGated=_instance._minimapRenderGate.Rendered,
                     mapRendersSkipped=_instance._minimapRenderGate.Skipped,
                     routeRendersSkipped=_instance._minimapRouteWindow.SkippedRenders,
+                    floorLayerNodes=_instance._walkableLayers.NodeCount,
+                    floorLayerStackedColumns=_instance._walkableLayers.StackedColumns,
+                    floorLayerDimmedFaces=_instance._minimapSurfaceRenderer?.DimmedFaces??0,
                     terrainSources=_instance._nativeTerrainContours.Diagnostics(),
                     sourceFaces=_instance._nativeTerrainContours.SourceFaces,
                     sourceEvictions=_instance._nativeTerrainContours.Evictions,

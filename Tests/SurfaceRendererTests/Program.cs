@@ -147,6 +147,26 @@ class Program {
   facing.Begin();facing.Submit(0,0,new[]{north},0,1,1);facing.End();
   Check(Mesh.Uploads==uploadsBeforeView+1,"an unchanged camera direction keeps cached pages");
   facing.Clear();
+  // Off-layer faces use the dimmed fill of the same band; only flag changes re-upload.
+  Mesh.All.Clear();MeshRenderer.All.Clear();
+  var layered=new MinimapSurfaceRenderer(new Transform(),palette);
+  bool dimUpper=true;layered.OffLayer=(x,y,z)=>dimUpper && y>10;
+  var lower=new NativeTerrainContours.Face{A=new(0,0,0),B=new(0,0,12),C=new(12,0,0)};
+  var upper=new NativeTerrainContours.Face{A=new(0,15,0),B=new(0,15,12),C=new(12,15,0)};
+  void Layered(){layered.Begin();layered.Submit(0,0,new[]{lower,upper},0,1,1);layered.End();}
+  Layered();
+  var layeredMats=MeshRenderer.All.Single().sharedMaterials;
+  Check(layered.DimmedFaces==1 && layeredMats.Contains(palette[MapElevation.FillMaterial+MapElevation.Band(0)]) &&
+   layeredMats.Contains(palette[MapElevation.DimFillMaterial+MapElevation.Band(15)]) &&
+   !layeredMats.Contains(palette[MapElevation.FillMaterial+MapElevation.Band(15)]),"a stacked level other than the survivor's uses its band's dimmed fill");
+  int layeredUploads=Mesh.Uploads;Layered();
+  Check(Mesh.Uploads==layeredUploads,"unchanged floor-layer assignment keeps the cached page");
+  dimUpper=false;Layered();
+  Check(Mesh.Uploads==layeredUploads+1 && layered.DimmedFaces==0 &&
+   MeshRenderer.All.Single().sharedMaterials.Contains(palette[MapElevation.FillMaterial+MapElevation.Band(15)]),"changing floors restores full color to the newly current level");
+  layered.Begin();layered.End();
+  Check(layered.DimmedFaces==0,"released cells release their dimmed-face count");
+  layered.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }
 }

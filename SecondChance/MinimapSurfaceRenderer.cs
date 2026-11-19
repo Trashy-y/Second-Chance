@@ -11,6 +11,7 @@ namespace SecondChance
         private sealed class Cell
         {
             public NativeTerrainContours.Face[] Faces;
+            public bool[] OffLayer; // Per face: on a stacked level other than the survivor's.
             public ulong Stamp;
             public float PlayerY,Scale,VerticalScale;
         }
@@ -20,7 +21,12 @@ namespace SecondChance
         private readonly HashSet<(int,int)> touched=new HashSet<(int,int)>(),dirty=new HashSet<(int,int)>();
         private readonly List<Vector3> vertices=new List<Vector3>(),normals=new List<Vector3>();
         private readonly List<Vector2> uvs=new List<Vector2>();
-        private readonly List<int>[] triangles=new List<int>[MapElevation.Bands];
+        // Bands 0..12 are ordinary fills; 13..25 the dimmed off-layer fills.
+        private readonly List<int>[] triangles=new List<int>[MapElevation.Bands*2];
+        // World-space point -> true when it lies on another stacked walkable
+        // level. Null disables layer dimming entirely.
+        public Func<float,float,float,bool> OffLayer;
+        public int DimmedFaces {get;private set;}
         private readonly Dictionary<int,Material[]> materialSets=new Dictionary<int,Material[]>();
         private readonly SurfaceClipper bandClipper=new SurfaceClipper();
         private readonly GameObject root;
@@ -44,8 +50,13 @@ namespace SecondChance
         public MinimapSurfaceRenderer(Transform parent,Material[] palette)
         {
             root=new GameObject("SecondChanceCachedTerrainCells");root.transform.SetParent(parent,false);
-            materials=new Material[MapElevation.Bands];
-            for(int i=0;i<MapElevation.Bands;i++) {materials[i]=palette[MapElevation.FillMaterial+i];triangles[i]=new List<int>();}
+            materials=new Material[MapElevation.Bands*2];
+            for(int i=0;i<MapElevation.Bands;i++)
+            {
+                materials[i]=palette[MapElevation.FillMaterial+i];
+                materials[MapElevation.Bands+i]=palette[MapElevation.DimFillMaterial+i];
+            }
+            for(int i=0;i<triangles.Length;i++) triangles[i]=new List<int>();
         }
         public void Show(bool value) {if(root) root.SetActive(value);}
         public void Begin() {touched.Clear();}
@@ -58,11 +69,20 @@ namespace SecondChance
             var key=(x,z);touched.Add(key);
             if(faces==null) return;
             if(faces.Count==0)
-            {if(cells.Remove(key)) dirty.Add(PageKey(x,z));return;}
+            {if(Remove(key)) dirty.Add(PageKey(x,z));return;}
             ulong stamp=Mix(Mix(14695981039346656037UL,scale.GetHashCode()),verticalScale.GetHashCode());
-            foreach(var face in faces)
+            var off=OffLayer==null?null:new bool[faces.Count];
+            for(int index=0;index<faces.Count;index++)
             {
+                var face=faces[index];
                 stamp=MixPoint(MixPoint(MixPoint(stamp,face.A),face.B),face.C);
+                if(off!=null)
+                {
+                    // Classify by centroid; the flag joins the stamp so only cells
+                    // whose layer assignment changed are rebuilt.
+                    off[index]=OffLayer((face.A.x+face.B.x+face.C.x)/3f,(face.A.y+face.B.y+face.C.y)/3f,(face.A.z+face.B.z+face.C.z)/3f);
+                    if(off[index])stamp=Mix(stamp,0x5A5A);
+                }
                 int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-playerY);
                 int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-playerY);
                 stamp=Mix(Mix(stamp,low),high);
@@ -73,8 +93,16 @@ namespace SecondChance
             if(cells.TryGetValue(key,out var cell) && cell.Stamp==stamp) return;
             var copy=new NativeTerrainContours.Face[faces.Count];
             for(int i=0;i<copy.Length;i++) copy[i]=faces[i];
-            cells[key]=new Cell {Faces=copy,Stamp=stamp,PlayerY=playerY,Scale=scale,VerticalScale=verticalScale};
+            if(cells.TryGetValue(key,out var replaced)) DimmedFaces-=Count(replaced.OffLayer);
+            DimmedFaces+=Count(off);
+            cells[key]=new Cell {Faces=copy,OffLayer=off,Stamp=stamp,PlayerY=playerY,Scale=scale,VerticalScale=verticalScale};
             dirty.Add(PageKey(x,z));
+        }
+        private static int Count(bool[] flags){int n=0;if(flags!=null)foreach(bool f in flags)if(f)n++;return n;}
+        private bool Remove((int,int) key)
+        {
+            if(!cells.TryGetValue(key,out var cell))return false;
+            DimmedFaces-=Count(cell.OffLayer);cells.Remove(key);return true;
         }
         // Tests can flush synchronously. Unity uses the staged iterator below.
         public void End() {foreach(int step in EndBuild()) {}}
@@ -82,7 +110,7 @@ namespace SecondChance
         {
             var removed=new List<(int,int)>();
             foreach(var pair in cells) if(!touched.Contains(pair.Key)) removed.Add(pair.Key);
-            foreach(var key in removed) {cells.Remove(key);dirty.Add(PageKey(key.Item1,key.Item2));}
+            foreach(var key in removed) {Remove(key);dirty.Add(PageKey(key.Item1,key.Item2));}
             var pending=new List<(int,int)>(dirty);
             foreach(var key in pending)
             {
@@ -98,12 +126,14 @@ namespace SecondChance
             for(int x=0;x<PageSide;x++) for(int z=0;z<PageSide;z++)
             {
                 if(!cells.TryGetValue((key.X*PageSide+x,key.Z*PageSide+z),out var cell)) continue;
-                foreach(var face in cell.Faces)
+                for(int index=0;index<cell.Faces.Length;index++)
                 {
+                    var face=cell.Faces[index];
                     if((work++ & 63)==0) yield return 0;
+                    int layer=cell.OffLayer!=null && cell.OffLayer[index]?MapElevation.Bands:0;
                     int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-cell.PlayerY);
                     int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-cell.PlayerY);
-                    if(low==high){AppendFace(face.A,face.B,face.C,low,cell);continue;}
+                    if(low==high){AppendFace(face.A,face.B,face.C,low+layer,cell);continue;}
                     // Color follows real elevation planes, not the source mesh's
                     // arbitrary diagonal. Splitting preserves every bit of floor.
                     var a=Point(face.A);var b=Point(face.B);var c=Point(face.C);
@@ -114,7 +144,7 @@ namespace SecondChance
                             Math.Min(a.Z,Math.Min(b.Z,c.Z)),Math.Max(a.Z,Math.Max(b.Z,c.Z)),
                             MapElevation.LowerBoundary(band)+cell.PlayerY,MapElevation.LowerBoundary(band+1)+cell.PlayerY);
                         for(int i=1;i+1<polygon.Count;i++)
-                            AppendFace(Vector(polygon[0]),Vector(polygon[i]),Vector(polygon[i+1]),band,cell);
+                            AppendFace(Vector(polygon[0]),Vector(polygon[i]),Vector(polygon[i+1]),band+layer,cell);
                     }
                 }
             }
@@ -164,6 +194,6 @@ namespace SecondChance
         }
         private static Vector3 Scale(Vector3 p,float horizontal,float vertical)=>new Vector3(p.x*horizontal,p.y*vertical,p.z*horizontal);
         private static void Destroy(Page page) {if(page.Object) UnityEngine.Object.Destroy(page.Object);if(page.Mesh) UnityEngine.Object.Destroy(page.Mesh);}
-        public void Clear() {foreach(var page in pages.Values) Destroy(page);pages.Clear();cells.Clear();touched.Clear();dirty.Clear();materialSets.Clear();}
+        public void Clear() {foreach(var page in pages.Values) Destroy(page);pages.Clear();cells.Clear();DimmedFaces=0;touched.Clear();dirty.Clear();materialSets.Clear();}
     }
 }
