@@ -69,11 +69,15 @@ class Program
             previousPosition=position;previousHue=hue;
             hueMatches &= Math.Abs(floorTint.R/floorTint.B-iconTint.R/iconTint.B)<0.00001 && Math.Abs(floorTint.G/floorTint.B-iconTint.G/iconTint.B)<0.00001;
         }
-        Check(heightMonotone,"seven-stop elevation hue progresses continuously from deep violet through blue/cyan/teal to lime/amber/coral");
+        Check(heightMonotone,"three-tone elevation hue progresses continuously from navy/blue below through survivor teal to warm grey above");
         Check(hueMatches,"floor and bright interactable gradients use identical hues at every relative elevation");
         var nearTint=MapElevation.Tint(0.5f,false);
-        Check(nearTint.R==0.12f && nearTint.G==0.37f && nearTint.B==0.37f && MapElevation.HeightPosition(-96)==0 && MapElevation.HeightPosition(96)==1,
-            "shared gradient preserves accepted nearby floor colors and saturates at the same outer height range");
+        Check(nearTint.R==0.16f && nearTint.G==0.58f && nearTint.B==0.55f && MapElevation.HeightPosition(-96)==0 && MapElevation.HeightPosition(96)==1,
+            "survivor level is the bright teal tone and the gradient saturates at the same outer height range");
+        bool bandsExact=true;
+        for(int band=0;band<MapElevation.Bands;band++){var a=MapElevation.Tint(band/(float)(MapElevation.Bands-1),false);bandsExact&=!(float.IsNaN(a.R));}
+        var below=MapElevation.Tint(5/12f,false);var above=MapElevation.Tint(7/12f,false);
+        Check(bandsExact && below.B>below.R*3 && above.R>above.B && Math.Abs(above.R-above.G)<0.06f,"just-below terrain is clearly blue and just-above terrain is a muted warm grey");
         var timing=new FrameTimingCapture(4,2);
         timing.Add(float.NaN);timing.Add(-1);timing.Add(float.PositiveInfinity);
         timing.Add(100);timing.Add(200);

@@ -26,14 +26,23 @@ namespace SecondChance
         public const float VerticalScale=0.06f;
         private static readonly float[] boundaries={-96,-60,-36,-20,-10,-4,4,10,20,36,60,96};
         private static readonly float[] heights={0,4,10,20,36,60,96};
+        // Three tones, one knot per band: blue below (darker with depth), a
+        // bright teal for the survivor's own level, warm grey above (receding
+        // with height). Fewer hues read faster than the former rainbow.
         private static readonly (float R,float G,float B)[] palette={
-            (0.13f,0.09f,0.34f), // Deep violet: far below.
-            (0.055f,0.21f,0.43f), // Blue.
-            (0.055f,0.34f,0.40f), // Cyan.
-            (0.12f,0.37f,0.37f), // Teal: survivor level, retained from30.
-            (0.34f,0.43f,0.14f), // Lime.
-            (0.48f,0.36f,0.18f), // Amber.
-            (0.48f,0.16f,0.12f)  // Coral: far above.
+            (0.035f,0.05f,0.14f), // Far below: deep navy.
+            (0.045f,0.07f,0.19f),
+            (0.055f,0.10f,0.25f),
+            (0.07f,0.13f,0.31f),
+            (0.08f,0.17f,0.37f),
+            (0.10f,0.22f,0.44f),  // Just below: clear blue.
+            (0.16f,0.58f,0.55f),  // Survivor level: bright teal.
+            (0.40f,0.36f,0.31f),  // Just above: warm grey.
+            (0.35f,0.31f,0.27f),
+            (0.30f,0.27f,0.24f),
+            (0.26f,0.23f,0.20f),
+            (0.22f,0.195f,0.17f),
+            (0.19f,0.17f,0.15f)   // Far above: dark grey, recedes.
         };
         public static float LowerBoundary(int band)=>band<=0?-float.MaxValue:band>=Bands?float.MaxValue:boundaries[band-1];
         public static float HeightPosition(float relativeY)

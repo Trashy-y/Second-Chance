@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.35";
+        public const string PluginVersion = "0.7.36";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3015,6 +3015,13 @@ namespace SecondChance
 
         private IEnumerable<int> AppendContinuousTerrainContours(Vector3 playerPosition)
         {
+            // Compact view: height colour already carries elevation; thin contour
+            // lines at that scale were clutter. Expanded view keeps them.
+            if (_minimapCamera && _minimapCamera.orthographicSize < 9f)
+            {
+                _minimapRenderedFloorElevationContours = 0; _minimapRenderedWallElevationContours = 0;
+                yield break;
+            }
             _terrainContours.Stitch(_nativeTerrainContours.SegmentCount==0);
             yield return 0;
             // Draw complete paths. A line budget must never slice a closed loop

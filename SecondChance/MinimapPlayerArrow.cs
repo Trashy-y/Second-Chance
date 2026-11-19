@@ -8,13 +8,14 @@ namespace SecondChance
     // readable over any terrain colour.
     internal sealed class MinimapPlayerArrow : MaskableGraphic
     {
-        private const float Scale=1.5f;
+        // Compact: roughly the original arrow size; the ring does the locating.
+        private const float Scale=0.8f;
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
-            // Locator: soft dark disc, then a bright ring the terrain cannot hide.
-            Disc(mesh,17f,new Color(0.02f,0.03f,0.03f,0.55f));
-            Ring(mesh,15.5f,17.5f,new Color(1f,0.88f,0.3f,0.9f));
+            // Locator: soft dark disc, then a thin bright ring the terrain cannot hide.
+            Disc(mesh,10.5f,new Color(0.02f,0.03f,0.03f,0.5f));
+            Ring(mesh,9.3f,10.5f,new Color(1f,0.88f,0.3f,0.85f));
             Vector2[] points={new Vector2(-2,-8),new Vector2(2,-8),new Vector2(-2,1),new Vector2(2,1),
                 new Vector2(-7,1),new Vector2(0,10),new Vector2(7,1)};
             for(int pass=0;pass<2;pass++)
