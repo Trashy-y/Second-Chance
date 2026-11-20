@@ -55,7 +55,7 @@ namespace SecondChance
         private bool changed=true;
         public void Clear()
         {
-            changed=true;lastCell=null;
+            changed=true;lastCell=null;outlineCache.Clear();
             cells.Clear();nodeComponent=Array.Empty<int>();componentKept=Array.Empty<bool>();
             componentSize=Array.Empty<int>();componentStacked=Array.Empty<int>();
             Components=0;DroppedIslands=0;FilledHoles=0;ResampledCells=0;
@@ -440,6 +440,41 @@ namespace SecondChance
                 value[index]=weight>0?sum/weight:0;
             }
         }
+        // Fingerprint of everything CellFaces and OutlineSteps read for a cell
+        // (the cell plus Pad samples around it): known samples, levels, drawn
+        // state, which levels share a patch (local ids, so renumbering after an
+        // analysis does not count) and whether the patch is outline-sized.
+        // Equal fingerprints mean equal faces, so unchanged cells skip the
+        // fields and marching squares (v0.7.59; most cells while walking).
+        private readonly Dictionary<int,int> localIds=new Dictionary<int,int>();
+        public ulong Signature(int cellX,int cellZ,float roofAbove,int minPatch)
+        {
+            const ulong Prime=1099511628211UL;
+            ulong hash=14695981039346656037UL;
+            localIds.Clear();
+            int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
+            unchecked
+            {
+                for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
+                {
+                    int x=x0+i,z=z0+j;
+                    if(!Locate(x,z,out _,out _)){hash=(hash^0xABCDu)*Prime;continue;}
+                    var levels=LevelsAt(x,z);
+                    hash=(hash^(ulong)(levels.Length+1))*Prime;
+                    for(int l=0;l<levels.Length;l++)
+                    {
+                        int c=ComponentAt(x,z,l);
+                        if(!localIds.TryGetValue(c,out int local)){local=localIds.Count;localIds[c]=local;}
+                        bool kept=c>=0 && c<componentKept.Length && componentKept[c];
+                        bool drawn=kept && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));
+                        bool large=c>=0 && c<componentSize.Length && componentSize[c]>=minPatch;
+                        hash=(hash^(uint)BitConverter.SingleToInt32Bits(levels[l]))*Prime;
+                        hash=(hash^(ulong)(local*8+(kept?1:0)+(drawn?2:0)+(large?4:0)))*Prime;
+                    }
+                }
+            }
+            return hash;
+        }
         // Level of patch c at a sample nearest `near` (within 2 steps).
         private bool LevelNear(int x,int z,int c,float near,out float h)
         {
@@ -562,9 +597,18 @@ namespace SecondChance
         public IEnumerable<int> OutlineSteps(List<(P A,P B)> output,float roofAbove=float.PositiveInfinity,int minPatch=24)
         {
             output.Clear();
+            int reused=0;OutlineReused=0;
             foreach(var key in new List<(int X,int Z)>(cells.Keys))
             {
+                ulong signature=Signature(key.X,key.Z,roofAbove,minPatch);
+                if(outlineCache.TryGetValue(key,out var cached) && cached.Signature==signature)
+                {
+                    output.AddRange(cached.Lines);OutlineReused++;
+                    if((++reused&31)==0) yield return 0;
+                    continue;
+                }
                 yield return 0;
+                int start=output.Count;
                 BuildFields(key.X,key.Z,roofAbove,false);
                 for(int slot=0;slot<fieldComps.Count;slot++)
                 {
@@ -603,8 +647,14 @@ namespace SecondChance
                         }
                     }
                 }
+                if(outlineCache.TryGetValue(key,out var old)) old.Lines.Clear();
+                var stored=old.Lines??new List<(P,P)>();stored.AddRange(output.GetRange(start,output.Count-start));outlineCache[key]=(signature,stored);
             }
+            if(outlineCache.Count>cells.Count){var gone=new List<(int,int)>();foreach(var k in outlineCache.Keys) if(!cells.ContainsKey(k)) gone.Add(k);foreach(var k in gone) outlineCache.Remove(k);}
         }
+        // Per-cell outline runs by Signature (v0.7.59): walking changes few cells.
+        private readonly Dictionary<(int,int),(ulong Signature,List<(P,P)> Lines)> outlineCache=new Dictionary<(int,int),(ulong,List<(P,P)>)>();
+        public int OutlineReused;
 
         // Joins outline runs into polylines (shared corner, similar height),
         // drops short ones (speckle around small bumps) and cuts each corner by

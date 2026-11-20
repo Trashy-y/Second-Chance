@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using SecondChance;
@@ -209,6 +210,22 @@ static class FloorGridTests
         float sxx=0,sxz=0;foreach(var p in onEdge){sxx+=(p.X-mx)*(p.X-mx);sxz+=(p.X-mx)*(p.Z-mz);}
         float slope=sxz/Math.Max(1e-6f,sxx),worst=0;foreach(var p in onEdge) worst=Math.Max(worst,Math.Abs(p.Z-(mz+slope*(p.X-mx))));
         check(onEdge.Count>10 && worst<0.3f && Math.Abs(slope-1/3f)<0.05f,$"a 3m-tread staircase edge is drawn as one smooth slope (worst {worst:F2}m off the line, slope {slope:F2})");
+        // v0.7.59: per-cell fingerprints let unchanged cells skip faces and outline.
+        grid.Clear();
+        for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x>=14&&x<=21&&z>=14&&z<=21?5f:0f));
+        grid.Analyze();
+        ulong near=grid.Signature(1,1,float.PositiveInfinity,40),far=grid.Signature(3,3,float.PositiveInfinity,40);
+        var first=new List<(P A,P B)>();grid.Outline(first,float.PositiveInfinity,40);
+        grid.SetCell(0,3,Tiles(0,3,(x,z)=>1f));grid.Analyze();
+        bool farSame=grid.Signature(3,3,float.PositiveInfinity,40)==far,nearSame=grid.Signature(1,1,float.PositiveInfinity,40)==near;
+        grid.SetCell(1,1,Tiles(1,1,(x,z)=>x==13&&z==13?2f:(x>=14&&x<=21&&z>=14&&z<=21?5f:0f)));grid.Analyze();
+        bool nearChanged=grid.Signature(1,1,float.PositiveInfinity,40)!=near;
+        var cached=new List<(P A,P B)>();grid.Outline(cached,float.PositiveInfinity,40);int reused=grid.OutlineReused;
+        var fresh=new FloorGrid();
+        for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) fresh.SetCell(cx,cz,cx==0&&cz==3?Tiles(0,3,(x,z)=>1f):cx==1&&cz==1?Tiles(1,1,(x,z)=>x==13&&z==13?2f:(x>=14&&x<=21&&z>=14&&z<=21?5f:0f)):Tiles(cx,cz,(x,z)=>x>=14&&x<=21&&z>=14&&z<=21?5f:0f));
+        fresh.Analyze();var expected=new List<(P A,P B)>();fresh.Outline(expected,float.PositiveInfinity,40);
+        var a1=cached.Select(s=>s.ToString()).OrderBy(s=>s).ToList();var a2=expected.Select(s=>s.ToString()).OrderBy(s=>s).ToList();
+        check(farSame && nearSame && nearChanged && reused>0 && a1.SequenceEqual(a2),$"a cell's fingerprint ignores changes beyond its border and catches changes inside; cached outlines match a fresh build ({reused} cells reused)");
         // v0.7.52: unchanged grids skip analysis (steady-state power saving).
         int version=grid.Version;grid.Analyze();
         bool skipped=grid.Version==version;

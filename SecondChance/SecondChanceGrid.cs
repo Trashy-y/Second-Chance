@@ -74,7 +74,7 @@ namespace SecondChance
             }
             var g = _instance._floorGrid;
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
-                " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells +
+                " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
                 "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms");
         }
@@ -120,7 +120,7 @@ namespace SecondChance
             {
                 var gone = new List<(int, int)>();
                 foreach (var key in _gridSubmitted.Keys) if (!_gridCellsSeen.Contains(key)) gone.Add(key);
-                foreach (var key in gone) _gridSubmitted.Remove(key);
+                foreach (var key in gone) { _gridSubmitted.Remove(key); _gridSignatures.Remove(key); }
             }
             if (!sameContext) _floorGrid.HiddenRoofSamples = 0;
             _gridSubmitContext = context;
@@ -135,10 +135,20 @@ namespace SecondChance
                     if ((++retained & 63) == 0) yield return 0;
                     continue;
                 }
-                yield return 0;
                 // Not sampled yet (chunk still loading): retain what is displayed.
                 if (!_floorGrid.HasCell(key.Item1, key.Item2))
                 { _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale); continue; }
+                // Same fingerprint of the samples around the cell as last
+                // submitted: same faces, so skip the fields and marching squares.
+                ulong signature = _floorGrid.Signature(key.Item1, key.Item2, roofAbove, GridOutlineMinPatch);
+                if (sameContext && _gridSignatures.TryGetValue(key, out ulong lastSignature) && lastSignature == signature && _gridSubmitted.ContainsKey(key) && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
+                {
+                    _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+                    if ((++retained & 31) == 0) yield return 0;
+                    continue;
+                }
+                _gridSignatures[key] = signature;
+                yield return 0;
                 _floorGrid.CellFaces(key.Item1, key.Item2, _gridFaces, roofAbove);
                 ulong quadHash = QuadHash(_gridFaces);
                 if (sameContext && _gridSubmitted.TryGetValue(key, out ulong previous) && previous == quadHash && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
@@ -172,6 +182,7 @@ namespace SecondChance
             return hash;
         }
         private int _gridSubmitVersion = -1;
+        private readonly Dictionary<(int, int), ulong> _gridSignatures = new Dictionary<(int, int), ulong>();
         private readonly Dictionary<(int, int), ulong> _gridSubmitted = new Dictionary<(int, int), ulong>();
         private (int, float, int) _gridSubmitContext = (-1, float.NaN, -1);
         private int _gridRetainedCells;
