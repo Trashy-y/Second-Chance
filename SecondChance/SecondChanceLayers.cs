@@ -92,6 +92,7 @@ namespace SecondChance
             float halfWidth = Mathf.Clamp((_minimapCamera ? _minimapCamera.orthographicSize : 5f) * 0.0045f, 0.015f, 0.06f);
             int drawn = 0;
             float r2 = visibleRadius * visibleRadius;
+            _gridWallQuads = 0;
             foreach (var line in _gridOutlineLines)
             {
                 if (drawn >= MaxOutlineSegments) break;
@@ -129,10 +130,34 @@ namespace SecondChance
                     band = pointBand;
                     if (band >= 0) _contourPositions.Add(ScaleWorldPoint(new Vector3(line[i].X, line[i].Y, line[i].Z)));
                 }
+                // Walls from this edge down to the floor below it, so the tilted
+                // view shows a cliff instead of the black background.
+                for (int i = 1; i < line.Count; i++)
+                {
+                    var p = line[i - 1]; var q = line[i];
+                    float mx = (p.X + q.X) * 0.5f, mz = (p.Z + q.Z) * 0.5f;
+                    float dx = mx - playerPosition.x, dz = mz - playerPosition.z;
+                    if (dx * dx + dz * dz > r2) continue;
+                    float ex = q.X - p.X, ez = q.Z - p.Z, length = Mathf.Sqrt(ex * ex + ez * ez);
+                    if (length < 1e-3f) continue;
+                    float nx = -ez / length, nz = ex / length, top = Mathf.Min(p.Y, q.Y);
+                    float below = _floorGrid.DrawnBelow(mx + nx, mz + nz, top, WallMinDrop, roof);
+                    float other = _floorGrid.DrawnBelow(mx - nx, mz - nz, top, WallMinDrop, roof);
+                    if (float.IsNaN(below) || !float.IsNaN(other) && other > below) below = other;
+                    if (float.IsNaN(below)) continue;
+                    var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
+                    var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
+                    int wallBand = MapElevation.Band((top + below) * 0.5f - playerPosition.y);
+                    AppendMinimapSurface(a, b, c, MapElevation.FillMaterial + wallBand, 0.02f);
+                    AppendMinimapSurface(a, c, d, MapElevation.FillMaterial + wallBand, 0.02f);
+                    _gridWallQuads++;
+                }
             }
             _minimapOutlineSegments = drawn;
         }
         private const int GridOutlineMinPatch = 40;
+        private const float WallMinDrop = 1.5f;
+        private int _gridWallQuads;
         private const float GridOutlineMinLength = 6f;
         private readonly List<List<TerrainContours.Point>> _gridOutlineLines = new List<List<TerrainContours.Point>>();
         // Per-point ribbon sides: the horizontal normal of the neighbouring segments.

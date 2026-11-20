@@ -241,6 +241,8 @@ static class FloorGridTests
         check(grid.ComponentAt(2,2,1)==grid.ComponentAt(30,30,0),"the lip and the floor below form one patch through the wall (test setup)");
         float lipBeyond=0;var lipFaces=new List<(P A,P B,P C)>();
         for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++){grid.CellFaces(cx,cz,lipFaces);foreach(var f in lipFaces) if(f.A.Y>15f&&f.B.Y>15f&&f.C.Y>15f) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<14f&&p.Z>4f&&p.Z<14f) lipBeyond=Math.Max(lipBeyond,(p.X+p.Z-19.5f)/1.4142f);}
+        check(grid.DrawnBelow(30.5f,30.5f,20f,1.5f,float.PositiveInfinity)==0f && float.IsNaN(grid.DrawnBelow(30.5f,30.5f,1f,1.5f,float.PositiveInfinity)),
+            "a wall under the lip reaches the floor 20m below; nothing lies under the floor itself");
         check(lipBeyond<0.8f,$"a cliff lip joined to the floor below by its wall still ends on a smooth line ({lipBeyond:F2}m beyond)");
         // v0.7.71 (live Abyssal dump): a roof joined to the floor under it by a
         // gentle ramp is one sheet. Where it is hidden (floor below), no roof

@@ -515,6 +515,22 @@ namespace SecondChance
             return sum;
         }
         public int LastFieldSlots=>fieldComps.Count; // Diagnostics (replay).
+        // Highest drawn level at the 1m sample under (x,z) that lies more than
+        // `gap` below `top`; NaN when none. Walls under floor edges use it
+        // (v0.7.72): the tilted map showed the black background between a
+        // ledge and the floor below it.
+        public float DrawnBelow(float x,float z,float top,float gap,float roofAbove)
+        {
+            int sx=(int)Math.Floor(x),sz=(int)Math.Floor(z);
+            var levels=LevelsAt(sx,sz);float best=float.NaN;
+            for(int l=0;l<levels.Length;l++)
+            {
+                float h=levels[l];
+                if(h>top-gap || !(float.IsNaN(best)||h>best)) continue;
+                if(Drawn(sx,sz,levels,l,roofAbove) && !Fragment(SheetAt(sx,sz,l))) best=h;
+            }
+            return best;
+        }
         private readonly List<bool[]> fieldRescued=new List<bool[]>();
         private readonly List<float[]> fieldNear=new List<float[]>();
         private readonly List<float> fieldMean=new List<float>();
