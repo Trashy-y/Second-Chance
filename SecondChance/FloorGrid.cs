@@ -229,7 +229,8 @@ namespace SecondChance
                 for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=(cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length);}
             }
             var parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
-            var sheetParent=new int[nodes];for(int i=0;i<nodes;i++)sheetParent[i]=i;
+            var sheetParent=new int[nodes];
+            for(int i=0;i<nodes;i++){sheetParent[i]=i;if((i&65535)==65535) yield return 0;}
             foreach(var key in keys)
             {
                 var cell=cells[key];
@@ -382,9 +383,11 @@ namespace SecondChance
                 for(int i=0;i<extra.Count;i++) grownSheet[nodes+i]=extraSheet[i];
                 sheet=grownSheet;
             }
-            nodeComponent=component;componentKept=kept;componentSize=size.ToArray();componentStacked=stacked.ToArray();
             var owner=new int[sheetSizes.Count];
-            for(int n=0;n<component.Length;n++) owner[sheet[n]]=component[n];
+            // Staged (live v0.7.73: a 24ms analysis slice with ~300k nodes),
+            // before anything is published so readers never mix old and new.
+            for(int n=0;n<component.Length;n++){owner[sheet[n]]=component[n];if((n&65535)==65535) yield return 0;}
+            nodeComponent=component;componentKept=kept;componentSize=size.ToArray();componentStacked=stacked.ToArray();
             nodeSheet=sheet;sheetSize=sheetSizes.ToArray();sheetComponent=owner;Sheets=sheetSizes.Count;
             Lap(3);Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;
         }
