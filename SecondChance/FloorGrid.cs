@@ -58,6 +58,7 @@ namespace SecondChance
             changed=true;lastCell=null;outlineCache.Clear();signatures.Clear();
             cells.Clear();nodeComponent=Array.Empty<int>();componentKept=Array.Empty<bool>();
             componentSize=Array.Empty<int>();componentStacked=Array.Empty<int>();
+            nodeSheet=Array.Empty<int>();sheetSize=Array.Empty<int>();sheetComponent=Array.Empty<int>();Sheets=0;
             Components=0;DroppedIslands=0;FilledHoles=0;ResampledCells=0;
         }
         public void RemoveCell(int cellX,int cellZ){if(cells.Remove((cellX,cellZ))){changed=true;lastCell=null;}}
@@ -138,14 +139,39 @@ namespace SecondChance
         private static float[] Sample(Cell c,int k)=>c.Levels[k].Length==0&&c.Fill[k]!=null?c.Fill[k]:c.Levels[k];
         private static int FindRoot(int[] parent,int n){while(parent[n]!=n){parent[n]=parent[parent[n]];n=parent[n];}return n;}
         // Union every pair of levels within one step between two adjacent samples.
-        private static void Join(Cell cell,int k,float[] own,Cell other,int ok,int[] parent)
+        private static void Join(Cell cell,int k,float[] own,Cell other,int ok,int[] parent,int[] sheetParent)
         {
             var levels=Sample(other,ok);
             for(int a=0;a<own.Length;a++)
                 for(int b=0;b<levels.Length;b++)
-                    if(Math.Abs(levels[b]-own[a])<=MaxStep)
-                    {int ra=FindRoot(parent,cell.Base[k]+a),rb=FindRoot(parent,other.Base[ok]+b);if(ra!=rb)parent[ra]=rb;}
+                {
+                    float d=Math.Abs(levels[b]-own[a]);
+                    if(d>MaxStep) continue;
+                    int ra=FindRoot(parent,cell.Base[k]+a),rb=FindRoot(parent,other.Base[ok]+b);if(ra!=rb)parent[ra]=rb;
+                    if(d<=SheetStep){ra=FindRoot(sheetParent,cell.Base[k]+a);rb=FindRoot(sheetParent,other.Base[ok]+b);if(ra!=rb)sheetParent[ra]=rb;}
+                }
         }
+        // Drawing splits patches into sheets (v0.7.69): neighbours within
+        // SheetStep. Live Abyssal: a cliff wall chained a lip and the floor
+        // 30m below into one patch, so its blurred field was solid and the lip
+        // ended in whole 1m squares (the south stair steps). Fragments (small
+        // sheets of a larger patch, e.g. wall samples) are not drawn.
+        public const float SheetStep=1.6f;
+        public const int MinSheet=12;
+        private int[] nodeSheet=Array.Empty<int>(),sheetSize=Array.Empty<int>(),sheetComponent=Array.Empty<int>();
+        public int SheetAt(int x,int z,int level)
+        {
+            if(!Locate(x,z,out var cell,out int k) || level<0 || level>=LevelsAt(x,z).Length) return -1;
+            int node=cell.Base[k]+level;
+            return node<nodeSheet.Length?nodeSheet[node]:-1;
+        }
+        private bool Fragment(int sheet)
+        {
+            if(sheet<0 || sheet>=sheetSize.Length) return true;
+            int c=sheetComponent[sheet];
+            return sheetSize[sheet]<MinSheet && sheetSize[sheet]<componentSize[c];
+        }
+        public int Sheets {get;private set;}
         // Staged for the map build: yields every few thousand samples.
         public readonly double[] PhaseMs=new double[4];
         public IEnumerable<int> AnalyzeSteps()
@@ -203,6 +229,7 @@ namespace SecondChance
                 for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=(cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length);}
             }
             var parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
+            var sheetParent=new int[nodes];for(int i=0;i<nodes;i++)sheetParent[i]=i;
             foreach(var key in keys)
             {
                 var cell=cells[key];
@@ -215,16 +242,18 @@ namespace SecondChance
                     if(own.Length==0) continue;
                     int i=k/Side,j=k%Side;
                     // +x neighbour: same cell unless on the last column.
-                    if(i+1<Side) Join(cell,k,own,cell,k+Side,parent);
-                    else if(eastCell!=null) Join(cell,k,own,eastCell,j,parent);
-                    if(j+1<Side) Join(cell,k,own,cell,k+1,parent);
-                    else if(northCell!=null) Join(cell,k,own,northCell,i*Side,parent);
+                    if(i+1<Side) Join(cell,k,own,cell,k+Side,parent,sheetParent);
+                    else if(eastCell!=null) Join(cell,k,own,eastCell,j,parent,sheetParent);
+                    if(j+1<Side) Join(cell,k,own,cell,k+1,parent,sheetParent);
+                    else if(northCell!=null) Join(cell,k,own,northCell,i*Side,parent,sheetParent);
                 }
             }
             Lap(1);
             // 3) Patch ids, sizes and the island rule.
             var component=new int[nodes];var rootId=new int[nodes];for(int i=0;i<nodes;i++)rootId[i]=-1;
             var size=new List<int>();var stacked=new List<int>();
+            var sheet=new int[nodes];var sheetRoot=new int[nodes];for(int i=0;i<nodes;i++)sheetRoot[i]=-1;
+            var sheetSizes=new List<int>();
             foreach(var key in keys)
             {
                 var cell=cells[key];
@@ -238,6 +267,9 @@ namespace SecondChance
                         if(rootId[root]<0){rootId[root]=size.Count;size.Add(0);stacked.Add(0);}
                         int id=rootId[root];component[cell.Base[k]+l]=id;size[id]++;
                         if(levels>1) stacked[id]++;
+                        int sroot=FindRoot(sheetParent,cell.Base[k]+l);
+                        if(sheetRoot[sroot]<0){sheetRoot[sroot]=sheetSizes.Count;sheetSizes.Add(0);}
+                        sheet[cell.Base[k]+l]=sheetRoot[sroot];sheetSizes[sheetRoot[sroot]]++;
                     }
                 }
             }
@@ -257,6 +289,7 @@ namespace SecondChance
             int stamp=++markStamp;
             var region=new List<(Cell C,int K,int X,int Z)>();var stack=new Stack<(Cell C,int K,int X,int Z)>();
             var votes=new Dictionary<int,int>();var heights=new Dictionary<(int,int),float>();
+            var rimSheet=new Dictionary<int,int>();var extraSheet=new List<int>();
             int CompOf(Cell c,int k,int level)=>component[c.Base[k]+level];
             foreach(var key in keys)
             {
@@ -266,7 +299,7 @@ namespace SecondChance
                 {
                     if((++work & 2047)==0) yield return 0;
                     if(cell.Levels[k].Length!=0 || cell.Fill[k]!=null || cell.Mark[k]==stamp) continue;
-                    region.Clear();votes.Clear();stack.Clear();
+                    region.Clear();votes.Clear();stack.Clear();rimSheet.Clear();
                     bool open=false;int rim=0;
                     cell.Mark[k]=stamp;stack.Push((cell,k,key.X*Side+k/Side,key.Z*Side+k%Side));
                     while(stack.Count>0)
@@ -287,7 +320,7 @@ namespace SecondChance
                             }
                             rim++;
                             int n=other.Levels[ok].Length==0?1:other.Levels[ok].Length;
-                            for(int l=0;l<n;l++){int c=CompOf(other,ok,l);votes.TryGetValue(c,out int v);votes[c]=v+1;}
+                            for(int l=0;l<n;l++){int c=CompOf(other,ok,l);votes.TryGetValue(c,out int v);votes[c]=v+1;if(!rimSheet.ContainsKey(c))rimSheet[c]=sheet[other.Base[ok]+l];}
                         }
                     }
                     if(open || region.Count>MaxHole || rim==0) continue;
@@ -336,6 +369,7 @@ namespace SecondChance
                     {
                         if(!heights.TryGetValue((s.X,s.Z),out float h)) continue;
                         s.C.Fill[s.K]=new[]{h};s.C.Base[s.K]=nodes+extra.Count;extra.Add(best);size[best]++;filledCount++;
+                        int fillSheet=rimSheet[best];extraSheet.Add(fillSheet);sheetSizes[fillSheet]++;
                     }
                 }
             }
@@ -344,8 +378,14 @@ namespace SecondChance
                 var grown=new int[nodes+extra.Count];Array.Copy(component,grown,nodes);
                 for(int i=0;i<extra.Count;i++) grown[nodes+i]=extra[i];
                 component=grown;
+                var grownSheet=new int[nodes+extra.Count];Array.Copy(sheet,grownSheet,nodes);
+                for(int i=0;i<extra.Count;i++) grownSheet[nodes+i]=extraSheet[i];
+                sheet=grownSheet;
             }
             nodeComponent=component;componentKept=kept;componentSize=size.ToArray();componentStacked=stacked.ToArray();
+            var owner=new int[sheetSizes.Count];
+            for(int n=0;n<component.Length;n++) owner[sheet[n]]=component[n];
+            nodeSheet=sheet;sheetSize=sheetSizes.ToArray();sheetComponent=owner;Sheets=sheetSizes.Count;
             Lap(3);Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;
         }
 
@@ -393,14 +433,16 @@ namespace SecondChance
                         if(countRoof && i>=Pad && i<Pad+Side && j>=Pad && j<Pad+Side) HiddenRoofSamples++;
                         continue;
                     }
-                    int c=ComponentAt(x,z,l);
+                    int c=SheetAt(x,z,l);
+                    if(Fragment(c)) continue;
                     if(!fieldSlot.TryGetValue(c,out int slot))
                     {
                         slot=fieldComps.Count;fieldSlot[c]=slot;fieldComps.Add(c);
-                        if(fieldOcc.Count<=slot){fieldOcc.Add(new bool[FieldSide*FieldSide]);fieldValue.Add(new float[FieldSide*FieldSide]);}
-                        else Array.Clear(fieldOcc[slot],0,FieldSide*FieldSide);
+                        if(fieldOcc.Count<=slot){fieldOcc.Add(new bool[FieldSide*FieldSide]);fieldValue.Add(new float[FieldSide*FieldSide]);fieldRescued.Add(new bool[FieldSide*FieldSide]);fieldNear.Add(new float[FieldSide*FieldSide]);fieldMean.Add(0);fieldSamples.Add(0);}
+                        else {Array.Clear(fieldOcc[slot],0,FieldSide*FieldSide);fieldMean[slot]=0;fieldSamples[slot]=0;}
+                        Array.Clear(fieldRescued[slot],0,FieldSide*FieldSide);
                     }
-                    fieldOcc[slot][index]=true;unionOcc[index]=true;
+                    fieldOcc[slot][index]=true;unionOcc[index]=true;fieldMean[slot]+=levels[l];fieldSamples[slot]++;
                 }
             }
             // Live (Abyssal v0.7.57): rough ground mixes patches sample by
@@ -409,20 +451,38 @@ namespace SecondChance
             // its own patch takes it at full strength (1, so the contours of
             // two such neighbours still meet). At a clean cliff the floor below
             // covers the lip's cut corner instead, keeping that edge smooth.
-            Array.Clear(maxValue,0,maxValue.Length);Blur(unionOcc,unionValue);
+            for(int slot=0;slot<fieldComps.Count;slot++){fieldMean[slot]/=Math.Max(1,fieldSamples[slot]);Blur(fieldOcc[slot],fieldValue[slot]);}
+            // Rescue looks only at sheets near this one's height (v0.7.69): a
+            // floor 20m below made every lip sample "inside floor", so lip
+            // corners came back as whole 1m squares.
+            // Inside floor (sheets near this height together) yet no sheet's
+            // contour covers it. Live v0.7.59: without the union test, every
+            // convex corner of an edge facing empty ground was rescued as a
+            // whole 1m square (teeth again). Decided on the plain blurs first.
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
-                var value=fieldValue[slot];Blur(fieldOcc[slot],value);
-                for(int index=0;index<maxValue.Length;index++) if(value[index]>maxValue[index]) maxValue[index]=value[index];
+                var occ=fieldOcc[slot];var rescued=fieldRescued[slot];var near=fieldNear[slot];
+                Array.Clear(near,0,near.Length);
+                for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
+                {
+                    int index=i+j*FieldSide;float nearMax=0,nearSum=0;
+                    for(int other=0;other<fieldComps.Count;other++)
+                    {
+                        if(Math.Abs(fieldMean[other]-fieldMean[slot])>RescueSpan) continue;
+                        float v=fieldValue[other][index];nearSum+=v;if(v>nearMax) nearMax=v;
+                    }
+                    near[index]=nearSum;
+                    rescued[index]=Rescue && occ[index] && nearMax<Iso && nearSum>=Iso;
+                }
             }
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
-                var occ=fieldOcc[slot];var value=fieldValue[slot];
+                var occ=fieldOcc[slot];var value=fieldValue[slot];var rescued=fieldRescued[slot];
                 for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
                 {
                     int index=i+j*FieldSide;
                     if(!occ[index] || value[index]>=Iso) continue;
-                    if(Rescued(index)){value[index]=1f;continue;}
+                    if(rescued[index]){value[index]=1f;continue;}
                     // Thin features (1m ledges, line ends) would blur away: keep
                     // a drawn sample with at most 3 drawn samples in its 3x3.
                     int count=0;
@@ -431,13 +491,14 @@ namespace SecondChance
                 }
             }
         }
-        private readonly float[] maxValue=new float[FieldSide*FieldSide];
-        // Inside floor (any patch) yet no patch's contour covers it. Live
-        // v0.7.59: without the union test, every convex corner of an edge
-        // facing empty ground was rescued as a whole 1m square (teeth again).
+        // Sheets whose mean heights in the window differ by more than this are
+        // separate floors for the rescue (a lip and the floor below it).
+        public const float RescueSpan=6f;
+        private readonly List<bool[]> fieldRescued=new List<bool[]>();
+        private readonly List<float[]> fieldNear=new List<float[]>();
+        private readonly List<float> fieldMean=new List<float>();
+        private readonly List<int> fieldSamples=new List<int>();
         private readonly bool[] unionOcc=new bool[FieldSide*FieldSide];
-        private readonly float[] unionValue=new float[FieldSide*FieldSide];
-        private bool Rescued(int index)=>Rescue && maxValue[index]<Iso && unionValue[index]>=Iso;
         // Diagnostics toggles (sc_map_edges); both on by default.
         public bool Rescue=true,KeepThin=true;
         // Unknown (unloaded) samples carry no weight, so an edge facing
@@ -499,11 +560,11 @@ namespace SecondChance
                     for(int l=0;l<levels.Length;l++)
                     {
                         if(levels[l]>top) top=levels[l];
-                        int c=ComponentAt(x,z,l);
+                        int c=SheetAt(x,z,l);
                         if(!localIds.TryGetValue(c,out int local)){local=localIds.Count;localIds[c]=local;}
-                        bool kept=c>=0 && c<componentKept.Length && componentKept[c];
+                        bool kept=Kept(x,z,l) && !Fragment(c);
                         bool drawn=kept && !Hidden(x,z,levels,l,roofAbove);
-                        bool large=c>=0 && c<componentSize.Length && componentSize[c]>=minPatch;
+                        bool large=c>=0 && c<sheetSize.Length && sheetSize[c]>=minPatch;
                         hash=(hash^(uint)BitConverter.SingleToInt32Bits(levels[l]))*Prime;
                         hash=(hash^(ulong)(local*8+(kept?1:0)+(drawn?2:0)+(large?4:0)))*Prime;
                     }
@@ -518,7 +579,7 @@ namespace SecondChance
             for(int l=0;l<levels.Length;l++)
             {
                 float d=Math.Abs(levels[l]-near);
-                if(d<=best && ComponentAt(x,z,l)==c){best=d;h=levels[l];found=true;}
+                if(d<=best && SheetAt(x,z,l)==c){best=d;h=levels[l];found=true;}
             }
             return found;
         }
@@ -543,7 +604,7 @@ namespace SecondChance
                 var levels=LevelsAt(x+CornerX[k],z+CornerZ[k]);
                 for(int l=0;l<levels.Length;l++)
                 {
-                    if(ComponentAt(x+CornerX[k],z+CornerZ[k],l)!=c) continue;
+                    if(SheetAt(x+CornerX[k],z+CornerZ[k],l)!=c) continue;
                     bool near=false;foreach(float r in refs) near|=Math.Abs(r-levels[l])<=MaxStep*2;
                     if(!near) refs.Add(levels[l]);
                 }
@@ -552,7 +613,7 @@ namespace SecondChance
             for(int dx=-1;dx<=2 && refs.Count==0;dx++) for(int dz=-1;dz<=2 && refs.Count==0;dz++)
             {
                 var levels=LevelsAt(x+dx,z+dz);
-                for(int l=0;l<levels.Length;l++) if(ComponentAt(x+dx,z+dz,l)==c){refs.Add(levels[l]);break;}
+                for(int l=0;l<levels.Length;l++) if(SheetAt(x+dx,z+dz,l)==c){refs.Add(levels[l]);break;}
             }
         }
         // Where the 0.5 contour crosses the square side from corner k to k+1,
@@ -616,11 +677,12 @@ namespace SecondChance
                     int index=(i+Pad)+(j+Pad)*FieldSide;
                     // Only well inside floor: on a rough rim the squares were 1m
                     // teeth (live v0.7.60); there the contour at strength 1 bevels.
-                    if(!occ[index] || !Rescued(index) || unionValue[index+1]<Iso || unionValue[index-1]<Iso || unionValue[index+FieldSide]<Iso || unionValue[index-FieldSide]<Iso) continue;
+                    var near=fieldNear[slot];
+                    if(!occ[index] || !fieldRescued[slot][index] || near[index+1]<Iso || near[index-1]<Iso || near[index+FieldSide]<Iso || near[index-FieldSide]<Iso) continue;
                     int x=cellX*Side+i,z=cellZ*Side+j;var levels=LevelsAt(x,z);
                     for(int l=0;l<levels.Length;l++)
                     {
-                        if(ComponentAt(x,z,l)!=c || !Kept(x,z,l) || Hidden(x,z,levels,l,roofAbove)) continue;
+                        if(SheetAt(x,z,l)!=c || !Kept(x,z,l) || Hidden(x,z,levels,l,roofAbove)) continue;
                         float h=levels[l];
                         P a=new P(x,h,z),b=new P(x+1,h,z),d=new P(x,h,z+1),e=new P(x+1,h,z+1);
                         output.Add((a,e,b));output.Add((a,d,e));
@@ -651,7 +713,7 @@ namespace SecondChance
                 for(int slot=0;slot<fieldComps.Count;slot++)
                 {
                     int c=fieldComps[slot];
-                    if(componentSize[c]<minPatch) continue;
+                    if(sheetSize[c]<minPatch) continue;
                     var occ=fieldOcc[slot];var value=fieldValue[slot];
                     for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                     {

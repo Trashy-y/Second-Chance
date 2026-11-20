@@ -38,6 +38,35 @@ static class FloorReplay
         grid.Analyze();
         var drawn=new StringBuilder();var output=new List<(P A,P B,P C)>();
         foreach(var (cx,cz) in cells){output.Clear();grid.CellFaces(cx,cz,output,roof);foreach(var f in output)drawn.AppendLine(Tri(f.A,f.B,f.C,py));}
+        // Top-down raster (4 px/m) of the highest drawn face, as map bands; 'f'
+        // marks pixels whose top face is flat (all corners at one height).
+        {
+            const int Res=4;int minX=int.MaxValue,minZ=int.MaxValue,maxX=int.MinValue,maxZ=int.MinValue;
+            foreach(var (cx,cz) in cells){minX=Math.Min(minX,cx*12);minZ=Math.Min(minZ,cz*12);maxX=Math.Max(maxX,cx*12+12);maxZ=Math.Max(maxZ,cz*12+12);}
+            int w=(maxX-minX)*Res,h=(maxZ-minZ)*Res;var top=new float[w*h];var flat=new bool[w*h];for(int i=0;i<top.Length;i++)top[i]=float.NegativeInfinity;
+            foreach(var (cx,cz) in cells)
+            {
+                output.Clear();grid.CellFaces(cx,cz,output,roof);
+                foreach(var f in output)
+                {
+                    bool isFlat=f.A.Y==f.B.Y&&f.B.Y==f.C.Y;
+                    int i0=(int)Math.Floor((Math.Min(f.A.X,Math.Min(f.B.X,f.C.X))-minX)*Res),i1=(int)Math.Ceiling((Math.Max(f.A.X,Math.Max(f.B.X,f.C.X))-minX)*Res);
+                    int j0=(int)Math.Floor((Math.Min(f.A.Z,Math.Min(f.B.Z,f.C.Z))-minZ)*Res),j1=(int)Math.Ceiling((Math.Max(f.A.Z,Math.Max(f.B.Z,f.C.Z))-minZ)*Res);
+                    for(int i=Math.Max(0,i0);i<=Math.Min(w-1,i1);i++)for(int j=Math.Max(0,j0);j<=Math.Min(h-1,j1);j++)
+                    {
+                        float x=minX+(i+0.5f)/Res,z=minZ+(j+0.5f)/Res;
+                        float d=(f.B.X-f.A.X)*(f.C.Z-f.A.Z)-(f.C.X-f.A.X)*(f.B.Z-f.A.Z);if(Math.Abs(d)<1e-9f)continue;
+                        float u=((x-f.A.X)*(f.C.Z-f.A.Z)-(f.C.X-f.A.X)*(z-f.A.Z))/d,v=((f.B.X-f.A.X)*(z-f.A.Z)-(x-f.A.X)*(f.B.Z-f.A.Z))/d;
+                        if(u<-1e-4f||v<-1e-4f||u+v>1+1e-4f)continue;
+                        float y=f.A.Y+(f.B.Y-f.A.Y)*u+(f.C.Y-f.A.Y)*v;
+                        if(y>top[i+j*w]){top[i+j*w]=y;flat[i+j*w]=isFlat;}
+                    }
+                }
+            }
+            var raster=new StringBuilder();raster.Append(minX).Append(' ').Append(minZ).Append(' ').Append(w).Append(' ').Append(h).Append(' ').Append(Res).AppendLine();
+            for(int j=0;j<h;j++){for(int i=0;i<w;i++){float t=top[i+j*w];raster.Append(float.IsNegativeInfinity(t)?'.':(char)((flat[i+j*w]?'a':'A')+MapElevation.Band(t-py)));}raster.AppendLine();}
+            Directory.CreateDirectory(outDir);File.WriteAllText(Path.Combine(outDir,"bands.txt"),raster.ToString());
+        }
         var edge=new List<(P A,P B)>();grid.Outline(edge,roof,40);
         var seg=new StringBuilder();foreach(var s in edge)seg.AppendLine(string.Format(inv,"{0} {1} {2} {3}",s.A.X,s.A.Z,s.B.X,s.B.Z));
         var samples=new StringBuilder();

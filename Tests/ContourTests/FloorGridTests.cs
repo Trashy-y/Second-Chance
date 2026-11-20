@@ -226,6 +226,22 @@ static class FloorGridTests
         float beyond=0;
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++){grid.CellFaces(cx,cz,cut);foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<20f) beyond=Math.Max(beyond,p.Z-(mz+slope*(p.X-mx)));}
         check(beyond<0.1f,$"the floor faces of a 3m-tread edge stay inside the smooth line ({beyond:F2}m beyond)");
+        // v0.7.69 (live Abyssal dump): a cliff lip over a floor 20m below, both
+        // one patch through a 2m-step wall. The lip must still end on a smooth
+        // line, not in whole 1m squares stepping over the floor below.
+        grid.Clear();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++)
+        {
+            var lipSource=new List<(P,P,P)>(Tiles(cx,cz,(x,z)=>0f));
+            lipSource.AddRange(Tiles(cx,cz,(x,z)=>x/3+z/3<=5?20f:(float?)null));
+            lipSource.AddRange(Tiles(cx,cz,(x,z)=>z==0 && x>=18 && x<=26?20f-2f*(x-17):(float?)null));
+            grid.SetCell(cx,cz,lipSource);
+        }
+        grid.Analyze();
+        check(grid.ComponentAt(2,2,1)==grid.ComponentAt(30,30,0),"the lip and the floor below form one patch through the wall (test setup)");
+        float lipBeyond=0;var lipFaces=new List<(P A,P B,P C)>();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++){grid.CellFaces(cx,cz,lipFaces);foreach(var f in lipFaces) if(f.A.Y>15f&&f.B.Y>15f&&f.C.Y>15f) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<14f&&p.Z>4f&&p.Z<14f) lipBeyond=Math.Max(lipBeyond,(p.X+p.Z-19.5f)/1.4142f);}
+        check(lipBeyond<0.8f,$"a cliff lip joined to the floor below by its wall still ends on a smooth line ({lipBeyond:F2}m beyond)");
         // v0.7.65: 3m blocks stepping diagonally (blocky source floor) also smooth.
         grid.Clear();
         for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x/3+z/3<=5?0f:(float?)null));
