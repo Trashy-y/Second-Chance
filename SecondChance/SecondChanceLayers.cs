@@ -83,7 +83,9 @@ namespace SecondChance
             if (!key.Equals(_gridOutlineKey))
             {
                 foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
+                var chainWatch = System.Diagnostics.Stopwatch.StartNew();
                 FloorGrid.Chain(_gridOutline, _gridOutlineLines, GridOutlineMinLength);
+                RecordPhase(5, chainWatch.Elapsed.TotalMilliseconds);
                 _gridOutlineKey = key;
                 yield return 0;
             }

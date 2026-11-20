@@ -91,7 +91,7 @@ namespace SecondChance
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
                 " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused + " publications retained " + _instance._nativeTerrainContours.RetainedPublications +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
-                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms");
+                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms (6th: outline chain) | longest slice per phase " + _instance.PhaseText(_instance._gridStepWorstMs) + " ms");
         }
 
         private IEnumerable<int> BuildGridSurfaces(Vector3 playerPosition, float visibleRadius)
@@ -133,7 +133,14 @@ namespace SecondChance
         }
         // CPU per build phase, measured inside MoveNext only (frames between
         // slices excluded): publish, sample, analyse, faces, outline.
-        private readonly double[] _gridPhaseMs = new double[5], _gridPhaseWorstMs = new double[5];
+        // Index 5 is the outline chaining (one synchronous call). _gridStepWorstMs
+        // keeps the longest single slice per phase (live v0.7.65: a 50ms slice).
+        private readonly double[] _gridPhaseMs = new double[6], _gridPhaseWorstMs = new double[6], _gridStepWorstMs = new double[6];
+        private void RecordPhase(int phase, double ms)
+        {
+            _gridPhaseMs[phase] = ms; if (ms > _gridPhaseWorstMs[phase]) _gridPhaseWorstMs[phase] = ms;
+            if (ms > _gridStepWorstMs[phase]) _gridStepWorstMs[phase] = ms;
+        }
         private IEnumerable<int> Timed(IEnumerable<int> steps, int phase)
         {
             var watch = new System.Diagnostics.Stopwatch(); double total = 0;
@@ -143,6 +150,7 @@ namespace SecondChance
                 {
                     watch.Restart(); bool more = e.MoveNext(); watch.Stop();
                     total += watch.Elapsed.TotalMilliseconds;
+                    if (watch.Elapsed.TotalMilliseconds > _gridStepWorstMs[phase]) _gridStepWorstMs[phase] = watch.Elapsed.TotalMilliseconds;
                     if (!more) break;
                     yield return e.Current;
                 }
