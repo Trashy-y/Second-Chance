@@ -132,6 +132,17 @@ namespace SecondChance
         {int c=ComponentAt(x,z,level);return c<0||c>=componentSize.Length?(0,0,false):(componentSize[c],componentStacked[c],componentKept[c]);}
 
         public void Analyze(){foreach(int step in AnalyzeSteps()){}}
+        private static float[] Sample(Cell c,int k)=>c.Levels[k].Length==0&&c.Fill[k]!=null?c.Fill[k]:c.Levels[k];
+        private static int FindRoot(int[] parent,int n){while(parent[n]!=n){parent[n]=parent[parent[n]];n=parent[n];}return n;}
+        // Union every pair of levels within one step between two adjacent samples.
+        private static void Join(Cell cell,int k,float[] own,Cell other,int ok,int[] parent)
+        {
+            var levels=Sample(other,ok);
+            for(int a=0;a<own.Length;a++)
+                for(int b=0;b<levels.Length;b++)
+                    if(Math.Abs(levels[b]-own[a])<=MaxStep)
+                    {int ra=FindRoot(parent,cell.Base[k]+a),rb=FindRoot(parent,other.Base[ok]+b);if(ra!=rb)parent[ra]=rb;}
+        }
         // Staged for the map build: yields every few thousand samples.
         public IEnumerable<int> AnalyzeSteps()
         {
@@ -181,25 +192,22 @@ namespace SecondChance
                 for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=(cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length);}
             }
             var parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
-            int Find(int n){while(parent[n]!=n){parent[n]=parent[parent[n]];n=parent[n];}return n;}
             foreach(var key in keys)
             {
                 var cell=cells[key];
+                // Neighbour cells across the +x and +z edges, looked up once per cell.
+                cells.TryGetValue((key.X+1,key.Z),out var eastCell);cells.TryGetValue((key.X,key.Z+1),out var northCell);
                 for(int k=0;k<Count;k++)
                 {
                     if((++work & 2047)==0) yield return 0;
-                    int x=key.X*Side+k/Side,z=key.Z*Side+k%Side;
-                    var own=cell.Levels[k].Length==0&&cell.Fill[k]!=null?cell.Fill[k]:cell.Levels[k];
+                    var own=Sample(cell,k);
                     if(own.Length==0) continue;
-                    foreach(var (dx,dz) in Forward)
-                    {
-                        if(!Locate(x+dx,z+dz,out var other,out int ok)) continue;
-                        var levels=other.Levels[ok].Length==0&&other.Fill[ok]!=null?other.Fill[ok]:other.Levels[ok];
-                        for(int a=0;a<own.Length;a++)
-                            for(int b=0;b<levels.Length;b++)
-                                if(Math.Abs(levels[b]-own[a])<=MaxStep)
-                                {int ra=Find(cell.Base[k]+a),rb=Find(other.Base[ok]+b);if(ra!=rb)parent[ra]=rb;}
-                    }
+                    int i=k/Side,j=k%Side;
+                    // +x neighbour: same cell unless on the last column.
+                    if(i+1<Side) Join(cell,k,own,cell,k+Side,parent);
+                    else if(eastCell!=null) Join(cell,k,own,eastCell,j,parent);
+                    if(j+1<Side) Join(cell,k,own,cell,k+1,parent);
+                    else if(northCell!=null) Join(cell,k,own,northCell,i*Side,parent);
                 }
             }
             // 3) Patch ids, sizes and the island rule.
@@ -214,7 +222,7 @@ namespace SecondChance
                     int levels=cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length;
                     for(int l=0;l<levels;l++)
                     {
-                        int root=Find(cell.Base[k]+l);
+                        int root=FindRoot(parent,cell.Base[k]+l);
                         if(rootId[root]<0){rootId[root]=size.Count;size.Add(0);stacked.Add(0);}
                         int id=rootId[root];component[cell.Base[k]+l]=id;size[id]++;
                         if(levels>1) stacked[id]++;
