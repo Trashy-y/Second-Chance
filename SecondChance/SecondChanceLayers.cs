@@ -82,7 +82,7 @@ namespace SecondChance
             var key = (_floorGrid.Version, float.IsInfinity(roof) ? float.MaxValue : Mathf.Round(roof * 2f));
             if (!key.Equals(_gridOutlineKey))
             {
-                foreach (int step in _floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch)) yield return step;
+                foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
                 FloorGrid.Chain(_gridOutline, _gridOutlineLines, GridOutlineMinLength);
                 _gridOutlineKey = key;
                 yield return 0;

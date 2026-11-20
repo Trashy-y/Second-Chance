@@ -591,7 +591,9 @@ namespace SecondChance
                 for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                 {
                     int index=(i+Pad)+(j+Pad)*FieldSide;
-                    if(!occ[index] || !Rescued(index)) continue;
+                    // Only well inside floor: on a rough rim the squares were 1m
+                    // teeth (live v0.7.60); there the contour at strength 1 bevels.
+                    if(!occ[index] || !Rescued(index) || unionValue[index+1]<Iso || unionValue[index-1]<Iso || unionValue[index+FieldSide]<Iso || unionValue[index-FieldSide]<Iso) continue;
                     int x=cellX*Side+i,z=cellZ*Side+j;var levels=LevelsAt(x,z);
                     for(int l=0;l<levels.Length;l++)
                     {

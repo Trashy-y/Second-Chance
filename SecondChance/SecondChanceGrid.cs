@@ -76,7 +76,7 @@ namespace SecondChance
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
                 " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
-                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms");
+                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms");
         }
 
         private IEnumerable<int> BuildGridSurfaces(Vector3 playerPosition, float visibleRadius)
@@ -86,7 +86,7 @@ namespace SecondChance
             // afterwards in small staged steps (a dense cell stalled ~100ms).
             _gridCellsSeen.Clear();
             var changed = new List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)>();
-            foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition, visibleRadius, (x, z, faces) =>
+            foreach (int step in Timed(_nativeTerrainContours.BuildVisibleSurfaces(playerPosition, visibleRadius, (x, z, faces) =>
             {
                 _gridCellsSeen.Add((x, z));
                 if (faces == null) return;
@@ -98,17 +98,49 @@ namespace SecondChance
                 var copy = new (P, P, P)[faces.Count]; int i = 0;
                 foreach (var f in Faces(faces)) copy[i++] = f;
                 changed.Add((x, z, hash, copy));
-            }))
+            }), 0))
                 yield return step;
-            foreach (var cell in changed)
-                foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, cell.Faces, cell.Hash)) yield return step;
+            foreach (int step in Timed(SampleCells(changed), 1)) yield return step;
             // Cells that left the view radius leave the grid.
             var stale = new List<(int, int)>();
             foreach (var key in _floorGrid.CellKeys) if (!_gridCellsSeen.Contains(key)) stale.Add(key);
             foreach (var key in stale) _floorGrid.RemoveCell(key.Item1, key.Item2);
             // 2) Pinholes, patches and islands across the whole view.
-            foreach (int step in _floorGrid.AnalyzeSteps()) yield return step;
+            foreach (int step in Timed(_floorGrid.AnalyzeSteps(), 2)) yield return step;
             // 3) Smooth quads per cell; the renderer re-uploads only changed cells.
+            foreach (int step in Timed(SubmitGridCells(playerPosition), 3)) yield return step;
+        }
+        private IEnumerable<int> SampleCells(List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)> changed)
+        {
+            foreach (var cell in changed)
+                foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, cell.Faces, cell.Hash)) yield return step;
+        }
+        // CPU per build phase, measured inside MoveNext only (frames between
+        // slices excluded): publish, sample, analyse, faces, outline.
+        private readonly double[] _gridPhaseMs = new double[5], _gridPhaseWorstMs = new double[5];
+        private IEnumerable<int> Timed(IEnumerable<int> steps, int phase)
+        {
+            var watch = new System.Diagnostics.Stopwatch(); double total = 0;
+            using (var e = steps.GetEnumerator())
+            {
+                while (true)
+                {
+                    watch.Restart(); bool more = e.MoveNext(); watch.Stop();
+                    total += watch.Elapsed.TotalMilliseconds;
+                    if (!more) break;
+                    yield return e.Current;
+                }
+            }
+            _gridPhaseMs[phase] = total; if (total > _gridPhaseWorstMs[phase]) _gridPhaseWorstMs[phase] = total;
+        }
+        private string PhaseText(double[] values)
+        {
+            var parts = new string[values.Length];
+            for (int i = 0; i < values.Length; i++) parts[i] = values[i].ToString("F0");
+            return string.Join("/", parts);
+        }
+        private IEnumerable<int> SubmitGridCells(Vector3 playerPosition)
+        {
             float roofAbove = RoofAbove(playerPosition.y);
             // Steady state (no cell changed, same height context): the renderer
             // already holds exactly these quads, so keep them without rebuilding,
