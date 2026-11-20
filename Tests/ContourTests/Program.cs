@@ -108,6 +108,14 @@ class Program
         cutaway.VisitClipped(new(0,24,0),new(2,24,0),new(0,24,2),0,0,0,cutaway.Ceiling(0,0,0),
             (a,b,c)=>roofArea+=1);
         Check(roofArea==0,"spatial cutaway still hides the confirmed overhead surface itself");
+        // Survivor on a ledge 10m above the column's lowest floor, under a roof at 24m.
+        Check(cutaway.Ceiling(0,0,10)==14 && cutaway.CeilingAt(1,1,10)==14,
+            "a roof cut never falls below the survivor's own feet");
+        float ledgeArea=0;
+        cutaway.VisitClipped(new(0,10,0),new(2,10,0),new(0,10,2),0,0,10,cutaway.Ceiling(0,0,10),(a,b,c)=>ledgeArea+=1);
+        float ledgeRoof=0;
+        cutaway.VisitClipped(new(0,24,0),new(2,24,0),new(0,24,2),0,0,10,cutaway.Ceiling(0,0,10),(a,b,c)=>ledgeRoof+=1);
+        Check(ledgeArea>0 && ledgeRoof==0,"the survivor's own ledge stays on the map while the roof above it is still cut");
         cutaway.Clear();Check(cutaway.Ceiling(0,0,0)==32,"stage reset clears ceiling evidence");
         var allHeights=new TerrainCutaway {AllElevations=true};
         float deepArea=0,highArea=0;

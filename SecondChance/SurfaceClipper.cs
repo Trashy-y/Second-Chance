@@ -45,6 +45,19 @@ namespace SecondChance
             }
             a.Clear(); a.AddRange(b);
         }
+        // Diagnostics: the triangle's height at (x,z) when it covers that column.
+        public static bool HeightAt(TerrainContours.Point a, TerrainContours.Point b,
+            TerrainContours.Point c, float x, float z, out float y)
+        {
+            y=0;
+            float denominator=(b.Z-c.Z)*(a.X-c.X)+(c.X-b.X)*(a.Z-c.Z);
+            if(Math.Abs(denominator)<0.00001f) return false;
+            float u=((b.Z-c.Z)*(x-c.X)+(c.X-b.X)*(z-c.Z))/denominator;
+            float v=((c.Z-a.Z)*(x-c.X)+(a.X-c.X)*(z-c.Z))/denominator;
+            float w=1-u-v;
+            if(u<-0.001f || v<-0.001f || w<-0.001f) return false;
+            y=u*a.Y+v*b.Y+w*c.Y;return true;
+        }
         public static bool Covers(TerrainContours.Point a, TerrainContours.Point b,
             TerrainContours.Point c, TerrainContours.Point p)
         {

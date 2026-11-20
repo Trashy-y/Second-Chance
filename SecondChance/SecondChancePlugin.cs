@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.36";
+        public const string PluginVersion = "0.7.39";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3287,6 +3287,7 @@ namespace SecondChance
                 (!_minimapHolographicStyle || _nativeTerrainContours.PendingMeshes==0 && !_nativeTerrainContours.SurfaceIndexPending && _nativeTerrainContours.PendingSurfaceCells==0))
             {
                 int visiblePatchCount = 0;
+                _nativeTerrainContours.FallbackCellsSkipped = _nativeTerrainContours.FallbackCellsDrawn = 0;
                 for (int i = 0; i < _minimapFloorPatches.Count; i++)
                 {
                     if ((i & 63) == 0) yield return 0;

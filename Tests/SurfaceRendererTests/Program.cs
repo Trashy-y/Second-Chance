@@ -166,6 +166,18 @@ class Program {
    MeshRenderer.All.Single().sharedMaterials.Contains(palette[MapElevation.FillMaterial+MapElevation.Band(15)]),"changing floors restores full color to the newly current level");
   layered.Begin();layered.End();
   Check(layered.DimmedFaces==0,"released cells release their dimmed-face count");
+  // Floor probe: reports every held face in the column with its band and dimming.
+  dimUpper=true;layered.Begin();
+  layered.Submit(0,0,new[]{
+   new NativeTerrainContours.Face{A=new Vector3(0,0,0),B=new Vector3(12,0,0),C=new Vector3(0,0,12)},
+   new NativeTerrainContours.Face{A=new Vector3(0,20,0),B=new Vector3(12,20,0),C=new Vector3(0,20,12)}},0,1,1);
+  layered.End();
+  var probed=new List<(float Y,int Band,bool Off)>();
+  bool held=layered.ProbeColumn(2,2,probed,out float probeY);
+  Check(held && probeY==0 && probed.Count==2 && probed.Any(p=>p.Y==0 && p.Band==MapElevation.SurvivorBand && !p.Off)
+   && probed.Any(p=>p.Y==20 && p.Band==MapElevation.Band(20) && p.Off),"floor probe reports each stacked face's height, band and dimming");
+  probed.Clear();
+  Check(!layered.ProbeColumn(50,50,probed,out _) && probed.Count==0,"floor probe reports a column the map does not hold");
   layered.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }

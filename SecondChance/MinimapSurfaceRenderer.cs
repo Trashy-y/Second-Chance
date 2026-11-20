@@ -98,6 +98,22 @@ namespace SecondChance
             cells[key]=new Cell {Faces=copy,OffLayer=off,Stamp=stamp,PlayerY=playerY,Scale=scale,VerticalScale=verticalScale};
             dirty.Add(PageKey(x,z));
         }
+        // Diagnostics: what this renderer holds in the column at (x,z): each
+        // face height, its colour band and whether it was dimmed off-layer.
+        public bool ProbeColumn(float x,float z,List<(float Y,int Band,bool Off)> hits,out float playerY)
+        {
+            playerY=float.NaN;
+            var key=((int)Math.Floor(x/12f),(int)Math.Floor(z/12f));
+            if(!cells.TryGetValue(key,out var cell)) return false;
+            playerY=cell.PlayerY;
+            for(int i=0;i<cell.Faces.Length;i++)
+            {
+                var f=cell.Faces[i];
+                if(SurfaceClipper.HeightAt(Point(f.A),Point(f.B),Point(f.C),x,z,out float y))
+                    hits.Add((y,MapElevation.Band(y-cell.PlayerY),cell.OffLayer!=null && cell.OffLayer[i]));
+            }
+            return true;
+        }
         private static int Count(bool[] flags){int n=0;if(flags!=null)foreach(bool f in flags)if(f)n++;return n;}
         private bool Remove((int,int) key)
         {

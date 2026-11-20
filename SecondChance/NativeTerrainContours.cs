@@ -281,6 +281,20 @@ namespace SecondChance
                 if(SurfaceClipper.Covers(Point(face.A),Point(face.B),Point(face.C),Point(point))) return true;
             return false;
         }
+        // Diagnostics: every floor height in this column as scanned (before the
+        // roof cut) and as published to the map (after it).
+        public void ProbeColumn(float x,float z,float playerY,List<float> scanned,List<float> published,
+            out float cellCeiling,out float columnCeiling)
+        {
+            var cell=Cell(x,z);
+            var faces=surfaceChunks.Get((cell.x,cell.y));
+            if(faces!=null) foreach(var f in faces)
+                if(SurfaceClipper.HeightAt(f.A,f.B,f.C,x,z,out float y)) scanned.Add(y);
+            if(visibleFloors.TryGetValue(cell,out var shown)) foreach(var f in shown)
+                if(SurfaceClipper.HeightAt(Point(f.A),Point(f.B),Point(f.C),x,z,out float y)) published.Add(y);
+            cellCeiling=cutaway.Ceiling(cell.x,cell.y,playerY);
+            columnCeiling=cutaway.CeilingAt(x,z,playerY);
+        }
         private float Ceiling(Vector2Int cell,Vector3 player)
         {
             if(!ceilingCache.TryGetValue(cell,out float height))
@@ -326,6 +340,8 @@ namespace SecondChance
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
             foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
+        // Diagnostics, reset by the caller per build: fallback patch/cell visits.
+        public int FallbackCellsSkipped, FallbackCellsDrawn;
         public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)
         {
             int minX=Mathf.FloorToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))/12f),maxX=Mathf.FloorToInt(Mathf.Max(a.x,Mathf.Max(b.x,c.x))/12f);
@@ -335,6 +351,11 @@ namespace SecondChance
                 var cell=new Vector2Int(x,z);
                 float dx=(x+0.5f)*12f-player.x,dz=(z+0.5f)*12f-player.z;
                 if(!discovered.Contains(cell)||dx*dx+dz*dz>radius*radius) continue;
+                // Ray-hit patches only stand in for cells the collision meshes
+                // could not supply. Their straight chords across a curved ramp
+                // rise above the true floor and painted it with dark triangles.
+                if(visibleFloors.TryGetValue(cell,out var native) && native.Count>0) {FallbackCellsSkipped++;continue;}
+                FallbackCellsDrawn++;
                 cutaway.VisitClipped(Point(a),Point(b),Point(c),x,z,player.y,Ceiling(cell,player),
                     (p,q,r)=>visitor(new Vector3(p.X,p.Y,p.Z),new Vector3(q.X,q.Y,q.Z),new Vector3(r.X,r.Y,r.Z)));
             }

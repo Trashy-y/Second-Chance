@@ -23,11 +23,16 @@ namespace SecondChance
         {
             return ColumnCeiling((int)Math.Floor(x/2f),(int)Math.Floor(z/2f),playerY);
         }
+        // The cut sits above the column's lowest floor, but never below the
+        // survivor's own feet plus headroom: a column spanning a lower floor,
+        // the survivor's ledge and a roof must not erase the ledge itself.
+        public const float Headroom=4f;
+        private static float RoofCut(float low,float playerY)=>Math.Max(low+8f,playerY+Headroom);
         private float ColumnCeiling(int x,int z,float playerY)
         {
             if(columns.TryGetValue((x,z),out var pair) && pair.High-pair.Low>12f &&
                 Math.Abs(playerY-pair.Low)<=12f && playerY<pair.High-5f)
-                return Math.Min(DefaultCeiling(playerY),pair.Low+8f);
+                return Math.Min(DefaultCeiling(playerY),RoofCut(pair.Low,playerY));
             return DefaultCeiling(playerY);
         }
         private readonly SurfaceClipper clipper=new SurfaceClipper();
@@ -58,7 +63,7 @@ namespace SecondChance
             for(int z=cellZ*6;z<(cellZ+1)*6;z++)
                 if(columns.TryGetValue((x,z),out var pair) && pair.High-pair.Low>12f &&
                     Math.Abs(playerY-pair.Low)<=12f && playerY<pair.High-5f)
-                    top=Math.Min(top,pair.Low+8f);
+                    top=Math.Min(top,RoofCut(pair.Low,playerY));
             return top;
         }
     }

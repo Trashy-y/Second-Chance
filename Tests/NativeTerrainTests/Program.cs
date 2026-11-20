@@ -39,6 +39,10 @@ class Program
         Check(map.VisibleSurfaceCount==120000,"completed scan batch reaches the floor index without lost faces");
         Check(colliders.Cast<MeshCollider>().All(c=>map.HasVisibleFloor(c.sharedMesh.vertices[0]+new Vector3(1,0,1))),
             "every physics-ground tile remains covered after indexing");
+        int fallbackFaces=0;
+        map.VisitFallback(new Vector3(2,0.5f,2),new Vector3(8,0.5f,2),new Vector3(2,0.5f,8),player,145,(a,b,c)=>fallbackFaces++);
+        Check(fallbackFaces==0 && map.FallbackCellsDrawn==0 && map.FallbackCellsSkipped==1,
+            "ray-hit fallback patches never paint over a cell the collision floor already covers");
         Advance(map,500,player);Display(map,player);
         Check(map.Evictions==0 && map.VisibleSurfaceCount==120000,"repeated overlap queries keep complete floor coverage stable");
         colliders.Add(Tile(21,73,1));Physics.colliders=colliders.ToArray();
