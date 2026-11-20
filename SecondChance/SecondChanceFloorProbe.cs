@@ -26,6 +26,45 @@ namespace SecondChance
             catch (Exception ex) { Debug.LogWarning("[FLOOR PROBE] failed: " + ex); }
         }
 
+        [ConCommand(commandName = "sc_dump_floor", flags = ConVarFlags.SenderMustBeServer,
+            helpText = "Debug: write the floor faces the grid map sampled within <metres> (default 48) of you to BepInEx/sc_floor_dump.txt, for offline replay.")]
+        private static void CCDumpFloor(ConCommandArgs args)
+        {
+            if (_instance == null) return;
+            var body = LocalUserManager.GetFirstLocalUser()?.cachedBody;
+            if (!body) return;
+            float radius = 48f;
+            if (args.Count >= 1 && float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float r) && r > 0 && r <= 300) radius = r;
+            try
+            {
+                var inv = CultureInfo.InvariantCulture;
+                Vector3 foot = body.footPosition;
+                var text = new StringBuilder();
+                text.Append("player ").Append(foot.x.ToString("R", inv)).Append(' ').Append(foot.y.ToString("R", inv)).Append(' ').Append(foot.z.ToString("R", inv))
+                    .Append(" roof ").Append(_instance.RoofAbove(_instance._minimapBuildPosition.y).ToString("R", inv))
+                    .Append(" buildY ").Append(_instance._minimapBuildPosition.y.ToString("R", inv)).Append('\n');
+                int cellsWritten = 0, faces = 0;
+                foreach (var entry in _instance._gridSourceFaces)
+                {
+                    if (!_instance._floorGrid.HasCell(entry.Key.Item1, entry.Key.Item2)) continue;
+                    float cx = entry.Key.Item1 * 12f + 6f - foot.x, cz = entry.Key.Item2 * 12f + 6f - foot.z;
+                    if (cx * cx + cz * cz > (radius + 9f) * (radius + 9f)) continue;
+                    text.Append("cell ").Append(entry.Key.Item1).Append(' ').Append(entry.Key.Item2).Append(' ').Append(entry.Value.Length).Append('\n');
+                    foreach (var (a, b, c) in entry.Value)
+                    {
+                        text.Append(a.X.ToString("R", inv)).Append(' ').Append(a.Y.ToString("R", inv)).Append(' ').Append(a.Z.ToString("R", inv)).Append(' ')
+                            .Append(b.X.ToString("R", inv)).Append(' ').Append(b.Y.ToString("R", inv)).Append(' ').Append(b.Z.ToString("R", inv)).Append(' ')
+                            .Append(c.X.ToString("R", inv)).Append(' ').Append(c.Y.ToString("R", inv)).Append(' ').Append(c.Z.ToString("R", inv)).Append('\n');
+                    }
+                    cellsWritten++; faces += entry.Value.Length;
+                }
+                string path = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_floor_dump.txt");
+                System.IO.File.WriteAllText(path, text.ToString());
+                Debug.Log("[FLOOR DUMP] " + cellsWritten + " cells, " + faces + " faces -> " + path);
+            }
+            catch (Exception ex) { Debug.LogWarning("[FLOOR DUMP] failed: " + ex); }
+        }
+
         private static string Heights(IEnumerable<float> values, float origin) =>
             "[" + string.Join(" ", values.OrderBy(v => v).Select(v => (v - origin).ToString("+0.0;-0.0", CultureInfo.InvariantCulture))) + "]";
 

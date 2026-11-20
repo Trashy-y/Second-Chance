@@ -114,13 +114,14 @@ namespace SecondChance
                 var copy = new (P, P, P)[faces.Count]; int i = 0;
                 foreach (var f in Faces(faces)) copy[i++] = f;
                 changed.Add((x, z, hash, copy));
+                _gridSourceFaces[(x, z)] = copy; // For sc_dump_floor (no extra copy).
             }), 0))
                 yield return step;
             foreach (int step in Timed(SampleCells(changed), 1)) yield return step;
             // Cells that left the view radius leave the grid.
             var stale = new List<(int, int)>();
             foreach (var key in _floorGrid.CellKeys) if (!_gridCellsSeen.Contains(key)) stale.Add(key);
-            foreach (var key in stale) _floorGrid.RemoveCell(key.Item1, key.Item2);
+            foreach (var key in stale) { _floorGrid.RemoveCell(key.Item1, key.Item2); _gridSourceFaces.Remove(key); }
             // 2) Pinholes, patches and islands across the whole view.
             foreach (int step in Timed(_floorGrid.AnalyzeSteps(), 2)) yield return step;
             // 3) Smooth quads per cell; the renderer re-uploads only changed cells.
@@ -238,6 +239,7 @@ namespace SecondChance
             }
             return hash;
         }
+        private readonly Dictionary<(int, int), (P, P, P)[]> _gridSourceFaces = new Dictionary<(int, int), (P, P, P)[]>();
         private int _gridSubmitVersion = -1;
         private readonly Dictionary<(int, int), ulong> _gridSignatures = new Dictionary<(int, int), ulong>();
         private readonly Dictionary<(int, int), ulong> _gridSubmitted = new Dictionary<(int, int), ulong>();
