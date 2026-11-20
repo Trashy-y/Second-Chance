@@ -141,9 +141,10 @@ namespace SecondChance
                 // Same fingerprint of the samples around the cell as last
                 // submitted: same faces, so skip the fields and marching squares.
                 ulong signature = _floorGrid.Signature(key.Item1, key.Item2, roofAbove, GridOutlineMinPatch);
-                if (sameContext && _gridSignatures.TryGetValue(key, out ulong lastSignature) && lastSignature == signature && _gridSubmitted.ContainsKey(key) && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
+                if (_gridSignatures.TryGetValue(key, out ulong lastSignature) && lastSignature == signature && _gridSubmitted.ContainsKey(key) && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
                 {
-                    _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+                    if (sameContext) _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+                    else _minimapSurfaceRenderer.Resubmit(key.Item1, key.Item2, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
                     if ((++retained & 31) == 0) yield return 0;
                     continue;
                 }

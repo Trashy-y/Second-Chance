@@ -117,7 +117,7 @@ static class FloorGridTests
         for(int cx=0;cx<30;cx++)for(int cz=0;cz<30;cz++)
             grid.SetCell(cx,cz,Concat(Tiles(cx,cz,(x,z)=>(float)Math.Sin(x*0.2)*3f),Tiles(cx,cz,(x,z)=>(x+z)%7==0?(float?)20f:null)));
         var watch=System.Diagnostics.Stopwatch.StartNew();grid.Analyze();watch.Stop();
-        Console.WriteLine($"  (grid analysis: 900 cells, {grid.Components} patches, {grid.DroppedIslands} dropped, {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET)");
+        Console.WriteLine($"  (grid analysis: 900 cells, {grid.Components} patches, {grid.DroppedIslands} dropped, {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET; holes/union/patches/enclosed {string.Join("/",grid.PhaseMs.Select(v=>v.ToString("F0")))} ms)");
         check(watch.Elapsed.TotalMilliseconds<1500 && grid.Kept(5,5,0),"900 cells (Abyssal-sized view) analyse in well under the old ~4s");
         {var perf=new List<(P A,P B,P C)>();var perfLines=new List<(P A,P B)>();watch.Restart();int perfFaces=0;
         for(int cx=0;cx<30;cx++)for(int cz=0;cz<30;cz++){grid.CellFaces(cx,cz,perf);perfFaces+=perf.Count;}
@@ -210,6 +210,10 @@ static class FloorGridTests
         float sxx=0,sxz=0;foreach(var p in onEdge){sxx+=(p.X-mx)*(p.X-mx);sxz+=(p.X-mx)*(p.Z-mz);}
         float slope=sxz/Math.Max(1e-6f,sxx),worst=0;foreach(var p in onEdge) worst=Math.Max(worst,Math.Abs(p.Z-(mz+slope*(p.X-mx))));
         check(onEdge.Count>10 && worst<0.3f && Math.Abs(slope-1/3f)<0.05f,$"a 3m-tread staircase edge is drawn as one smooth slope (worst {worst:F2}m off the line, slope {slope:F2})");
+        // Live v0.7.59: the faces must follow that line too (no rescued 1m squares at the edge's corners).
+        float beyond=0;
+        for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++){grid.CellFaces(cx,cz,cut);foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<20f) beyond=Math.Max(beyond,p.Z-(mz+slope*(p.X-mx)));}
+        check(beyond<0.1f,$"the floor faces of a 3m-tread edge stay inside the smooth line ({beyond:F2}m beyond)");
         // v0.7.59: per-cell fingerprints let unchanged cells skip faces and outline.
         grid.Clear();
         for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x>=14&&x<=21&&z>=14&&z<=21?5f:0f));

@@ -144,11 +144,15 @@ namespace SecondChance
                     {int ra=FindRoot(parent,cell.Base[k]+a),rb=FindRoot(parent,other.Base[ok]+b);if(ra!=rb)parent[ra]=rb;}
         }
         // Staged for the map build: yields every few thousand samples.
+        public readonly double[] PhaseMs=new double[4];
         public IEnumerable<int> AnalyzeSteps()
         {
             if(!changed) yield break; // Cleared at the end: an abandoned run re-runs.
             int work=0;
             var keys=new List<(int X,int Z)>(cells.Keys);
+            // Per-step wall time (includes time between yields in game; exact in tests).
+            var phase=System.Diagnostics.Stopwatch.StartNew();
+            void Lap(int p){PhaseMs[p]=phase.ElapsedTicks*1000.0/System.Diagnostics.Stopwatch.Frequency;phase.Restart();}
             // 1) Holes: an empty sample with at least 2 of its 4 neighbours on one
             // level (within MaxStep) is filled. Two passes close gaps up to 2m
             // wide and round concave corners; convex edges never grow.
@@ -187,6 +191,7 @@ namespace SecondChance
                 foreach(var fill in pass) fill.Cell.Fill[fill.K]=new[]{fill.H};
                 filledCount+=pass.Count;
             }
+            Lap(0);
             // 2) Node ids, then union neighbouring levels within MaxStep.
             int nodes=0;
             foreach(var key in keys)
@@ -213,6 +218,7 @@ namespace SecondChance
                     else if(northCell!=null) Join(cell,k,own,northCell,i*Side,parent);
                 }
             }
+            Lap(1);
             // 3) Patch ids, sizes and the island rule.
             var component=new int[nodes];var rootId=new int[nodes];for(int i=0;i<nodes;i++)rootId[i]=-1;
             var size=new List<int>();var stacked=new List<int>();
@@ -243,6 +249,7 @@ namespace SecondChance
             // region fully surrounded by known samples, mostly rimmed by one kept
             // patch, joins that patch. Heights grow inward from the rim, so a
             // hole in a slope is filled with the slope, not a flat plug.
+            Lap(2);
             var extra=new List<int>();
             int stamp=++markStamp;
             var region=new List<(Cell C,int K,int X,int Z)>();var stack=new Stack<(Cell C,int K,int X,int Z)>();
@@ -336,7 +343,7 @@ namespace SecondChance
                 component=grown;
             }
             nodeComponent=component;componentKept=kept;componentSize=size.ToArray();componentStacked=stacked.ToArray();
-            Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;
+            Lap(3);Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;
         }
 
         // Smooth floor edges (v0.7.57): each patch's drawn samples form a 0/1
@@ -365,7 +372,7 @@ namespace SecondChance
         // Builds the blurred field of every patch drawn around cell (cellX,cellZ).
         private void BuildFields(int cellX,int cellZ,float roofAbove,bool countRoof)
         {
-            fieldSlot.Clear();fieldComps.Clear();
+            fieldSlot.Clear();fieldComps.Clear();Array.Clear(unionOcc,0,unionOcc.Length);
             int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
             for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
             {
@@ -388,7 +395,7 @@ namespace SecondChance
                         if(fieldOcc.Count<=slot){fieldOcc.Add(new bool[FieldSide*FieldSide]);fieldValue.Add(new float[FieldSide*FieldSide]);}
                         else Array.Clear(fieldOcc[slot],0,FieldSide*FieldSide);
                     }
-                    fieldOcc[slot][index]=true;
+                    fieldOcc[slot][index]=true;unionOcc[index]=true;
                 }
             }
             // Live (Abyssal v0.7.57): rough ground mixes patches sample by
@@ -397,7 +404,7 @@ namespace SecondChance
             // its own patch takes it at full strength (1, so the contours of
             // two such neighbours still meet). At a clean cliff the floor below
             // covers the lip's cut corner instead, keeping that edge smooth.
-            Array.Clear(maxValue,0,maxValue.Length);
+            Array.Clear(maxValue,0,maxValue.Length);Blur(unionOcc,unionValue);
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
                 var value=fieldValue[slot];Blur(fieldOcc[slot],value);
@@ -410,7 +417,7 @@ namespace SecondChance
                 {
                     int index=i+j*FieldSide;
                     if(!occ[index] || value[index]>=Iso) continue;
-                    if(maxValue[index]<Iso){value[index]=1f;continue;}
+                    if(Rescued(index)){value[index]=1f;continue;}
                     // Thin features (1m ledges, line ends) would blur away: keep
                     // a drawn sample with at most 3 drawn samples in its 3x3.
                     int count=0;
@@ -420,6 +427,12 @@ namespace SecondChance
             }
         }
         private readonly float[] maxValue=new float[FieldSide*FieldSide];
+        // Inside floor (any patch) yet no patch's contour covers it. Live
+        // v0.7.59: without the union test, every convex corner of an edge
+        // facing empty ground was rescued as a whole 1m square (teeth again).
+        private readonly bool[] unionOcc=new bool[FieldSide*FieldSide];
+        private readonly float[] unionValue=new float[FieldSide*FieldSide];
+        private bool Rescued(int index)=>maxValue[index]<Iso && unionValue[index]>=Iso;
         // Unknown (unloaded) samples carry no weight, so an edge facing
         // unexplored ground is not eaten away; they are never inside.
         private readonly float[] blurWeight=new float[FieldSide*FieldSide];
@@ -578,7 +591,7 @@ namespace SecondChance
                 for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                 {
                     int index=(i+Pad)+(j+Pad)*FieldSide;
-                    if(!occ[index] || maxValue[index]>=Iso) continue;
+                    if(!occ[index] || !Rescued(index)) continue;
                     int x=cellX*Side+i,z=cellZ*Side+j;var levels=LevelsAt(x,z);
                     for(int l=0;l<levels.Length;l++)
                     {

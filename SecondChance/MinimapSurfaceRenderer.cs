@@ -28,6 +28,13 @@ namespace SecondChance
         public Func<float,float,float,bool> OffLayer;
         public int DimmedFaces {get;private set;}
         public bool Holds(int x,int z)=>cells.ContainsKey((x,z));
+        // Same faces, new survivor height: re-classify from the held copy
+        // (v0.7.60; walking up a slope no longer rebuilds every grid cell).
+        public bool Resubmit(int x,int z,float playerY,float scale,float verticalScale)
+        {
+            if(!cells.TryGetValue((x,z),out var cell)) return false;
+            Submit(x,z,cell.Faces,playerY,scale,verticalScale);return true;
+        }
         // Only floors within this height of the survivor are dimmed. Far levels
         // already differ by band colour; dimming a deep blue band made it near
         // black, so the game showed through the map (live Abyssal, v0.7.47).
