@@ -383,7 +383,7 @@ namespace SecondChance
                 for(int l=0;l<levels.Length;l++)
                 {
                     if(!Kept(x,z,l)) continue;
-                    if(levels[l]>roofAbove && FloorBelow(x,z,levels,l))
+                    if(Hidden(x,z,levels,l,roofAbove))
                     {
                         if(countRoof && i>=Pad && i<Pad+Side && j>=Pad && j<Pad+Side) HiddenRoofSamples++;
                         continue;
@@ -468,10 +468,12 @@ namespace SecondChance
         private readonly Dictionary<(int,int),(int Version,float Roof,int MinPatch,ulong Hash,float Top)> signatures=new Dictionary<(int,int),(int,float,int,ulong,float)>();
         public ulong Signature(int cellX,int cellZ,float roofAbove,int minPatch)
         {
+            // Cave roofs make PlayerY+4 a second threshold.
+            float threshold=float.IsNaN(PlayerY)?roofAbove:Math.Min(roofAbove,PlayerY+CaveHeadroom);
             if(signatures.TryGetValue((cellX,cellZ),out var memo) && memo.Version==Version && memo.MinPatch==minPatch &&
-                (memo.Roof==roofAbove || memo.Top<=roofAbove && memo.Top<=memo.Roof)) return memo.Hash;
+                (memo.Roof==threshold || memo.Top<=threshold && memo.Top<=memo.Roof)) return memo.Hash;
             ulong result=ComputeSignature(cellX,cellZ,roofAbove,minPatch,out float top);
-            signatures[(cellX,cellZ)]=(Version,roofAbove,minPatch,result,top);
+            signatures[(cellX,cellZ)]=(Version,threshold,minPatch,result,top);
             return result;
         }
         private ulong ComputeSignature(int cellX,int cellZ,float roofAbove,int minPatch,out float top)
@@ -495,7 +497,7 @@ namespace SecondChance
                         int c=ComponentAt(x,z,l);
                         if(!localIds.TryGetValue(c,out int local)){local=localIds.Count;localIds[c]=local;}
                         bool kept=c>=0 && c<componentKept.Length && componentKept[c];
-                        bool drawn=kept && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));
+                        bool drawn=kept && !Hidden(x,z,levels,l,roofAbove);
                         bool large=c>=0 && c<componentSize.Length && componentSize[c]>=minPatch;
                         hash=(hash^(uint)BitConverter.SingleToInt32Bits(levels[l]))*Prime;
                         hash=(hash^(ulong)(local*8+(kept?1:0)+(drawn?2:0)+(large?4:0)))*Prime;
@@ -613,7 +615,7 @@ namespace SecondChance
                     int x=cellX*Side+i,z=cellZ*Side+j;var levels=LevelsAt(x,z);
                     for(int l=0;l<levels.Length;l++)
                     {
-                        if(ComponentAt(x,z,l)!=c || !Kept(x,z,l) || levels[l]>roofAbove && FloorBelow(x,z,levels,l)) continue;
+                        if(ComponentAt(x,z,l)!=c || !Kept(x,z,l) || Hidden(x,z,levels,l,roofAbove)) continue;
                         float h=levels[l];
                         P a=new P(x,h,z),b=new P(x+1,h,z),d=new P(x,h,z+1),e=new P(x+1,h,z+1);
                         output.Add((a,e,b));output.Add((a,d,e));
@@ -739,7 +741,27 @@ namespace SecondChance
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
         }
-        private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));
+        private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
+        // Survivor height for cave roofs (NaN: off). Set by the caller per build.
+        public float PlayerY=float.NaN;
+        public const float CaveHeadroom=4f,CaveSpan=12f,CaveNear=12f;
+        // A level is hidden as roof: far overhead (roofAbove) with floor under
+        // it, or a cave roof (v0.7.64) - more than 12m over a kept floor within
+        // 12m of the survivor and above max(that floor + 8m, survivor + 4m).
+        // This replaces TerrainCutaway's 2m-column roof cut in Grid style,
+        // whose square cuts drew 2m stair steps along cave floors.
+        private bool Hidden(int x,int z,float[] levels,int l,float roofAbove)
+        {
+            float h=levels[l];
+            if(h>roofAbove && FloorBelow(x,z,levels,l)) return true;
+            if(float.IsNaN(PlayerY) || h<=PlayerY+CaveHeadroom) return false;
+            for(int k=0;k<levels.Length;k++)
+            {
+                float low=levels[k];
+                if(low<h-CaveSpan && h>low+8f && Math.Abs(PlayerY-low)<=CaveNear && Kept(x,z,k)) return true;
+            }
+            return false;
+        }
         // A neighbour continues patch c (within one step of `own`) and is drawn.
         private bool Joined(int x,int z,int c,float own,float roofAbove)
         {

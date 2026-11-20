@@ -100,6 +100,7 @@ namespace SecondChance
             // The visitor cannot yield, so changed cells are copied and sampled
             // afterwards in small staged steps (a dense cell stalled ~100ms).
             _gridCellsSeen.Clear();
+            _floorGrid.PlayerY = playerPosition.y;
             var changed = new List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)>();
             foreach (int step in Timed(_nativeTerrainContours.BuildVisibleSurfaces(playerPosition, visibleRadius, (x, z, faces) =>
             {

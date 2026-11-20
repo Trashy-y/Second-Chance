@@ -136,6 +136,16 @@ static class FloorGridTests
             "a roof 60m above hides where floor lies under it, so that floor shows; roof with nothing under it stays");
         grid.CellFaces(0,0,faces);
         bool roofShown=false;foreach(var f in faces)roofShown|=f.A.Y>=59&&f.A.X<7;check(roofShown,"with no roof height set, every kept level is drawn");
+        // v0.7.64: cave roofs are hidden per sample (replaces the 2m column cut).
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Concat(Tiles(0,0,(x,z)=>0f),Tiles(0,0,(x,z)=>x<6?(float?)16f:null)),Tiles(0,0,(x,z)=>x>=8?(float?)6f:null)));
+        grid.Analyze();grid.PlayerY=1f;grid.CellFaces(0,0,faces);
+        bool caveRoof=false,ledge=false,caveFloor=false;
+        foreach(var f in faces){if(f.A.Y>15f)caveRoof=true;if(Math.Abs(f.A.Y-6f)<0.5f)ledge=true;if(f.A.Y<0.5f&&f.A.X<5f)caveFloor=true;}
+        grid.PlayerY=16f;grid.CellFaces(0,0,faces);
+        bool roofFromAbove=false;foreach(var f in faces) roofFromAbove|=f.A.Y>15f;
+        grid.PlayerY=float.NaN;
+        check(!caveRoof && ledge && caveFloor && roofFromAbove,"a cave roof 16m over the survivor's floor is hidden per sample; a 6m ledge stays; standing on the roof shows it");
         // v0.7.51: enclosed holes of any shape (up to MaxHole) join the floor.
         grid.Clear();
         grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=3&&x<=7&&z>=3&&z<=7?(float?)null:0f));
