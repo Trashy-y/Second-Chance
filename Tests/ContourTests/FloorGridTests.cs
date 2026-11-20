@@ -128,6 +128,43 @@ static class FloorGridTests
             "a roof 60m above hides where floor lies under it, so that floor shows; roof with nothing under it stays");
         grid.CellFaces(0,0,faces);
         check(faces.Count==2*(96+96),"with no roof height set, every kept level is drawn");
+        // v0.7.51: enclosed holes of any shape (up to MaxHole) join the floor.
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=3&&x<=7&&z>=3&&z<=7?(float?)null:0f));
+        grid.Analyze();
+        bool holeFilled=true;for(int x=3;x<=7;x++)for(int z=3;z<=7;z++)holeFilled&=grid.LevelsAt(x,z).Length==1&&grid.Kept(x,z,0)&&grid.ComponentAt(x,z,0)==grid.ComponentAt(0,0,0);
+        check(holeFilled && grid.FilledHoles==25,"a 5x5m enclosed hole in a floor is filled seamlessly into the floor's patch");
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=3&&x<=8&&z>=3&&z<=8?(float?)null:x*0.5f));
+        grid.Analyze();
+        Console.WriteLine($"  (slope hole: levels {string.Join(",",grid.LevelsAt(6,5))}, filled {grid.FilledHoles}, patches {grid.Components})");
+        check(grid.LevelsAt(6,5).Length==1 && Math.Abs(grid.LevelsAt(6,5)[0]-3f)<0.75f && grid.Components==1,"a hole in a slope is filled following the slope, not as a flat plug");
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=8&&z>=3&&z<=7?(float?)null:0f));
+        grid.Analyze();
+        check(grid.LevelsAt(10,5).Length==0,"a gap open to unexplored ground is not invented");
+        // v0.7.51: outlines where a patch ends; merged into straight runs.
+        grid.Clear();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++)
+            grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x>=14&&x<=21&&z>=14&&z<=21?5f:0f));
+        grid.Analyze();
+        var outline=new List<(P A,P B)>();grid.Outline(outline);
+        float outlineLength=0;bool level=true;
+        foreach(var s in outline){outlineLength+=(float)Math.Sqrt((s.A.X-s.B.X)*(s.A.X-s.B.X)+(s.A.Z-s.B.Z)*(s.A.Z-s.B.Z));level&=s.A.Y==s.B.Y&&(s.A.Y==0||s.A.Y==5);}
+        check(outline.Count==8 && Math.Abs(outlineLength-64)<0.01f && level,
+            "an 8m platform gets one straight outline per side on its lip and on the wall foot below; unexplored edges get none");
+        // v0.7.52: outline runs chain into smoothed polylines; speckle is dropped.
+        var stairs=new List<(P A,P B)>();
+        for(int i=0;i<8;i++){stairs.Add((new P(i,0,i),new P(i+1,0,i)));stairs.Add((new P(i+1,0,i),new P(i+1,0,i+1)));}
+        stairs.Add((new P(20,0,20),new P(22,0,20))); // 2m speckle.
+        var lines=new List<List<P>>();FloorGrid.Chain(stairs,lines,6f);
+        bool diagonal=true;foreach(var p in lines[0])diagonal&=Math.Abs(p.X-p.Z)<=0.51f;
+        check(lines.Count==1 && lines[0].Count>10 && diagonal,"a 1m staircase outline chains into one line smoothed onto its diagonal; a 2m speckle is dropped");
+        // v0.7.52: unchanged grids skip analysis (steady-state power saving).
+        int version=grid.Version;grid.Analyze();
+        bool skipped=grid.Version==version;
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>1f));grid.Analyze();
+        check(skipped && grid.Version==version+1 && grid.LevelsAt(0,0)[0]==1f,"analysis is skipped while no cell changed and re-runs after a change");
         grid.Clear();grid.SetCell(0,0,Tiles(0,0,(x,z)=>0f));
         grid.RemoveCell(0,0);
         check(grid.CellCount==0 && grid.LevelsAt(1,1).Length==0,"removing a cell forgets its samples");

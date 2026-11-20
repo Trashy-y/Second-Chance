@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.50";
+        public const string PluginVersion = "0.7.53";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -792,7 +792,7 @@ namespace SecondChance
                     if (_minimapBuild == null && Time.time >= _nextWideMinimapScanTime)
                     {
                         ScanTerrainIntoMinimap(body.footPosition, 10, 12f, 90f, 500f);
-                        _nextWideMinimapScanTime = Time.time + MinimapWideScanInterval;
+                        _nextWideMinimapScanTime = Time.time + MinimapWideScanInterval * (LegacyScansIdle ? 3f : 1f);
                         // Don't perform a full vertical scan in the same frame.
                         if (_nextVerticalMinimapScanTime <= Time.time)
                             _nextVerticalMinimapScanTime = Time.time + 0.18f;
@@ -809,7 +809,7 @@ namespace SecondChance
                             Mathf.Round(body.footPosition.y / 4f) * 4f,
                             Mathf.Round(body.footPosition.z / 8f) * 8f);
                         ScanVerticalTerrainIntoMinimap(wallScanCenter);
-                        _nextVerticalMinimapScanTime = Time.time + MinimapWallScanInterval;
+                        _nextVerticalMinimapScanTime = Time.time + MinimapWallScanInterval * (LegacyScansIdle ? 3f : 1f);
                         meshNeedsRefresh |= MinimapStorageCount() != storedBeforeScans;
                         scanThisFrame = true;
                         heavyScanThisFrame = true;
@@ -846,7 +846,11 @@ namespace SecondChance
                     // Scans record new geometry immediately, but the expensive full
                     // mesh build is paced by its measured cost, never in a raycast
                     // frame. The translation and heading still update EVERY frame.
-                    if (meshNeedsRefresh)
+                    // Grid style draws ray-scan data only as a fallback where no
+                    // collider floor exists. While the last build drew none, new
+                    // ray hits cannot change the picture, so they don't trigger a
+                    // full rebuild (v0.7.52 power saving).
+                    if (meshNeedsRefresh && !LegacyScansIdle)
                         _minimapMeshDirty = true;
 
                     if (!_minimapMeshDirty &&
@@ -3039,6 +3043,8 @@ namespace SecondChance
             // ones would only reintroduce the sawtooth over the smooth fill.
             if (!GridStyle)
                 foreach (int step in AppendFloorOutline(playerPosition, visibleRadius)) yield return step;
+            else
+                foreach (int step in AppendGridOutline(playerPosition, visibleRadius)) yield return step;
             // Height contours scribbled across rough ground; colour already carries
             // elevation. Compact never draws them; expanded only when configured.
             if (_minimapCamera && _minimapCamera.orthographicSize < 9f ||

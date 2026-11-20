@@ -10,7 +10,7 @@ namespace SecondChance
         // Same hues, darker: floors on a stacked level other than the survivor's.
         public const int DimFillMaterial=ContourMaterial+Bands;
         public const int MaterialCount=DimFillMaterial+Bands;
-        public const float DimValue=0.38f;
+        public const float DimValue=0.55f;
         public const int SurvivorBand=Bands/2; // |relative height| < 4m.
         // Readability: the survivor's own height reads brightest; neighbours
         // stay clear; distant heights recede. Hue (height) is unchanged.
@@ -18,7 +18,7 @@ namespace SecondChance
         public static (float Value,float Emission) Emphasis(int band)
         {
             int distance=Math.Abs(band-SurvivorBand);
-            return distance==0?(1.25f,3.2f):distance==1?(1f,1.4f):distance==2?(0.8f,0.6f):(0.62f,0.3f);
+            return distance==0?(1.25f,3.2f):distance==1?(1f,1.4f):distance==2?(0.92f,0.6f):(0.85f,0.3f);
         }
         public static bool IsFill(int material)=>material>=FillMaterial && material<ContourMaterial;
         public static bool IsContour(int material)=>material>=ContourMaterial && material<DimFillMaterial;
@@ -30,19 +30,21 @@ namespace SecondChance
         // bright teal for the survivor's own level, warm grey above (receding
         // with height). Fewer hues read faster than the former rainbow.
         private static readonly (float R,float G,float B)[] palette={
-            (0.035f,0.05f,0.14f), // Far below: deep navy.
-            (0.045f,0.07f,0.19f),
-            (0.055f,0.10f,0.25f),
-            (0.07f,0.13f,0.31f),
-            (0.08f,0.17f,0.37f),
-            (0.10f,0.22f,0.44f),  // Just below: clear blue.
+            // v0.7.51: the deep end was raised. Far floors were nearly the map's
+            // empty backing colour, so they read as holes (live Abyssal).
+            (0.07f,0.11f,0.28f),  // Far below: deep navy, still clearly floor.
+            (0.075f,0.13f,0.31f),
+            (0.08f,0.15f,0.35f),
+            (0.09f,0.18f,0.39f),
+            (0.10f,0.21f,0.44f),
+            (0.12f,0.27f,0.52f),  // Just below: clear blue.
             (0.16f,0.58f,0.55f),  // Survivor level: bright teal.
-            (0.40f,0.36f,0.31f),  // Just above: warm grey.
-            (0.35f,0.31f,0.27f),
-            (0.30f,0.27f,0.24f),
-            (0.26f,0.23f,0.20f),
-            (0.22f,0.195f,0.17f),
-            (0.19f,0.17f,0.15f)   // Far above: dark grey, recedes.
+            (0.48f,0.432f,0.372f),// Just above: warm grey.
+            (0.44f,0.39f,0.34f),
+            (0.40f,0.355f,0.31f),
+            (0.37f,0.33f,0.29f),
+            (0.34f,0.30f,0.26f),
+            (0.31f,0.28f,0.25f)   // Far above: grey, recedes.
         };
         public static float LowerBoundary(int band)=>band<=0?-float.MaxValue:band>=Bands?float.MaxValue:boundaries[band-1];
         public static float HeightPosition(float relativeY)

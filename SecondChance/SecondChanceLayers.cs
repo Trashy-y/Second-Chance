@@ -72,6 +72,79 @@ namespace SecondChance
             }
             _minimapOutlineSegments = drawn;
         }
+        // Grid style: smooth straight-run outlines where each floor patch ends.
+        private readonly List<(TerrainContours.Point A, TerrainContours.Point B)> _gridOutline = new List<(TerrainContours.Point, TerrainContours.Point)>();
+        private (int, float) _gridOutlineKey = (-1, 0f);
+        private IEnumerable<int> AppendGridOutline(Vector3 playerPosition, float visibleRadius)
+        {
+            // Outline only changes with the grid analysis or the roof height.
+            float roof = RoofAbove(playerPosition.y);
+            var key = (_floorGrid.Version, float.IsInfinity(roof) ? float.MaxValue : Mathf.Round(roof * 2f));
+            if (!key.Equals(_gridOutlineKey))
+            {
+                foreach (int step in _floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch)) yield return step;
+                FloorGrid.Chain(_gridOutline, _gridOutlineLines, GridOutlineMinLength);
+                _gridOutlineKey = key;
+                yield return 0;
+            }
+            float halfWidth = Mathf.Clamp((_minimapCamera ? _minimapCamera.orthographicSize : 5f) * 0.0045f, 0.015f, 0.06f);
+            int drawn = 0;
+            float r2 = visibleRadius * visibleRadius;
+            foreach (var line in _gridOutlineLines)
+            {
+                if (drawn >= MaxOutlineSegments) break;
+                // One continuous ribbon per visible run; split where it leaves the view
+                // or where its height band changes (each band has its own material).
+                _contourPositions.Clear(); _contourSides.Clear();
+                int band = -1;
+                for (int i = 0; i <= line.Count; i++)
+                {
+                    bool flush = i == line.Count;
+                    int pointBand = -1;
+                    if (!flush)
+                    {
+                        var p = line[i];
+                        float dx = p.X - playerPosition.x, dz = p.Z - playerPosition.z;
+                        pointBand = dx * dx + dz * dz > r2 ? -1 : MapElevation.Band(p.Y - playerPosition.y);
+                        flush = pointBand != band && _contourPositions.Count > 0;
+                    }
+                    if (flush)
+                    {
+                        if (_contourPositions.Count >= 2 && band >= 0)
+                        {
+                            OutlineSides();
+                            AppendContourRibbon(false, Vector3.up, halfWidth, MapElevation.ContourMaterial + band, 0.03f);
+                            drawn += _contourPositions.Count - 1;
+                            if ((drawn & 127) < _contourPositions.Count) yield return 0;
+                        }
+                        // Keep the boundary point so band-split pieces still join.
+                        var last = _contourPositions.Count > 0 ? _contourPositions[_contourPositions.Count - 1] : Vector3.zero;
+                        bool keep = _contourPositions.Count > 0 && pointBand >= 0 && band >= 0;
+                        _contourPositions.Clear(); _contourSides.Clear();
+                        if (keep) _contourPositions.Add(last);
+                    }
+                    if (i == line.Count) break;
+                    band = pointBand;
+                    if (band >= 0) _contourPositions.Add(ScaleWorldPoint(new Vector3(line[i].X, line[i].Y, line[i].Z)));
+                }
+            }
+            _minimapOutlineSegments = drawn;
+        }
+        private const int GridOutlineMinPatch = 40;
+        private const float GridOutlineMinLength = 6f;
+        private readonly List<List<TerrainContours.Point>> _gridOutlineLines = new List<List<TerrainContours.Point>>();
+        // Per-point ribbon sides: the horizontal normal of the neighbouring segments.
+        private void OutlineSides()
+        {
+            _contourSides.Clear();
+            int n = _contourPositions.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 d = _contourPositions[Mathf.Min(n - 1, i + 1)] - _contourPositions[Mathf.Max(0, i - 1)];
+                d.y = 0;
+                _contourSides.Add(d.sqrMagnitude < 1e-10f ? Vector3.right : Vector3.Cross(d.normalized, Vector3.up).normalized);
+            }
+        }
         private const int MaxOutlineSegments = 12000;
         private int _minimapOutlineSegments;
 
