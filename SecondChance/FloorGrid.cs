@@ -417,7 +417,7 @@ namespace SecondChance
         // Builds the blurred field of every patch drawn around cell (cellX,cellZ).
         private void BuildFields(int cellX,int cellZ,float roofAbove,bool countRoof)
         {
-            fieldSlot.Clear();fieldComps.Clear();Array.Clear(unionOcc,0,unionOcc.Length);
+            fieldSlot.Clear();fieldComps.Clear();Array.Clear(unionOcc,0,unionOcc.Length);Array.Clear(hiddenOcc,0,hiddenOcc.Length);
             int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
             for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
             {
@@ -431,6 +431,7 @@ namespace SecondChance
                     if(Hidden(x,z,levels,l,roofAbove))
                     {
                         if(countRoof && i>=Pad && i<Pad+Side && j>=Pad && j<Pad+Side) HiddenRoofSamples++;
+                        hiddenOcc[index]=true;
                         continue;
                     }
                     int c=SheetAt(x,z,l);
@@ -487,8 +488,12 @@ namespace SecondChance
                     if(rescued[index]){value[index]=1f;continue;}
                     // Thin features (1m ledges, line ends) would blur away: keep
                     // a drawn sample with at most 3 drawn samples in its 3x3.
+                    // Hidden roof counts as present (v0.7.71): a roof seen only
+                    // through a 1-2m gap in the floor below is thin because of
+                    // the cut, and kept as 1m blocks it drew stair steps; the
+                    // floor below's blur covers such gaps instead.
                     int count=0;
-                    for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if(occ[index+dx+dz*FieldSide]) count++;
+                    for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++){int at=index+dx+dz*FieldSide;if(occ[at]||hiddenOcc[at]) count++;}
                     if(KeepThin && count<=3) value[index]=Iso+0.05f;
                 }
             }
@@ -514,7 +519,7 @@ namespace SecondChance
         private readonly List<float[]> fieldNear=new List<float[]>();
         private readonly List<float> fieldMean=new List<float>();
         private readonly List<int> fieldSamples=new List<int>();
-        private readonly bool[] unionOcc=new bool[FieldSide*FieldSide];
+        private readonly bool[] unionOcc=new bool[FieldSide*FieldSide],hiddenOcc=new bool[FieldSide*FieldSide];
         // Diagnostics toggles (sc_map_edges); both on by default.
         public bool Rescue=true,KeepThin=true;
         // Unknown (unloaded) samples carry no weight, so an edge facing
@@ -611,7 +616,10 @@ namespace SecondChance
         // level of c at the first corner that has one (stacked ramps), or a
         // neighbour's level when only the blur reaches this square.
         private readonly List<float> refs=new List<float>(4);
-        private void SquareRefs(int x,int z,int c,bool[] occ,int index)
+        // Hidden levels never give a reference (v0.7.71): a roof joined to the
+        // floor under it by a ramp is the same sheet, and its hidden level drew
+        // roof squares over that floor (1m blocks of roof in the floor).
+        private void SquareRefs(int x,int z,int c,bool[] occ,int index,float roofAbove)
         {
             refs.Clear();
             for(int k=0;k<4 && refs.Count==0;k++)
@@ -620,7 +628,7 @@ namespace SecondChance
                 var levels=LevelsAt(x+CornerX[k],z+CornerZ[k]);
                 for(int l=0;l<levels.Length;l++)
                 {
-                    if(SheetAt(x+CornerX[k],z+CornerZ[k],l)!=c) continue;
+                    if(SheetAt(x+CornerX[k],z+CornerZ[k],l)!=c || Hidden(x+CornerX[k],z+CornerZ[k],levels,l,roofAbove)) continue;
                     bool near=false;foreach(float r in refs) near|=Math.Abs(r-levels[l])<=MaxStep*2;
                     if(!near) refs.Add(levels[l]);
                 }
@@ -629,7 +637,7 @@ namespace SecondChance
             for(int dx=-1;dx<=2 && refs.Count==0;dx++) for(int dz=-1;dz<=2 && refs.Count==0;dz++)
             {
                 var levels=LevelsAt(x+dx,z+dz);
-                for(int l=0;l<levels.Length;l++) if(SheetAt(x+dx,z+dz,l)==c){refs.Add(levels[l]);break;}
+                for(int l=0;l<levels.Length;l++) if(SheetAt(x+dx,z+dz,l)==c && !Hidden(x+dx,z+dz,levels,l,roofAbove)){refs.Add(levels[l]);break;}
             }
         }
         // Where the 0.5 contour crosses the square side from corner k to k+1,
@@ -662,7 +670,7 @@ namespace SecondChance
                     for(int k=0;k<4;k++){cornerValue[k]=value[index+CornerX[k]+CornerZ[k]*FieldSide];if(cornerValue[k]>=Iso) mask|=1<<k;}
                     if(mask==0) continue;
                     int x=cellX*Side+i,z=cellZ*Side+j;
-                    SquareRefs(x,z,c,occ,index);
+                    SquareRefs(x,z,c,occ,index,roofAbove);
                     foreach(float reference in refs)
                     {
                         for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
@@ -742,7 +750,7 @@ namespace SecondChance
                         }
                         if(mask==0||mask==15||!known) continue;
                         int x=key.X*Side+i,z=key.Z*Side+j;
-                        SquareRefs(x,z,c,occ,index);
+                        SquareRefs(x,z,c,occ,index,roofAbove);
                         foreach(float reference in refs)
                         {
                             for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);

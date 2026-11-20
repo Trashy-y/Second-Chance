@@ -242,6 +242,21 @@ static class FloorGridTests
         float lipBeyond=0;var lipFaces=new List<(P A,P B,P C)>();
         for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++){grid.CellFaces(cx,cz,lipFaces);foreach(var f in lipFaces) if(f.A.Y>15f&&f.B.Y>15f&&f.C.Y>15f) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<14f&&p.Z>4f&&p.Z<14f) lipBeyond=Math.Max(lipBeyond,(p.X+p.Z-19.5f)/1.4142f);}
         check(lipBeyond<0.8f,$"a cliff lip joined to the floor below by its wall still ends on a smooth line ({lipBeyond:F2}m beyond)");
+        // v0.7.71 (live Abyssal dump): a roof joined to the floor under it by a
+        // gentle ramp is one sheet. Where it is hidden (floor below), no roof
+        // squares may be drawn over that floor.
+        grid.Clear();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++)
+        {
+            var roofSource=new List<(P,P,P)>(Tiles(cx,cz,(x,z)=>0f));
+            roofSource.AddRange(Tiles(cx,cz,(x,z)=>z>20?(float?)null:x<=8?25f:x<=32?25f-(x-8):(float?)null));
+            grid.SetCell(cx,cz,roofSource);
+        }
+        grid.Analyze();
+        check(grid.SheetAt(4,4,1)==grid.SheetAt(4,4,0),"the roof and the floor under it form one sheet through the ramp (test setup)");
+        int roofDrawn=0;var roofFaces=new List<(P A,P B,P C)>();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++){grid.CellFaces(cx,cz,roofFaces,20f);foreach(var f in roofFaces) if(f.A.Y>20f||f.B.Y>20f||f.C.Y>20f) roofDrawn++;}
+        check(roofDrawn==0,$"a roof hidden over a floor draws nothing even when a ramp joins them ({roofDrawn} roof faces)");
         // v0.7.65: 3m blocks stepping diagonally (blocky source floor) also smooth.
         grid.Clear();
         for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x/3+z/3<=5?0f:(float?)null));
