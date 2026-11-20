@@ -339,110 +339,229 @@ namespace SecondChance
             Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;
         }
 
-        // One smooth 1m quad (two triangles) per kept sample level in this cell.
-        // Each corner averages the heights of the samples around it that belong
-        // to the same patch, so neighbouring quads meet without steps or gaps.
+        // Smooth floor edges (v0.7.57): each patch's drawn samples form a 0/1
+        // field that is blurred (1-4-6-4-1, 5m) and contoured at 0.5 with
+        // marching squares over the sample centres. Straight edges stay where
+        // the 1m squares ended, while stair steps of any tread length become
+        // smooth lines. Two floors that meet (a cliff lip and the floor below)
+        // have complementary fields, so their contours coincide: no teeth, no
+        // gap. Live (Abyssal v0.7.56): multi-metre steps stayed visible with
+        // per-square corner cuts.
         // Samples hidden as roof by CellFaces; the caller resets it per build.
         public int HiddenRoofSamples;
-        // roofAbove: a level higher than this (world Y) is not drawn where a kept
-        // floor lies under it in the same sample. Live (Abyssal): a cave roof
-        // 60-86m up covered the floor 28m below the survivor in dark grey.
-        public void CellFaces(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove=float.PositiveInfinity)
+        private const int Pad=2,FieldSide=Side+1+2*Pad;
+        private const float Iso=0.5f;
+        private static readonly float[] Kernel={1/16f,4/16f,6/16f,4/16f,1/16f};
+        private static readonly int[] CornerX={0,1,1,0},CornerZ={0,0,1,1};
+        private readonly Dictionary<int,int> fieldSlot=new Dictionary<int,int>();
+        private readonly List<int> fieldComps=new List<int>();
+        private readonly List<bool[]> fieldOcc=new List<bool[]>();
+        private readonly List<float[]> fieldValue=new List<float[]>();
+        private readonly bool[] fieldKnown=new bool[FieldSide*FieldSide];
+        private readonly float[] blurRow=new float[FieldSide*FieldSide];
+        private readonly float[] cornerValue=new float[4],cornerHeight=new float[4];
+        private readonly P[] polygon=new P[8];
+
+        // Builds the blurred field of every patch drawn around cell (cellX,cellZ).
+        private void BuildFields(int cellX,int cellZ,float roofAbove,bool countRoof)
         {
-            output.Clear();
-            if(!cells.ContainsKey((cellX,cellZ))) return;
-            for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
+            fieldSlot.Clear();fieldComps.Clear();
+            int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
+            for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
             {
-                int x=cellX*Side+i,z=cellZ*Side+j;
+                int x=x0+i,z=z0+j,index=i+j*FieldSide;
+                fieldKnown[index]=Locate(x,z,out _,out _);
+                if(!fieldKnown[index]) continue;
                 var levels=LevelsAt(x,z);
                 for(int l=0;l<levels.Length;l++)
                 {
                     if(!Kept(x,z,l)) continue;
-                    if(levels[l]>roofAbove && FloorBelow(x,z,levels,l)) {HiddenRoofSamples++;continue;}
-                    int c=ComponentAt(x,z,l);
-                    P a=new P(x,Corner(x,z,c,levels[l]),z),b=new P(x+1,Corner(x+1,z,c,levels[l]),z);
-                    P d=new P(x,Corner(x,z+1,c,levels[l]),z+1),e=new P(x+1,Corner(x+1,z+1,c,levels[l]),z+1);
-                    // Diagonal edges (v0.7.55): where the patch ends on exactly two
-                    // adjacent sides, drop the outer corner so a 1m staircase fills
-                    // as a straight diagonal, matching the smoothed outline.
-                    // Cliff lips (v0.7.56): a side also ends where the neighbour
-                    // only has floor well below us. The cut-off half is then
-                    // drawn at that lower floor, so the drop shows no gap.
-                    float own=levels[l];
-                    float low=float.NegativeInfinity;int lowComp=-1;
-                    bool east=Ends(x+1,z,own,roofAbove,ref low,ref lowComp),west=Ends(x-1,z,own,roofAbove,ref low,ref lowComp);
-                    bool north=Ends(x,z+1,own,roofAbove,ref low,ref lowComp),south=Ends(x,z-1,own,roofAbove,ref low,ref lowComp);
-                    int cut=east&&north&&!west&&!south?1:east&&south&&!west&&!north?2:west&&north&&!east&&!south?3:west&&south&&!east&&!north?4:0;
-                    if(cut==1) output.Add((a,d,b));
-                    else if(cut==2) output.Add((a,d,e));
-                    else if(cut==3) output.Add((a,e,b));
-                    else if(cut==4) output.Add((b,d,e));
-                    else {output.Add((a,e,b));output.Add((a,d,e));}
-                    if(cut!=0 && lowComp>=0)
+                    if(levels[l]>roofAbove && FloorBelow(x,z,levels,l))
                     {
-                        P la=new P(x,Corner(x,z,lowComp,low),z),lb=new P(x+1,Corner(x+1,z,lowComp,low),z);
-                        P ld=new P(x,Corner(x,z+1,lowComp,low),z+1),le=new P(x+1,Corner(x+1,z+1,lowComp,low),z+1);
-                        output.Add(cut==1?(lb,ld,le):cut==2?(la,le,lb):cut==3?(la,ld,le):(la,ld,lb));
-                        CliffFills++;
+                        if(countRoof && i>=Pad && i<Pad+Side && j>=Pad && j<Pad+Side) HiddenRoofSamples++;
+                        continue;
+                    }
+                    int c=ComponentAt(x,z,l);
+                    if(!fieldSlot.TryGetValue(c,out int slot))
+                    {
+                        slot=fieldComps.Count;fieldSlot[c]=slot;fieldComps.Add(c);
+                        if(fieldOcc.Count<=slot){fieldOcc.Add(new bool[FieldSide*FieldSide]);fieldValue.Add(new float[FieldSide*FieldSide]);}
+                        else Array.Clear(fieldOcc[slot],0,FieldSide*FieldSide);
+                    }
+                    fieldOcc[slot][index]=true;
+                }
+            }
+            for(int slot=0;slot<fieldComps.Count;slot++)
+            {
+                var occ=fieldOcc[slot];var value=fieldValue[slot];
+                for(int j=0;j<FieldSide;j++) for(int i=Pad;i<FieldSide-Pad;i++)
+                {
+                    float sum=0;for(int t=-Pad;t<=Pad;t++) if(occ[i+t+j*FieldSide]) sum+=Kernel[t+Pad];
+                    blurRow[i+j*FieldSide]=sum;
+                }
+                for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
+                {
+                    float sum=0;for(int t=-Pad;t<=Pad;t++) sum+=blurRow[i+(j+t)*FieldSide]*Kernel[t+Pad];
+                    int index=i+j*FieldSide;
+                    // Thin features (1m ledges, line ends) would blur away: keep
+                    // a drawn sample with at most 3 drawn samples in its 3x3.
+                    if(occ[index] && sum<Iso)
+                    {
+                        int count=0;
+                        for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if(occ[index+dx+dz*FieldSide]) count++;
+                        if(count<=3) sum=Iso+0.05f;
+                    }
+                    value[index]=sum;
+                }
+            }
+        }
+        // Level of patch c at a sample nearest `near` (within 2 steps).
+        private bool LevelNear(int x,int z,int c,float near,out float h)
+        {
+            h=near;var levels=LevelsAt(x,z);float best=MaxStep*2;bool found=false;
+            for(int l=0;l<levels.Length;l++)
+            {
+                float d=Math.Abs(levels[l]-near);
+                if(d<=best && ComponentAt(x,z,l)==c){best=d;h=levels[l];found=true;}
+            }
+            return found;
+        }
+        // Height of patch c at a sample; off the patch, the mean of its neighbours.
+        private float HeightAt(int x,int z,int c,float near)
+        {
+            if(LevelNear(x,z,c,near,out float h)) return h;
+            float sum=0;int n=0;
+            for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if((dx|dz)!=0 && LevelNear(x+dx,z+dz,c,near,out h)){sum+=h;n++;}
+            return n>0?sum/n:near;
+        }
+        // Reference heights of patch c in the square at sample (x,z): every
+        // level of c at the first corner that has one (stacked ramps), or a
+        // neighbour's level when only the blur reaches this square.
+        private readonly List<float> refs=new List<float>(4);
+        private void SquareRefs(int x,int z,int c,bool[] occ,int index)
+        {
+            refs.Clear();
+            for(int k=0;k<4 && refs.Count==0;k++)
+            {
+                if(!occ[index+CornerX[k]+CornerZ[k]*FieldSide]) continue;
+                var levels=LevelsAt(x+CornerX[k],z+CornerZ[k]);
+                for(int l=0;l<levels.Length;l++)
+                {
+                    if(ComponentAt(x+CornerX[k],z+CornerZ[k],l)!=c) continue;
+                    bool near=false;foreach(float r in refs) near|=Math.Abs(r-levels[l])<=MaxStep*2;
+                    if(!near) refs.Add(levels[l]);
+                }
+            }
+            if(refs.Count>0) return;
+            for(int dx=-1;dx<=2 && refs.Count==0;dx++) for(int dz=-1;dz<=2 && refs.Count==0;dz++)
+            {
+                var levels=LevelsAt(x+dx,z+dz);
+                for(int l=0;l<levels.Length;l++) if(ComponentAt(x+dx,z+dz,l)==c){refs.Add(levels[l]);break;}
+            }
+        }
+        // Where the 0.5 contour crosses the square side from corner k to k+1,
+        // computed from the lower sample so neighbouring squares agree exactly.
+        private P Crossing(int x,int z,int k)
+        {
+            int k2=(k+1)&3;
+            int a=CornerX[k]+CornerZ[k]<=CornerX[k2]+CornerZ[k2]?k:k2,b=a==k?k2:k;
+            float t=(Iso-cornerValue[a])/(cornerValue[b]-cornerValue[a]);
+            float h=cornerValue[a]>=Iso?cornerHeight[a]:cornerHeight[b];
+            return new P(x+0.5f+CornerX[a]+(CornerX[b]-CornerX[a])*t,h,z+0.5f+CornerZ[a]+(CornerZ[b]-CornerZ[a])*t);
+        }
+        private P CornerPoint(int x,int z,int k)=>new P(x+0.5f+CornerX[k],cornerHeight[k],z+0.5f+CornerZ[k]);
+
+        // Smooth floor faces of one cell (see above). roofAbove: a level higher
+        // than this (world Y) is not drawn where a kept floor lies under it in
+        // the same sample. Live (Abyssal): a cave roof 60-86m up covered the
+        // floor 28m below the survivor in dark grey.
+        public void CellFaces(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove=float.PositiveInfinity)
+        {
+            output.Clear();
+            if(!cells.ContainsKey((cellX,cellZ))) return;
+            BuildFields(cellX,cellZ,roofAbove,true);
+            for(int slot=0;slot<fieldComps.Count;slot++)
+            {
+                int c=fieldComps[slot];var occ=fieldOcc[slot];var value=fieldValue[slot];
+                for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
+                {
+                    int index=(i+Pad)+(j+Pad)*FieldSide,mask=0;
+                    for(int k=0;k<4;k++){cornerValue[k]=value[index+CornerX[k]+CornerZ[k]*FieldSide];if(cornerValue[k]>=Iso) mask|=1<<k;}
+                    if(mask==0) continue;
+                    int x=cellX*Side+i,z=cellZ*Side+j;
+                    SquareRefs(x,z,c,occ,index);
+                    foreach(float reference in refs)
+                    {
+                        for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
+                        bool saddle=mask==5||mask==10;
+                        if(saddle && (cornerValue[0]+cornerValue[1]+cornerValue[2]+cornerValue[3])*0.25f<Iso)
+                        {
+                            // Two separate corners: one triangle each.
+                            for(int k=0;k<4;k++)
+                                if((mask>>k&1)!=0) output.Add((CornerPoint(x,z,k),Crossing(x,z,(k+3)&3),Crossing(x,z,k)));
+                            continue;
+                        }
+                        int n=0;
+                        for(int k=0;k<4;k++)
+                        {
+                            bool inside=(mask>>k&1)!=0;
+                            if(inside) polygon[n++]=CornerPoint(x,z,k);
+                            if(inside!=((mask>>((k+1)&3)&1)!=0)) polygon[n++]=Crossing(x,z,k);
+                        }
+                        // Counter-clockwise in (x,z); faces keep the clockwise order.
+                        for(int p=1;p+1<n;p++) output.Add((polygon[0],polygon[p+1],polygon[p]));
                     }
                 }
             }
         }
-        // Corner (cx,cz) touches samples (cx-1..cx, cz-1..cz). A ramp can join two
-        // stacked floors into one patch, so from each neighbour take the level of
-        // this patch nearest our own height (live: a switchback ledge was drawn
-        // at the floor 30m below because the first match was used).
-        // Stage shape (v0.7.51): edges where a drawn patch ends — cliff lips,
-        // wall feet, drops to another level. Unknown (unloaded) neighbours and
-        // small patches (< minPatch samples) give no outline. Collinear 1m edges
-        // merge into runs while their height stays on a straight line.
+        // Stage shape: the same 0.5 contours as the faces, so outlines follow
+        // the smooth edges. Squares touching unknown (unloaded) samples and
+        // small patches (< minPatch samples) give no outline.
         public void Outline(List<(P A,P B)> output,float roofAbove=float.PositiveInfinity,int minPatch=24){foreach(int step in OutlineSteps(output,roofAbove,minPatch)){}}
         public IEnumerable<int> OutlineSteps(List<(P A,P B)> output,float roofAbove=float.PositiveInfinity,int minPatch=24)
         {
             output.Clear();
-            var open=new List<(int Comp,P A,P B)>();var next=new List<(int Comp,P A,P B)>();
             foreach(var key in new List<(int X,int Z)>(cells.Keys))
             {
                 yield return 0;
-                for(int side=0;side<4;side++)
-                    for(int u=0;u<Side;u++)
+                BuildFields(key.X,key.Z,roofAbove,false);
+                for(int slot=0;slot<fieldComps.Count;slot++)
+                {
+                    int c=fieldComps[slot];
+                    if(componentSize[c]<minPatch) continue;
+                    var occ=fieldOcc[slot];var value=fieldValue[slot];
+                    for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                     {
-                        open.Clear();
-                        for(int v=0;v<Side;v++)
+                        int index=(i+Pad)+(j+Pad)*FieldSide,mask=0;bool known=true;
+                        for(int k=0;k<4;k++)
                         {
-                            next.Clear();
-                            int x=side<2?key.X*Side+u:key.X*Side+v,z=side<2?key.Z*Side+v:key.Z*Side+u;
-                            var levels=LevelsAt(x,z);
-                            for(int l=0;l<levels.Length;l++)
-                            {
-                                if(!Drawn(x,z,levels,l,roofAbove)) continue;
-                                int c=ComponentAt(x,z,l);
-                                if(componentSize[c]<minPatch) continue;
-                                int nx=x+(side==0?1:side==1?-1:0),nz=z+(side==2?1:side==3?-1:0);
-                                if(!Locate(nx,nz,out _,out _) || Joined(nx,nz,c,levels[l],roofAbove)) continue;
-                                // Corners of this side, ordered along the run direction.
-                                int ax=side==0?x+1:x,az=side==2?z+1:z;
-                                int bx=side<2?ax:ax+1,bz=side<2?az+1:az;
-                                P a=new P(ax,Corner(ax,az,c,levels[l]),az),b=new P(bx,Corner(bx,bz,c,levels[l]),bz);
-                                int found=-1;
-                                for(int r=0;r<open.Count;r++)
-                                    if(open[r].Comp==c && open[r].B.X==a.X && open[r].B.Z==a.Z && Math.Abs(open[r].B.Y-a.Y)<0.5f){found=r;break;}
-                                if(found>=0)
-                                {
-                                    var run=open[found];open.RemoveAt(found);
-                                    // Extend while the old end stays on the straight line A..b.
-                                    float t=(float)Math.Sqrt((run.B.X-run.A.X)*(run.B.X-run.A.X)+(run.B.Z-run.A.Z)*(run.B.Z-run.A.Z));
-                                    float y=run.A.Y+(b.Y-run.A.Y)*t/(t+1f);
-                                    if(Math.Abs(y-run.B.Y)<0.25f){next.Add((c,run.A,b));continue;}
-                                    output.Add((run.A,run.B));
-                                }
-                                next.Add((c,a,b));
-                            }
-                            foreach(var run in open) output.Add((run.A,run.B));
-                            open.Clear();open.AddRange(next);
+                            int at=index+CornerX[k]+CornerZ[k]*FieldSide;
+                            cornerValue[k]=value[at];known&=fieldKnown[at];
+                            if(cornerValue[k]>=Iso) mask|=1<<k;
                         }
-                        foreach(var run in open) output.Add((run.A,run.B));
+                        if(mask==0||mask==15||!known) continue;
+                        int x=key.X*Side+i,z=key.Z*Side+j;
+                        SquareRefs(x,z,c,occ,index);
+                        foreach(float reference in refs)
+                        {
+                            for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
+                            if(mask==5||mask==10)
+                            {
+                                bool joined=(cornerValue[0]+cornerValue[1]+cornerValue[2]+cornerValue[3])*0.25f>=Iso;
+                                for(int k=0;k<4;k++)
+                                    if(((mask>>k&1)!=0)!=joined) output.Add((Crossing(x,z,(k+3)&3),Crossing(x,z,k)));
+                                continue;
+                            }
+                            P first=default;bool has=false;
+                            for(int k=0;k<4;k++)
+                                if(((mask>>k&1)!=0)!=((mask>>((k+1)&3)&1)!=0))
+                                {
+                                    var p=Crossing(x,z,k);
+                                    if(has) output.Add((first,p));else{first=p;has=true;}
+                                }
+                        }
                     }
+                }
             }
         }
 
@@ -454,7 +573,7 @@ namespace SecondChance
         {
             output.Clear();
             var ends=new Dictionary<(int,int),List<int>>();
-            (int,int) At(P p)=>((int)Math.Round(p.X),(int)Math.Round(p.Z));
+            (int,int) At(P p)=>((int)Math.Round(p.X*8),(int)Math.Round(p.Z*8));
             for(int i=0;i<segments.Count;i++)
                 foreach(var p in new[]{segments[i].A,segments[i].B})
                 {if(!ends.TryGetValue(At(p),out var list))ends[At(p)]=list=new List<int>(2);list.Add(i);}
@@ -497,25 +616,6 @@ namespace SecondChance
             }
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
-        }
-        // The floor ends toward (x,z): known ground with no drawn level at or
-        // above one step below us. A floor there at our height or higher (a
-        // wall foot) keeps the square whole. The highest lower floor seen is
-        // returned in low/lowComp so the caller can fill the cut at the drop.
-        public int CliffFills;
-        private bool Ends(int x,int z,float own,float roofAbove,ref float low,ref int lowComp)
-        {
-            if(!Locate(x,z,out _,out _)) return false;
-            var levels=LevelsAt(x,z);
-            float best=float.NegativeInfinity;int bestComp=-1;
-            for(int l=0;l<levels.Length;l++)
-            {
-                if(!Drawn(x,z,levels,l,roofAbove)) continue;
-                if(levels[l]>=own-MaxStep) return false;
-                if(levels[l]>best){best=levels[l];bestComp=ComponentAt(x,z,l);}
-            }
-            if(bestComp>=0 && best>low){low=best;lowComp=bestComp;}
-            return true;
         }
         private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));
         // A neighbour continues patch c (within one step of `own`) and is drawn.

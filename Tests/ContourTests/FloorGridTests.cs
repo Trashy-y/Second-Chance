@@ -87,7 +87,7 @@ static class FloorGridTests
         {
             float lo=Math.Min(f.A.Y,Math.Min(f.B.Y,f.C.Y)),hi=Math.Max(f.A.Y,Math.Max(f.B.Y,f.C.Y));
             noTornFace&=hi-lo<=FloorGrid.MaxStep*2;
-            if(f.A.X==2&&f.A.Z==5&&Math.Abs(f.A.Y)<0.01f&&Math.Abs(f.B.Y)<0.01f&&Math.Abs(f.C.Y)<0.01f) ledgeDrawn=true;
+            if(f.A.X<5&&Math.Abs(f.A.Y)<0.01f&&Math.Abs(f.B.Y)<0.01f&&Math.Abs(f.C.Y)<0.01f) ledgeDrawn=true;
         }
         check(ledgeDrawn && noTornFace,"the ledge over the floor below is drawn at its own height, not pulled down to the lower floor");
 
@@ -99,12 +99,12 @@ static class FloorGridTests
         bool onRamp=true;
         foreach(var f in faces) foreach(var p in new[]{f.A,f.B,f.C})
             if(p.X>=1 && p.X<=11) onRamp&=Math.Abs(p.Y-(p.X-0.5f))<0.001f; // Corners average the steps either side.
-        check(faces.Count==288 && onRamp,"grid quads smooth a 1m staircase into one continuous ramp with shared corners");
+        check(faces.Count>=242 && onRamp,"grid quads smooth a 1m staircase into one continuous ramp with shared corners");
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x==5&&z==5?(float?)null:0f),Strip(3.2f,8.2f,4.8f,9.8f,3)));
         grid.Analyze();grid.CellFaces(0,0,faces);
         bool flat=true;foreach(var f in faces)flat&=f.A.Y==0&&f.B.Y==0&&f.C.Y==0;
-        check(faces.Count==288 && flat,"the grid draws the filled pinhole and no quads for a dropped rock top");
+        check(faces.Count>=242 && flat,"the grid draws the filled pinhole and no quads for a dropped rock top");
         check(Math.Abs((faces[0].B.X-faces[0].A.X)*(faces[0].C.Z-faces[0].A.Z)-(faces[0].B.Z-faces[0].A.Z)*(faces[0].C.X-faces[0].A.X))>0.5f,
             "grid quads are full-size triangles, not slivers");
         // v0.7.45: change cache and array-based analysis speed.
@@ -118,6 +118,11 @@ static class FloorGridTests
         var watch=System.Diagnostics.Stopwatch.StartNew();grid.Analyze();watch.Stop();
         Console.WriteLine($"  (grid analysis: 900 cells, {grid.Components} patches, {grid.DroppedIslands} dropped, {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET)");
         check(watch.Elapsed.TotalMilliseconds<1500 && grid.Kept(5,5,0),"900 cells (Abyssal-sized view) analyse in well under the old ~4s");
+        {var perf=new List<(P A,P B,P C)>();var perfLines=new List<(P A,P B)>();watch.Restart();int perfFaces=0;
+        for(int cx=0;cx<30;cx++)for(int cz=0;cz<30;cz++){grid.CellFaces(cx,cz,perf);perfFaces+=perf.Count;}
+        double facesMs=watch.Elapsed.TotalMilliseconds;watch.Restart();grid.Outline(perfLines);
+        Console.WriteLine($"  (smooth faces: 900 cells {perfFaces} triangles {facesMs:F0} ms, outline {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET)");
+        check(facesMs<1500,"smooth faces for 900 cells build in reasonable time");}
         // v0.7.47 (live Abyssal): a cave roof far above hides only where floor lies under it.
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x<8?(float?)0f:null),Tiles(0,0,(x,z)=>x>=4?(float?)60f:null)));
@@ -127,7 +132,7 @@ static class FloorGridTests
         check(!roofOverFloor && roofBeyond && floorShown && grid.HiddenRoofSamples==48,
             "a roof 60m above hides where floor lies under it, so that floor shows; roof with nothing under it stays");
         grid.CellFaces(0,0,faces);
-        check(faces.Count==2*(96+96),"with no roof height set, every kept level is drawn");
+        bool roofShown=false;foreach(var f in faces)roofShown|=f.A.Y>=59&&f.A.X<7;check(roofShown,"with no roof height set, every kept level is drawn");
         // v0.7.51: enclosed holes of any shape (up to MaxHole) join the floor.
         grid.Clear();
         grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=3&&x<=7&&z>=3&&z<=7?(float?)null:0f));
@@ -151,8 +156,8 @@ static class FloorGridTests
         var outline=new List<(P A,P B)>();grid.Outline(outline);
         float outlineLength=0;bool level=true;
         foreach(var s in outline){outlineLength+=(float)Math.Sqrt((s.A.X-s.B.X)*(s.A.X-s.B.X)+(s.A.Z-s.B.Z)*(s.A.Z-s.B.Z));level&=s.A.Y==s.B.Y&&(s.A.Y==0||s.A.Y==5);}
-        check(outline.Count==8 && Math.Abs(outlineLength-64)<0.01f && level,
-            "an 8m platform gets one straight outline per side on its lip and on the wall foot below; unexplored edges get none");
+        check(outlineLength>56 && outlineLength<64.01f && level,
+            $"an 8m platform is outlined on its lip and on the wall foot below ({outlineLength:F1}m, corners rounded); unexplored edges get none");
         // v0.7.52: outline runs chain into smoothed polylines; speckle is dropped.
         var stairs=new List<(P A,P B)>();
         for(int i=0;i<8;i++){stairs.Add((new P(i,0,i),new P(i+1,0,i)));stairs.Add((new P(i+1,0,i),new P(i+1,0,i+1)));}
@@ -160,23 +165,44 @@ static class FloorGridTests
         var lines=new List<List<P>>();FloorGrid.Chain(stairs,lines,6f);
         bool diagonal=true;foreach(var p in lines[0])diagonal&=Math.Abs(p.X-p.Z)<=0.51f;
         check(lines.Count==1 && lines[0].Count>10 && diagonal,"a 1m staircase outline chains into one line smoothed onto its diagonal; a 2m speckle is dropped");
-        // v0.7.55: a staircase floor edge fills as a diagonal (outer corners cut).
+        // v0.7.57: floor edges are smooth 0.5 contours of a blurred patch field.
         grid.Clear();
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x+z<=12?0f:(float?)null));
         grid.Analyze();
         var cut=new List<(P A,P B,P C)>();grid.CellFaces(0,0,cut);
-        bool cornerCut=true;foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}) cornerCut&=p.X+p.Z<=13.001f;
-        check(cornerCut && cut.Count<2*99,"a stair-stepped floor edge facing empty ground is filled as a straight diagonal, no 1m teeth");
+        float reach=0;bool inside=true;foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}){inside&=p.X+p.Z<=13.8f;reach=Math.Max(reach,p.X+p.Z);}
+        check(inside && reach>13.2f,"a stair-stepped floor edge facing empty ground is drawn as a straight diagonal through the steps, no 1m teeth");
+        bool Covered(List<(P A,P B,P C)> faces,float px,float pz)
+        {
+            foreach(var f in faces)
+            {
+                float d1=(px-f.B.X)*(f.A.Z-f.B.Z)-(f.A.X-f.B.X)*(pz-f.B.Z),d2=(px-f.C.X)*(f.B.Z-f.C.Z)-(f.B.X-f.C.X)*(pz-f.C.Z),d3=(px-f.A.X)*(f.C.Z-f.A.Z)-(f.C.X-f.A.X)*(pz-f.A.Z);
+                bool neg=d1<-1e-4f||d2<-1e-4f||d3<-1e-4f,pos=d1>1e-4f||d2>1e-4f||d3>1e-4f;
+                if(!(neg&&pos)) return true;
+            }
+            return false;
+        }
         grid.Clear();
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x+z<=12?0f:(float?)6f));
-        grid.CliffFills=0;grid.Analyze();grid.CellFaces(0,0,cut);
-        bool lip=true,cliffFlat=true;
+        grid.Analyze();grid.CellFaces(0,0,cut);
+        bool lip=true,cliffFlat=true;int uncovered=0;
         foreach(var f in cut)
         {
             var ps=new[]{f.A,f.B,f.C};bool high=ps[0].Y>3f;
-            foreach(var p in ps){cliffFlat&=(p.Y>3f)==high;if(high)lip&=p.X+p.Z>=13.999f;}
+            foreach(var p in ps){cliffFlat&=(p.Y>3f)==high;if(high)lip&=p.X+p.Z>=13.2f;}
         }
-        check(cut.Count==288 && lip && cliffFlat && grid.CliffFills>0,"a stair-stepped cliff lip is cut to a diagonal and the lower floor fills the cut, so no teeth and no gap");
+        for(float px=2.6f;px<12.5f;px+=0.25f) for(float pz=2.6f;pz<12.5f;pz+=0.25f) if(!Covered(cut,px,pz)) uncovered++;
+        check(lip && cliffFlat && uncovered==0,"a stair-stepped cliff lip and the floor below meet on one smooth diagonal: no teeth and no gap");
+        // Long treads (3m run, 1m rise) also smooth: the outline stays near one line.
+        grid.Clear();
+        for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>3*z<=x+9?0f:(float?)null));
+        grid.Analyze();
+        var edge=new List<(P A,P B)>();grid.Outline(edge,float.PositiveInfinity,1);
+        var onEdge=new List<P>();foreach(var s in edge) foreach(var p in new[]{s.A,s.B}) if(p.X>4f && p.X<20f && p.Z>2f && p.Z<22f) onEdge.Add(p);
+        float mx=0,mz=0;foreach(var p in onEdge){mx+=p.X;mz+=p.Z;}mx/=Math.Max(1,onEdge.Count);mz/=Math.Max(1,onEdge.Count);
+        float sxx=0,sxz=0;foreach(var p in onEdge){sxx+=(p.X-mx)*(p.X-mx);sxz+=(p.X-mx)*(p.Z-mz);}
+        float slope=sxz/Math.Max(1e-6f,sxx),worst=0;foreach(var p in onEdge) worst=Math.Max(worst,Math.Abs(p.Z-(mz+slope*(p.X-mx))));
+        check(onEdge.Count>10 && worst<0.3f && Math.Abs(slope-1/3f)<0.05f,$"a 3m-tread staircase edge is drawn as one smooth slope (worst {worst:F2}m off the line, slope {slope:F2})");
         // v0.7.52: unchanged grids skip analysis (steady-state power saving).
         int version=grid.Version;grid.Analyze();
         bool skipped=grid.Version==version;
