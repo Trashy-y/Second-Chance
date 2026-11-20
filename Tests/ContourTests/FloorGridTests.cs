@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using SecondChance;
+using P=SecondChance.TerrainContours.Point;
+static class FloorGridTests
+{
+    // Unit quads, each split into two triangles, clipped to one 12m cell.
+    static IEnumerable<(P,P,P)> Tiles(int cellX,int cellZ,Func<int,int,float?> height)
+    {
+        for(int i=0;i<12;i++) for(int j=0;j<12;j++)
+        {
+            float x=cellX*12+i,z=cellZ*12+j;var h=height((int)x,(int)z);if(h==null)continue;
+            float y=h.Value;
+            yield return (new P(x,y,z),new P(x+1,y,z),new P(x+1,y,z+1));
+            yield return (new P(x,y,z),new P(x+1,y,z+1),new P(x,y,z+1));
+        }
+    }
+    static IEnumerable<(P,P,P)> Strip(float x0,float z0,float x1,float z1,float y)
+    {
+        yield return (new P(x0,y,z0),new P(x1,y,z0),new P(x1,y,z1));
+        yield return (new P(x0,y,z0),new P(x1,y,z1),new P(x0,y,z1));
+    }
+    static IEnumerable<(P,P,P)> Concat(IEnumerable<(P,P,P)> a,IEnumerable<(P,P,P)> b){foreach(var f in a)yield return f;foreach(var f in b)yield return f;}
+
+    public static void Run(Action<bool,string> check)
+    {
+        var grid=new FloorGrid();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>0f));grid.SetCell(1,0,Tiles(1,0,(x,z)=>0f));
+        grid.Analyze();
+        bool everySample=true;
+        for(int x=0;x<24;x++)for(int z=0;z<12;z++)everySample&=grid.LevelsAt(x,z).Length==1 && grid.Kept(x,z,0);
+        check(everySample && grid.Components==1 && grid.ComponentAt(0,0,0)==grid.ComponentAt(23,11,0),
+            "a flat floor across two 12m cells samples every metre as one continuous patch");
+
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>0f),Strip(0,5,12,7,8)));
+        grid.Analyze();
+        check(grid.LevelsAt(4,6).Length==2 && grid.LevelsAt(4,2).Length==1,"a bridge over ground keeps two stacked levels only under the bridge");
+        check(grid.Components==2 && grid.ComponentAt(4,6,0)!=grid.ComponentAt(4,6,1),"the bridge and the ground below are separate walkable patches");
+
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>0f),Strip(3,3,5,5,3)));
+        grid.Analyze();
+        check(grid.Components==1 && grid.DroppedIslands==1 && !grid.Kept(3,3,1) && grid.Kept(3,3,0),
+            "a 2m rock top is dropped as an island while the ground under it stays");
+
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x==5&&z==5?(float?)null:0f));
+        grid.Analyze();
+        check(grid.FilledHoles==1 && grid.IsFilled(5,5) && grid.LevelsAt(5,5).Length==1 && grid.Components==1,
+            "a one-metre pinhole in a floor is filled");
+
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x*1f));
+        grid.Analyze();
+        check(grid.Components==1,"a walkable ramp (1m rise per metre) stays one patch");
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x*3f));
+        grid.Analyze();
+        check(grid.Components==12,"terraces 3m apart split into separate patches at each cliff step");
+
+        // Live tuning (v0.7.43): small real floor stays, 2m gaps close.
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x<2&&z<2?(float?)0f:null));
+        grid.Analyze();
+        check(grid.Components==1 && grid.DroppedIslands==0 && grid.Kept(0,0,0),
+            "a small floor fragment with nothing below it is kept, not dropped as an island");
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>(x==5||x==6)&&z==5?(float?)null:0f));
+        grid.Analyze();
+        check(grid.FilledHoles==2 && grid.LevelsAt(5,5).Length==1 && grid.LevelsAt(6,5).Length==1,"a 2m gap in a floor is filled");
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x*2f));
+        grid.Analyze();
+        check(grid.Components==1,"a rough 2m-per-metre slope stays one connected patch");
+
+        // Switchback (live v0.7.43 bug): a ramp joins a ledge at 0m to the
+        // floor 6m below, making one patch. The ledge must still be drawn at 0m.
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x>=6&&z>=10?-(x-5f):-6f),Tiles(0,0,(x,z)=>x<6?(float?)0f:null)));
+        grid.Analyze();
+        check(grid.LevelsAt(2,5).Length==2 && grid.ComponentAt(2,5,0)==grid.ComponentAt(2,5,1),
+            "a switchback ramp joins the ledge and the floor below into one patch");
+        var ledgeFaces=new List<(P A,P B,P C)>();grid.CellFaces(0,0,ledgeFaces);
+        bool ledgeDrawn=false,noTornFace=true;
+        foreach(var f in ledgeFaces)
+        {
+            float lo=Math.Min(f.A.Y,Math.Min(f.B.Y,f.C.Y)),hi=Math.Max(f.A.Y,Math.Max(f.B.Y,f.C.Y));
+            noTornFace&=hi-lo<=FloorGrid.MaxStep*2;
+            if(f.A.X==2&&f.A.Z==5&&Math.Abs(f.A.Y)<0.01f&&Math.Abs(f.B.Y)<0.01f&&Math.Abs(f.C.Y)<0.01f) ledgeDrawn=true;
+        }
+        check(ledgeDrawn && noTornFace,"the ledge over the floor below is drawn at its own height, not pulled down to the lower floor");
+
+        // Phase 2 output: smooth quads.
+        var faces=new List<(P A,P B,P C)>();
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>x*1f));
+        grid.Analyze();grid.CellFaces(0,0,faces);
+        bool onRamp=true;
+        foreach(var f in faces) foreach(var p in new[]{f.A,f.B,f.C})
+            if(p.X>=1 && p.X<=11) onRamp&=Math.Abs(p.Y-(p.X-0.5f))<0.001f; // Corners average the steps either side.
+        check(faces.Count==288 && onRamp,"grid quads smooth a 1m staircase into one continuous ramp with shared corners");
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x==5&&z==5?(float?)null:0f),Strip(3.2f,8.2f,4.8f,9.8f,3)));
+        grid.Analyze();grid.CellFaces(0,0,faces);
+        bool flat=true;foreach(var f in faces)flat&=f.A.Y==0&&f.B.Y==0&&f.C.Y==0;
+        check(faces.Count==288 && flat,"the grid draws the filled pinhole and no quads for a dropped rock top");
+        check(Math.Abs((faces[0].B.X-faces[0].A.X)*(faces[0].C.Z-faces[0].A.Z)-(faces[0].B.Z-faces[0].A.Z)*(faces[0].C.X-faces[0].A.X))>0.5f,
+            "grid quads are full-size triangles, not slivers");
+        // v0.7.45: change cache and array-based analysis speed.
+        grid.Clear();
+        grid.SetCell(0,0,Tiles(0,0,(x,z)=>0f),42);
+        check(grid.Unchanged(0,0,42) && !grid.Unchanged(0,0,43) && !grid.Unchanged(0,0,0) && !grid.Unchanged(1,0,42),
+            "a cell sampled from identical faces is recognised and skipped; any change or missing hash resamples");
+        grid.Clear();
+        for(int cx=0;cx<30;cx++)for(int cz=0;cz<30;cz++)
+            grid.SetCell(cx,cz,Concat(Tiles(cx,cz,(x,z)=>(float)Math.Sin(x*0.2)*3f),Tiles(cx,cz,(x,z)=>(x+z)%7==0?(float?)20f:null)));
+        var watch=System.Diagnostics.Stopwatch.StartNew();grid.Analyze();watch.Stop();
+        Console.WriteLine($"  (grid analysis: 900 cells, {grid.Components} patches, {grid.DroppedIslands} dropped, {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET)");
+        check(watch.Elapsed.TotalMilliseconds<1500 && grid.Kept(5,5,0),"900 cells (Abyssal-sized view) analyse in well under the old ~4s");
+        // v0.7.47 (live Abyssal): a cave roof far above hides only where floor lies under it.
+        grid.Clear();
+        grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x<8?(float?)0f:null),Tiles(0,0,(x,z)=>x>=4?(float?)60f:null)));
+        grid.Analyze();grid.HiddenRoofSamples=0;grid.CellFaces(0,0,faces,20f);
+        bool roofOverFloor=false,roofBeyond=false,floorShown=false;
+        foreach(var f in faces){if(f.A.Y>=59&&f.A.X<8)roofOverFloor=true;if(f.A.Y>=59&&f.A.X>=8)roofBeyond=true;if(f.A.Y<1&&f.A.X>=4)floorShown=true;}
+        check(!roofOverFloor && roofBeyond && floorShown && grid.HiddenRoofSamples==48,
+            "a roof 60m above hides where floor lies under it, so that floor shows; roof with nothing under it stays");
+        grid.CellFaces(0,0,faces);
+        check(faces.Count==2*(96+96),"with no roof height set, every kept level is drawn");
+        grid.Clear();grid.SetCell(0,0,Tiles(0,0,(x,z)=>0f));
+        grid.RemoveCell(0,0);
+        check(grid.CellCount==0 && grid.LevelsAt(1,1).Length==0,"removing a cell forgets its samples");
+    }
+}

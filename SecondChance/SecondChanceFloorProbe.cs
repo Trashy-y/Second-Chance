@@ -14,20 +14,22 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         [ConCommand(commandName = "sc_probe_floor", flags = ConVarFlags.SenderMustBeServer,
-            helpText = "Debug: log what the minimap holds for the ground under your feet (centre plus 8 points 3m away). Heights are relative to your feet.")]
+            helpText = "Debug: log what the minimap holds for the ground under your feet (centre plus 8 points, default 3m away; sc_probe_floor <metres> for a wider ring). Heights are relative to your feet.")]
         private static void CCProbeFloor(ConCommandArgs args)
         {
             if (_instance == null || _instance._nativeTerrainContours == null || _instance._minimapSurfaceRenderer == null) return;
             var body = LocalUserManager.GetFirstLocalUser()?.cachedBody;
             if (!body) return;
-            try { _instance.ProbeFloorUnderFeet(body.footPosition); }
+            float radius = 3f;
+            if (args.Count >= 1 && float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float r) && r > 0 && r <= 200) radius = r;
+            try { _instance.ProbeFloorUnderFeet(body.footPosition, radius); }
             catch (Exception ex) { Debug.LogWarning("[FLOOR PROBE] failed: " + ex); }
         }
 
         private static string Heights(IEnumerable<float> values, float origin) =>
             "[" + string.Join(" ", values.OrderBy(v => v).Select(v => (v - origin).ToString("+0.0;-0.0", CultureInfo.InvariantCulture))) + "]";
 
-        private void ProbeFloorUnderFeet(Vector3 foot)
+        private void ProbeFloorUnderFeet(Vector3 foot, float radius)
         {
             var inv = CultureInfo.InvariantCulture;
             float buildY = _minimapBuildPosition.y;
@@ -37,7 +39,10 @@ namespace SecondChance
                 .Append(" ready ").Append(_walkableLayers.Ready).Append(" stacked ").Append(_walkableLayers.StackedColumns)
                 .Append(" | dimmed faces ").Append(_minimapSurfaceRenderer.DimmedFaces)
                 .Append(" | fallback cells drawn ").Append(_nativeTerrainContours.FallbackCellsDrawn)
-                .Append(" skipped ").Append(_nativeTerrainContours.FallbackCellsSkipped);
+                .Append(" skipped ").Append(_nativeTerrainContours.FallbackCellsSkipped)
+                .Append(" | outline segments ").Append(_minimapOutlineSegments)
+                .Append(" shapes ").Append(_floorOutline.Components).Append(" dropped ").Append(_floorOutline.DroppedComponents)
+                .Append(" | height contours ").Append(_minimapHeightContours != null && _minimapHeightContours.Value ? "on" : "off");
             // Route window clip plane, expressed in metres above the feet.
             if (_minimapSceneRoot && _minimapPointsHolder)
             {
@@ -53,7 +58,7 @@ namespace SecondChance
             for (int i = -1; i < 8; i++)
             {
                 float angle = i * Mathf.PI / 4f;
-                Vector3 p = i < 0 ? foot : foot + new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * 3f;
+                Vector3 p = i < 0 ? foot : foot + new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * radius;
                 scanned.Clear(); published.Clear(); drawn.Clear();
                 var line = new StringBuilder("[FLOOR PROBE] ").Append(i < 0 ? "centre" : "ring" + i).Append(' ');
                 if (Physics.Raycast(new Vector3(p.x, foot.y + 1.5f, p.z), Vector3.down, out RaycastHit hit, 40f,
@@ -80,6 +85,22 @@ namespace SecondChance
                     line.Append("[").Append(string.Join(" ", drawn.OrderBy(d => d.Y).Select(d =>
                         (d.Y - foot.y).ToString("+0.0;-0.0", inv) + "/b" + d.Band + (d.Off ? "/dim" : "")))).Append("]")
                         .Append(" cellY ").Append((cellPlayerY - foot.y).ToString("+0.0;-0.0", inv));
+                }
+                // Grid sample: each level with its patch size/stacked count and verdict.
+                int gx = Mathf.FloorToInt(p.x), gz = Mathf.FloorToInt(p.z);
+                var levels = _floorGrid.LevelsAt(gx, gz);
+                line.Append(" | grid ");
+                if (!_floorGrid.HasCell(Mathf.FloorToInt(p.x / 12f), Mathf.FloorToInt(p.z / 12f))) line.Append("NO CELL");
+                else if (levels.Length == 0) line.Append("empty");
+                else
+                {
+                    if (_floorGrid.IsFilled(gx, gz)) line.Append("filled ");
+                    for (int l = 0; l < levels.Length; l++)
+                    {
+                        var info = _floorGrid.PatchInfo(gx, gz, l);
+                        line.Append((levels[l] - foot.y).ToString("+0.0;-0.0", inv)).Append("/size").Append(info.Size)
+                            .Append("/stacked").Append(info.Stacked).Append(info.Kept ? "/kept " : "/DROPPED ");
+                    }
                 }
                 Logger.LogInfo(line.ToString());
             }

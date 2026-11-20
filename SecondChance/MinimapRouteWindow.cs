@@ -75,6 +75,11 @@ namespace SecondChance
             camera.aspect = 1f;
             camera.orthographicSize = source.orthographicSize * Fraction;
             camera.ResetProjectionMatrix();
+            // Cull with the ordinary (non-oblique) frustum. The oblique matrix
+            // skews the culling frustum, so whole terrain pages that are on
+            // screen were culled and the transparent window showed the game
+            // through a "hole" next to the survivor.
+            Matrix4x4 cullingMatrix = camera.projectionMatrix * camera.worldToCameraMatrix;
             // Leave twelve metres of headroom for local ramps and low walls.
             // Everything below, including deep cliff landings, remains visible.
             Vector3 point = scene.position + Vector3.up * (12f * heightScale);
@@ -82,6 +87,7 @@ namespace SecondChance
             Vector3 localPoint = camera.worldToCameraMatrix.MultiplyPoint(point);
             camera.projectionMatrix = camera.CalculateObliqueMatrix(new Vector4(
                 normal.x, normal.y, normal.z, -Vector3.Dot(normal, localPoint)));
+            camera.cullingMatrix = cullingMatrix;
             // Independent runtime check: clipping must change depth only.
             Vector3 probe = scene.position + new Vector3(0.7f, -0.6f, 0.3f);
             Vector3 a = source.WorldToViewportPoint(probe), b = camera.WorldToViewportPoint(probe);
@@ -94,6 +100,12 @@ namespace SecondChance
             renderTotal += (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000d / System.Diagnostics.Stopwatch.Frequency;
             renderCount++;
         }
+
+        // Diagnostics: the camera's clip planes, in map units.
+        public string Describe() => !camera ? "camera not created" :
+            "near " + camera.nearClipPlane.ToString("F2") + " far " + camera.farClipPlane.ToString("F2") +
+            " ortho " + camera.orthographicSize.ToString("F2") + " cam height " + camera.transform.position.y.ToString("F2") +
+            " renders " + renderCount + " skipped " + SkippedRenders;
 
         public void Clear()
         {

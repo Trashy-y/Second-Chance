@@ -178,6 +178,14 @@ class Program {
    && probed.Any(p=>p.Y==20 && p.Band==MapElevation.Band(20) && p.Off),"floor probe reports each stacked face's height, band and dimming");
   probed.Clear();
   Check(!layered.ProbeColumn(50,50,probed,out _) && probed.Count==0,"floor probe reports a column the map does not hold");
+  // v0.7.48: a stacked level far from the survivor keeps full colour (dimming a
+  // deep band made it near black, so the game showed through the map).
+  layered.DimWithin=10;Layered();
+  Check(layered.DimmedFaces==0 && MeshRenderer.All.Last().sharedMaterials.Contains(palette[MapElevation.FillMaterial+MapElevation.Band(15)]),
+   "with a 10m dimming range, a stacked level 15m away keeps its full band colour");
+  layered.DimWithin=20;Layered();
+  Check(layered.DimmedFaces==1,"a stacked level inside the dimming range is still dimmed");
+  layered.DimWithin=float.PositiveInfinity;
   layered.Clear();
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }

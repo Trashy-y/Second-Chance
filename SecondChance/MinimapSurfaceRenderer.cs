@@ -27,6 +27,10 @@ namespace SecondChance
         // level. Null disables layer dimming entirely.
         public Func<float,float,float,bool> OffLayer;
         public int DimmedFaces {get;private set;}
+        // Only floors within this height of the survivor are dimmed. Far levels
+        // already differ by band colour; dimming a deep blue band made it near
+        // black, so the game showed through the map (live Abyssal, v0.7.47).
+        public float DimWithin=float.PositiveInfinity;
         private readonly Dictionary<int,Material[]> materialSets=new Dictionary<int,Material[]>();
         private readonly SurfaceClipper bandClipper=new SurfaceClipper();
         private readonly GameObject root;
@@ -76,7 +80,7 @@ namespace SecondChance
             {
                 var face=faces[index];
                 stamp=MixPoint(MixPoint(MixPoint(stamp,face.A),face.B),face.C);
-                if(off!=null)
+                if(off!=null && Math.Abs((face.A.y+face.B.y+face.C.y)/3f-playerY)<=DimWithin)
                 {
                     // Classify by centroid; the flag joins the stamp so only cells
                     // whose layer assignment changed are rebuilt.

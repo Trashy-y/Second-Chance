@@ -1,0 +1,5 @@
+[Info   :Second Chance] [MINIMAP] Floor layers: 2480 ground nodes loaded.
+[Info   :Second Chance] [MINIMAP] Floor layers: 3847 ground nodes loaded.
+[Info   : Unity Log] [MINIMAP] Cutaway window on | near 0.10 far 200.00 ortho 2.50 cam height -9972.00 renders 9 skipped 422
+[Info   : Unity Log] [MINIMAP] Cutaway window off | near 0.10 far 200.00 ortho 6.00 cam height -9963.10 renders 38 skipped 911
+[Info   : Unity Log] [MINIMAP] Cutaway window on | near 0.10 far 200.00 ortho 6.00 cam height -9963.10 renders 38 skipped 911

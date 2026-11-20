@@ -281,6 +281,23 @@ namespace SecondChance
                 if(SurfaceClipper.Covers(Point(face.A),Point(face.B),Point(face.C),Point(point))) return true;
             return false;
         }
+        // Feed the published (post-cut) floor faces near the player to an outline.
+        public IEnumerable<int> BuildFloorOutline(FloorOutline outline,Vector3 player,float radius,float minimumLength)
+        {
+            outline.Clear();int work=0;
+            foreach(var pair in visibleFloors)
+            {
+                float dx=(pair.Key.x+0.5f)*12f-player.x,dz=(pair.Key.y+0.5f)*12f-player.z;
+                if(dx*dx+dz*dz>(radius+9f)*(radius+9f)) continue;
+                foreach(var f in pair.Value)
+                {
+                    if((work++ & 511)==0) yield return 0;
+                    outline.AddFace(Point(f.A),Point(f.B),Point(f.C));
+                }
+            }
+            yield return 0;
+            outline.Build(minimumLength);
+        }
         // Diagnostics: every floor height in this column as scanned (before the
         // roof cut) and as published to the map (after it).
         public void ProbeColumn(float x,float z,float playerY,List<float> scanned,List<float> published,

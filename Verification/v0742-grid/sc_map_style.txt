@@ -1,0 +1,3 @@
+[Info   : Unity Log] [MINIMAP] Style Grid | grid cells 458 patches 362 dropped islands 4896 filled holes 0 | map build CPU last 1046.2ms worst 1160.1ms worst slice 105.74ms
+[Info   : Unity Log] [MINIMAP] Style Triangles | grid cells 0 patches 0 dropped islands 0 filled holes 0 | map build CPU last 3301.9ms worst 3574.0ms worst slice 399.72ms
+[Info   : Unity Log] [MINIMAP] Style Grid | grid cells 0 patches 0 dropped islands 0 filled holes 0 | map build CPU last 539.3ms worst 3574.0ms worst slice 399.72ms

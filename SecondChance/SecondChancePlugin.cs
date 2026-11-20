@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.39";
+        public const string PluginVersion = "0.7.50";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -730,6 +730,18 @@ namespace SecondChance
                             (_minimapHolographicStyle ? "Terrain (floors + platform edges)" : "Classic (legacy outlines)"));
                     }
 
+                    // Tilted 3D versus flat top-down map. Facing and layer views
+                    // depend on the camera, so rebuild immediately.
+                    if (!localUser.isUIFocused && Input.GetKeyDown(_minimapViewAngleKey.Value))
+                    {
+                        _minimapFlatView.Value = !_minimapFlatView.Value;
+                        UpdateMinimapCameraView();
+                        _minimapRenderGate.Invalidate();
+                        RebuildMinimapMesh(body.footPosition);
+                        Chat.AddMessage("[Second Chance] Map view: " + (_minimapFlatView.Value ? "Flat (top-down)" : "Tilted (3D)") +
+                            ". Press " + _minimapViewAngleKey.Value + " to switch.");
+                    }
+
                     // Both shortcuts select the same coherent size/zoom state.
                     if (!localUser.isUIFocused && (Input.GetKeyDown(KeyCode.F9) || Input.GetKeyDown(KeyCode.F11)))
                     {
@@ -896,7 +908,7 @@ namespace SecondChance
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
-                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle, redraw); }
+                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle && CutawayWindow, redraw); }
                         catch (System.Exception ex)
                         {
                             _minimapRouteFailed = true;
@@ -1984,7 +1996,14 @@ namespace SecondChance
         {
             if (!_minimapCamera || !_minimapSceneRoot)
                 return;
-            // Keep world +Z (north) up and +X (east) right at a fixed tilted pitch.
+            // Keep world +Z (north) up and +X (east) right, either at a fixed
+            // tilted pitch or straight down (same 36.9-unit distance and clip range).
+            if (_minimapFlatView != null && _minimapFlatView.Value)
+            {
+                _minimapCamera.transform.localPosition = new Vector3(0f, 36.9f, 0f);
+                _minimapCamera.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                return;
+            }
             _minimapCamera.transform.localPosition =
                 new Vector3(0f, 28f, -24f);
             _minimapCamera.transform.LookAt(_minimapSceneRoot.transform.position);
@@ -3013,11 +3032,17 @@ namespace SecondChance
                 ToContourPoint(_minimapWorldPoints[b]), ToContourPoint(_minimapWorldPoints[c]));
         }
 
-        private IEnumerable<int> AppendContinuousTerrainContours(Vector3 playerPosition)
+        private IEnumerable<int> AppendContinuousTerrainContours(Vector3 playerPosition, float visibleRadius)
         {
-            // Compact view: height colour already carries elevation; thin contour
-            // lines at that scale were clutter. Expanded view keeps them.
-            if (_minimapCamera && _minimapCamera.orthographicSize < 9f)
+            // Floor-edge outlines carry the stage's shape in every view.
+            // Grid style gets its own smooth outlines (phase 3); the triangle-traced
+            // ones would only reintroduce the sawtooth over the smooth fill.
+            if (!GridStyle)
+                foreach (int step in AppendFloorOutline(playerPosition, visibleRadius)) yield return step;
+            // Height contours scribbled across rough ground; colour already carries
+            // elevation. Compact never draws them; expanded only when configured.
+            if (_minimapCamera && _minimapCamera.orthographicSize < 9f ||
+                _minimapHeightContours != null && !_minimapHeightContours.Value)
             {
                 _minimapRenderedFloorElevationContours = 0; _minimapRenderedWallElevationContours = 0;
                 yield break;
@@ -3270,6 +3295,11 @@ namespace SecondChance
                 _minimapSurfaceRenderer.SetView(_minimapCamera);
                 UpdateWalkableLayers(playerPosition);
                 _minimapSurfaceRenderer.Begin();
+                // Grid dims only stacked levels within 10m; Triangles keeps the old look.
+                _minimapSurfaceRenderer.DimWithin = GridStyle ? 10f : float.PositiveInfinity;
+                if (GridStyle)
+                    foreach (int step in BuildGridSurfaces(playerPosition, visibleRadius)) yield return step;
+                else
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
                     (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
                     yield return step;
@@ -3511,7 +3541,7 @@ namespace SecondChance
                 if (_nativeTerrainContours.SegmentCount > 0)
                     foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
                         yield return step;
-                foreach(int step in AppendContinuousTerrainContours(playerPosition)) yield return step;
+                foreach(int step in AppendContinuousTerrainContours(playerPosition, visibleRadius)) yield return step;
                 _minimapStructureSegments = 0;
                 _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
                     AppendMinimapStructureEdge);

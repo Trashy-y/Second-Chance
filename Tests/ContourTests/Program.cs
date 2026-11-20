@@ -24,7 +24,7 @@ class Program
     {
         if(args.Length>0 && args[0]=="--cache-pressure") {CachePressureTests.Run();return;}
         if(args.Length>0 && args[0]=="--discovery-profile") {DiscoveryProfile.Run();return;}
-        MapPresentationTests.Run(Check);RadarDiscoveryTests.Run(Check);RadarIconEchoTests.Run(Check);RenderGateTests.Run(Check);WalkableLayerTests.Run(Check);ReadabilityTests.Run(Check);
+        MapPresentationTests.Run(Check);RadarDiscoveryTests.Run(Check);RadarIconEchoTests.Run(Check);RenderGateTests.Run(Check);WalkableLayerTests.Run(Check);ReadabilityTests.Run(Check);FloorGridTests.Run(Check);
         Check(Math.Abs(ProjectedBounds.Radius(2,0,0,3,0,0)-Math.Sqrt(13))<0.00002,
             "orthographic bounds include both projected horizontal extents");
         Check(ProjectedBounds.Radius(0,0,0,0,0,0)>0,
@@ -117,6 +117,21 @@ class Program
         cutaway.VisitClipped(new(0,24,0),new(2,24,0),new(0,24,2),0,0,10,cutaway.Ceiling(0,0,10),(a,b,c)=>ledgeRoof+=1);
         Check(ledgeArea>0 && ledgeRoof==0,"the survivor's own ledge stays on the map while the roof above it is still cut");
         cutaway.Clear();Check(cutaway.Ceiling(0,0,0)==32,"stage reset clears ceiling evidence");
+        // Floor outline: a platform split by the 12m cell grid (with a T-junction
+        // on the cut line) outlines only its true rim; a 2m rock is dropped.
+        var outline=new FloorOutline();
+        void Quad(float x0,float z0,float x1,float z1,float y=0)
+        {outline.AddFace(new(x0,y,z0),new(x1,y,z0),new(x1,y,z1));outline.AddFace(new(x0,y,z0),new(x1,y,z1),new(x0,y,z1));}
+        Quad(0.3f,0.3f,12,20.3f);
+        Quad(12,0.3f,24.3f,10);Quad(12,10,24.3f,20.3f);
+        Quad(40.3f,40.3f,41.8f,41.8f,5); // Rock top: 6m around, under the 8m minimum.
+        outline.Build(8);
+        float rim=outline.Segments.Sum(s=>MathF.Sqrt((s.A.X-s.B.X)*(s.A.X-s.B.X)+(s.A.Z-s.B.Z)*(s.A.Z-s.B.Z)));
+        Check(outline.Components==1 && outline.DroppedComponents==1 && Math.Abs(rim-88)<0.01f, // 24m x 20m platform.
+            "floor outline traces the platform rim only, ignoring the map's own cell cuts and tiny props");
+        Check(outline.Segments.All(s=>!(Math.Abs(s.A.X-12)<0.01f && Math.Abs(s.B.X-12)<0.01f)),
+            "no outline is drawn along a 12m discovery-cell boundary");
+        outline.Clear();Check(outline.Segments.Count==0,"outline reset clears every edge");
         var allHeights=new TerrainCutaway {AllElevations=true};
         float deepArea=0,highArea=0;
         allHeights.VisitClipped(new(0,-160,0),new(12,-160,0),new(0,-160,12),0,0,0,float.MaxValue,

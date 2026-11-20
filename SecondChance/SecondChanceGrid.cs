@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using BepInEx.Configuration;
+using RoR2;
+using UnityEngine;
+using P = SecondChance.TerrainContours.Point;
+
+namespace SecondChance
+{
+    // Grid map (phase 2): published floor faces are resampled on a 1m grid
+    // (FloorGrid) and the renderer draws smooth 1m quads instead of the raw
+    // collision triangles. Style "Triangles" keeps the previous drawing.
+    public sealed partial class SecondChancePlugin
+    {
+        private ConfigEntry<string> _minimapStyle;
+        private readonly FloorGrid _floorGrid = new FloorGrid();
+        private readonly HashSet<(int, int)> _gridCellsSeen = new HashSet<(int, int)>();
+        private readonly List<(P A, P B, P C)> _gridFaces = new List<(P, P, P)>();
+        private readonly List<NativeTerrainContours.Face> _gridSubmit = new List<NativeTerrainContours.Face>();
+        private bool GridStyle => _minimapStyle == null || _minimapStyle.Value == "Grid";
+
+        private void BindGridConfig()
+        {
+            _minimapStyle = Config.Bind("Minimap", "Style", "Grid",
+                new ConfigDescription("Floor drawing: Grid (smooth 1m grid, cleaner shapes) or Triangles (raw collision triangles, the previous look).",
+                    new AcceptableValueList<string>("Grid", "Triangles")));
+            _minimapStyle.SettingChanged += (_, __) => { _floorGrid.Clear(); _minimapMeshDirty = true; _minimapSceneVersion++; };
+            BindCutawayConfig();
+            _minimapRoofHeight = Config.Bind("Minimap", "HideRoofsAbove", 20f,
+                new ConfigDescription("Grid map: terrain more than this many metres above you is hidden where there is floor under it (cave roofs, overhangs), so the floor shows. 0 turns this off.",
+                    new AcceptableValueRange<float>(0f, 200f)));
+            _minimapRoofHeight.SettingChanged += (_, __) => { _minimapMeshDirty = true; _minimapSceneVersion++; };
+        }
+        private ConfigEntry<float> _minimapRoofHeight;
+        private ConfigEntry<bool> _minimapCutawayWindow;
+        // Grid style never uses the cutaway window: HideRoofsAbove already clears
+        // overhead terrain, and live (v0.7.49 A/B, Abyssal) the window's camera
+        // left a crimson wedge where the floor below the ledge should be.
+        private bool CutawayWindow => !GridStyle && (_minimapCutawayWindow == null || _minimapCutawayWindow.Value);
+        private void BindCutawayConfig()
+        {
+            _minimapCutawayWindow = Config.Bind("Minimap", "CutawayWindow", true,
+                "Triangles style only: show the round cutaway window around your arrow, which hides terrain more than 12m above you. The Grid style uses HideRoofsAbove instead.");
+            _minimapCutawayWindow.SettingChanged += (_, __) => { _minimapSceneVersion++; };
+        }
+
+        [ConCommand(commandName = "sc_cutaway", flags = ConVarFlags.SenderMustBeServer,
+            helpText = "Minimap cutaway window around the arrow: sc_cutaway on|off (saved to config). No argument reports status.")]
+        private static void CCCutaway(ConCommandArgs args)
+        {
+            if (_instance == null || _instance._minimapCutawayWindow == null) return;
+            if (args.Count == 1)
+            {
+                string value = args[0].ToLowerInvariant();
+                if (value == "on") _instance._minimapCutawayWindow.Value = true;
+                else if (value == "off") _instance._minimapCutawayWindow.Value = false;
+            }
+            Debug.Log("[MINIMAP] Cutaway window " + (_instance._minimapCutawayWindow.Value ? "on" : "off") +
+                (_instance.GridStyle ? " (not used in Grid style)" : "") + " | " + _instance._minimapRouteWindow.Describe());
+        }
+        private float RoofAbove(float playerY) =>
+            _minimapRoofHeight == null || _minimapRoofHeight.Value <= 0 ? float.PositiveInfinity : playerY + _minimapRoofHeight.Value;
+
+        [ConCommand(commandName = "sc_map_style", flags = ConVarFlags.SenderMustBeServer,
+            helpText = "Minimap floor drawing: sc_map_style grid|triangles (saved to config). No argument reports status.")]
+        private static void CCMapStyle(ConCommandArgs args)
+        {
+            if (_instance == null || _instance._minimapStyle == null) return;
+            if (args.Count == 1)
+            {
+                string value = args[0].ToLowerInvariant();
+                if (value == "grid") _instance._minimapStyle.Value = "Grid";
+                else if (value == "triangles") _instance._minimapStyle.Value = "Triangles";
+            }
+            var g = _instance._floorGrid;
+            Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
+                " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples +
+                " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
+                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms");
+        }
+
+        private IEnumerable<int> BuildGridSurfaces(Vector3 playerPosition, float visibleRadius)
+        {
+            // 1) Resample every changed published cell; null keeps the previous samples.
+            // The visitor cannot yield, so changed cells are copied and sampled
+            // afterwards in small staged steps (a dense cell stalled ~100ms).
+            _gridCellsSeen.Clear();
+            var changed = new List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)>();
+            foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition, visibleRadius, (x, z, faces) =>
+            {
+                _gridCellsSeen.Add((x, z));
+                if (faces == null) return;
+                if (faces.Count == 0) { _floorGrid.RemoveCell(x, z); return; }
+                // Every build re-publishes every visible cell; re-sample only
+                // cells whose faces actually changed.
+                ulong hash = FaceHash(faces);
+                if (_floorGrid.Unchanged(x, z, hash)) return;
+                var copy = new (P, P, P)[faces.Count]; int i = 0;
+                foreach (var f in Faces(faces)) copy[i++] = f;
+                changed.Add((x, z, hash, copy));
+            }))
+                yield return step;
+            foreach (var cell in changed)
+                foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, cell.Faces, cell.Hash)) yield return step;
+            // Cells that left the view radius leave the grid.
+            var stale = new List<(int, int)>();
+            foreach (var key in _floorGrid.CellKeys) if (!_gridCellsSeen.Contains(key)) stale.Add(key);
+            foreach (var key in stale) _floorGrid.RemoveCell(key.Item1, key.Item2);
+            // 2) Pinholes, patches and islands across the whole view.
+            foreach (int step in _floorGrid.AnalyzeSteps()) yield return step;
+            // 3) Smooth quads per cell; the renderer re-uploads only changed cells.
+            _floorGrid.HiddenRoofSamples = 0;            float roofAbove = RoofAbove(playerPosition.y);
+            foreach (var key in _gridCellsSeen)
+            {
+                yield return 0;
+                // Not sampled yet (chunk still loading): retain what is displayed.
+                if (!_floorGrid.HasCell(key.Item1, key.Item2))
+                { _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale); continue; }
+                _floorGrid.CellFaces(key.Item1, key.Item2, _gridFaces, roofAbove);
+                _gridSubmit.Clear();
+                foreach (var f in _gridFaces)
+                    _gridSubmit.Add(new NativeTerrainContours.Face {
+                        A = new Vector3(f.A.X, f.A.Y, f.A.Z), B = new Vector3(f.B.X, f.B.Y, f.B.Z), C = new Vector3(f.C.X, f.C.Y, f.C.Z) });
+                _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, _gridSubmit, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+            }
+        }
+
+        private static ulong FaceHash(IReadOnlyList<NativeTerrainContours.Face> faces)
+        {
+            ulong hash = 14695981039346656037UL ^ (ulong)faces.Count;
+            unchecked
+            {
+                foreach (var f in faces)
+                {
+                    hash = (hash ^ (uint)f.A.GetHashCode()) * 1099511628211UL;
+                    hash = (hash ^ (uint)f.B.GetHashCode()) * 1099511628211UL;
+                    hash = (hash ^ (uint)f.C.GetHashCode()) * 1099511628211UL;
+                }
+            }
+            return hash == 0 ? 1 : hash; // 0 means "no input hash" in FloorGrid.
+        }
+
+        private static IEnumerable<(P, P, P)> Faces(IReadOnlyList<NativeTerrainContours.Face> faces)
+        {
+            foreach (var f in faces)
+                yield return (new P(f.A.x, f.A.y, f.A.z), new P(f.B.x, f.B.y, f.B.z), new P(f.C.x, f.C.y, f.C.z));
+        }
+    }
+}
