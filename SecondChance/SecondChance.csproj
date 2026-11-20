@@ -6,7 +6,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>SecondChance</AssemblyName>
     <RootNamespace>SecondChance</RootNamespace>
-    <Version>0.7.64</Version>
+    <Version>0.7.65</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Managed</GameManagedDir>

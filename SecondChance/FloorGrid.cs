@@ -356,9 +356,11 @@ namespace SecondChance
         // per-square corner cuts.
         // Samples hidden as roof by CellFaces; the caller resets it per build.
         public int HiddenRoofSamples;
-        private const int Pad=2,FieldSide=Side+1+2*Pad;
+        // 7-tap binomial (v0.7.65): live Abyssal edges kept 2-3m steps from
+        // blocky source floors that the 5-tap blur could not round.
+        private const int Pad=3,FieldSide=Side+1+2*Pad;
         private const float Iso=0.5f;
-        private static readonly float[] Kernel={1/16f,4/16f,6/16f,4/16f,1/16f};
+        private static readonly float[] Kernel={1/64f,6/64f,15/64f,20/64f,15/64f,6/64f,1/64f};
         private static readonly int[] CornerX={0,1,1,0},CornerZ={0,0,1,1};
         private readonly Dictionary<int,int> fieldSlot=new Dictionary<int,int>();
         private readonly List<int> fieldComps=new List<int>();

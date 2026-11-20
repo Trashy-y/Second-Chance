@@ -314,9 +314,8 @@ namespace SecondChance
         }
         private float Ceiling(Vector2Int cell,Vector3 player)
         {
-            // Grid style hides cave roofs per 1m sample (FloorGrid.Hidden); the
-            // 2m-column cut here drew square stair steps (live v0.7.63).
-            if(RetainUnchanged) return float.MaxValue;
+            // (v0.7.64 skipped this cut in Grid style: it did not cause the edge
+            // steps and doubled the published cells, so it was restored.)
             if(!ceilingCache.TryGetValue(cell,out float height))
                 ceilingCache[cell]=height=cutaway.Ceiling(cell.x,cell.y,player.y);
             return height;

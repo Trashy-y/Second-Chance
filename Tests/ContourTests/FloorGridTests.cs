@@ -169,7 +169,7 @@ static class FloorGridTests
         var outline=new List<(P A,P B)>();grid.Outline(outline);
         float outlineLength=0;bool level=true;
         foreach(var s in outline){outlineLength+=(float)Math.Sqrt((s.A.X-s.B.X)*(s.A.X-s.B.X)+(s.A.Z-s.B.Z)*(s.A.Z-s.B.Z));level&=s.A.Y==s.B.Y&&(s.A.Y==0||s.A.Y==5);}
-        check(outlineLength>56 && outlineLength<64.01f && level,
+        check(outlineLength>52 && outlineLength<64.01f && level,
             $"an 8m platform is outlined on its lip and on the wall foot below ({outlineLength:F1}m, corners rounded); unexplored edges get none");
         // v0.7.52: outline runs chain into smoothed polylines; speckle is dropped.
         var stairs=new List<(P A,P B)>();
@@ -226,6 +226,14 @@ static class FloorGridTests
         float beyond=0;
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++){grid.CellFaces(cx,cz,cut);foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}) if(p.X>4f&&p.X<20f) beyond=Math.Max(beyond,p.Z-(mz+slope*(p.X-mx)));}
         check(beyond<0.1f,$"the floor faces of a 3m-tread edge stay inside the smooth line ({beyond:F2}m beyond)");
+        // v0.7.65: 3m blocks stepping diagonally (blocky source floor) also smooth.
+        grid.Clear();
+        for(int cx=0;cx<3;cx++)for(int cz=0;cz<3;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x/3+z/3<=5?0f:(float?)null));
+        grid.Analyze();
+        var blockEdge=new List<(P A,P B)>();grid.Outline(blockEdge,float.PositiveInfinity,1);
+        float blockWorst=0;int blockPoints=0;
+        foreach(var s in blockEdge) foreach(var p in new[]{s.A,s.B}) if(p.X>4f&&p.X<14f&&p.Z>4f&&p.Z<14f){blockPoints++;blockWorst=Math.Max(blockWorst,Math.Abs(p.X+p.Z-19.5f)/1.4142f);}
+        check(blockPoints>6 && blockWorst<0.8f,$"a diagonal edge made of 3m blocks is drawn close to a straight line ({blockWorst:F2}m worst off)");
         // v0.7.59: per-cell fingerprints let unchanged cells skip faces and outline.
         grid.Clear();
         for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x>=14&&x<=21&&z>=14&&z<=21?5f:0f));
