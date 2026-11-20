@@ -61,6 +61,21 @@ namespace SecondChance
         private float RoofAbove(float playerY) =>
             _minimapRoofHeight == null || _minimapRoofHeight.Value <= 0 ? float.PositiveInfinity : playerY + _minimapRoofHeight.Value;
 
+        [ConCommand(commandName = "sc_map_edges", flags = ConVarFlags.SenderMustBeServer,
+            helpText = "Diagnostics: sc_map_edges thin|rescue on|off toggles a floor-edge rule and rebuilds the grid. No argument reports.")]
+        private static void CCMapEdges(ConCommandArgs args)
+        {
+            if (_instance == null) return;
+            var g = _instance._floorGrid;
+            if (args.Count == 2)
+            {
+                bool on = args[1].ToLowerInvariant() == "on";
+                string rule = args[0].ToLowerInvariant();
+                if (rule == "thin") g.KeepThin = on; else if (rule == "rescue") g.Rescue = on;
+                g.Clear(); _instance._gridSubmitted.Clear(); _instance._gridSignatures.Clear();
+            }
+            Debug.Log("[MINIMAP] Edge rules thin " + (g.KeepThin ? "on" : "off") + " rescue " + (g.Rescue ? "on" : "off"));
+        }
         [ConCommand(commandName = "sc_map_style", flags = ConVarFlags.SenderMustBeServer,
             helpText = "Minimap floor drawing: sc_map_style grid|triangles (saved to config). No argument reports status.")]
         private static void CCMapStyle(ConCommandArgs args)

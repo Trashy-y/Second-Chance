@@ -422,7 +422,7 @@ namespace SecondChance
                     // a drawn sample with at most 3 drawn samples in its 3x3.
                     int count=0;
                     for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if(occ[index+dx+dz*FieldSide]) count++;
-                    if(count<=3) value[index]=Iso+0.05f;
+                    if(KeepThin && count<=3) value[index]=Iso+0.05f;
                 }
             }
         }
@@ -432,7 +432,9 @@ namespace SecondChance
         // facing empty ground was rescued as a whole 1m square (teeth again).
         private readonly bool[] unionOcc=new bool[FieldSide*FieldSide];
         private readonly float[] unionValue=new float[FieldSide*FieldSide];
-        private bool Rescued(int index)=>maxValue[index]<Iso && unionValue[index]>=Iso;
+        private bool Rescued(int index)=>Rescue && maxValue[index]<Iso && unionValue[index]>=Iso;
+        // Diagnostics toggles (sc_map_edges); both on by default.
+        public bool Rescue=true,KeepThin=true;
         // Unknown (unloaded) samples carry no weight, so an edge facing
         // unexplored ground is not eaten away; they are never inside.
         private readonly float[] blurWeight=new float[FieldSide*FieldSide];
