@@ -74,11 +74,14 @@ namespace SecondChance
             int work=0;
             foreach(var f in faces)
             {
-                if((++work & 255)==0) yield return 0;
                 float minX=Math.Min(f.A.X,Math.Min(f.B.X,f.C.X)),maxX=Math.Max(f.A.X,Math.Max(f.B.X,f.C.X));
                 float minZ=Math.Min(f.A.Z,Math.Min(f.B.Z,f.C.Z)),maxZ=Math.Max(f.A.Z,Math.Max(f.B.Z,f.C.Z));
                 int i0=Math.Max(0,(int)Math.Ceiling(minX-originX-0.5f)),i1=Math.Min(Side-1,(int)Math.Floor(maxX-originX-0.5f));
                 int j0=Math.Max(0,(int)Math.Ceiling(minZ-originZ-0.5f)),j1=Math.Min(Side-1,(int)Math.Floor(maxZ-originZ-0.5f));
+                // Yield by sampled points, not faces (live v0.7.66: a 54ms slice;
+                // one big face can cover all 144 samples of the cell).
+                work+=4+Math.Max(0,i1-i0+1)*Math.Max(0,j1-j0+1);
+                if(work>=1024){work=0;yield return 0;}
                 for(int i=i0;i<=i1;i++) for(int j=j0;j<=j1;j++)
                     if(SurfaceClipper.HeightAt(f.A,f.B,f.C,originX+i+0.5f,originZ+j+0.5f,out float y))
                         (raw[i*Side+j]??=new List<float>()).Add(y);
