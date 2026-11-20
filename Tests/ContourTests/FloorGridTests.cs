@@ -189,10 +189,16 @@ static class FloorGridTests
         foreach(var f in cut)
         {
             var ps=new[]{f.A,f.B,f.C};bool high=ps[0].Y>3f;
-            foreach(var p in ps){cliffFlat&=(p.Y>3f)==high;if(high)lip&=p.X+p.Z>=13.2f;}
+            foreach(var p in ps){cliffFlat&=(p.Y>3f)==high;if(high&&p.X>2.5f&&p.Z>2.5f)lip&=p.X+p.Z>=13.2f;}
         }
-        for(float px=2.6f;px<12.5f;px+=0.25f) for(float pz=2.6f;pz<12.5f;pz+=0.25f) if(!Covered(cut,px,pz)) uncovered++;
+        for(float px=0.6f;px<12.5f;px+=0.25f) for(float pz=0.6f;pz<12.5f;pz+=0.25f) if(!Covered(cut,px,pz)) uncovered++;
         check(lip && cliffFlat && uncovered==0,"a stair-stepped cliff lip and the floor below meet on one smooth diagonal: no teeth and no gap");
+        // Live v0.7.57: ground that mixes patches sample by sample stays covered.
+        grid.Clear();
+        for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>((x>>1)+(z>>1))%2==0?0f:6f));
+        grid.Analyze();grid.CellFaces(0,0,cut);
+        int mixedGaps=0;for(float px=2.6f;px<12f;px+=0.25f) for(float pz=2.6f;pz<12f;pz+=0.25f) if(!Covered(cut,px,pz)) mixedGaps++; // 12..12.5 is the next cell's squares.
+        check(mixedGaps==0,$"a floor mixing 2m patches at two heights is fully covered ({mixedGaps} uncovered points)");
         // Long treads (3m run, 1m rise) also smooth: the outline stays near one line.
         grid.Clear();
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>3*z<=x+9?0f:(float?)null));

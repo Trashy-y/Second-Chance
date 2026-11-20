@@ -391,28 +391,53 @@ namespace SecondChance
                     fieldOcc[slot][index]=true;
                 }
             }
+            // Live (Abyssal v0.7.57): rough ground mixes patches sample by
+            // sample, so every patch's blur fell under 0.5 and whole areas
+            // vanished. Where a drawn sample is covered by no patch's contour,
+            // its own patch takes it at full strength (1, so the contours of
+            // two such neighbours still meet). At a clean cliff the floor below
+            // covers the lip's cut corner instead, keeping that edge smooth.
+            Array.Clear(maxValue,0,maxValue.Length);
+            for(int slot=0;slot<fieldComps.Count;slot++)
+            {
+                var value=fieldValue[slot];Blur(fieldOcc[slot],value);
+                for(int index=0;index<maxValue.Length;index++) if(value[index]>maxValue[index]) maxValue[index]=value[index];
+            }
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
                 var occ=fieldOcc[slot];var value=fieldValue[slot];
-                for(int j=0;j<FieldSide;j++) for(int i=Pad;i<FieldSide-Pad;i++)
-                {
-                    float sum=0;for(int t=-Pad;t<=Pad;t++) if(occ[i+t+j*FieldSide]) sum+=Kernel[t+Pad];
-                    blurRow[i+j*FieldSide]=sum;
-                }
                 for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
                 {
-                    float sum=0;for(int t=-Pad;t<=Pad;t++) sum+=blurRow[i+(j+t)*FieldSide]*Kernel[t+Pad];
                     int index=i+j*FieldSide;
+                    if(!occ[index] || value[index]>=Iso) continue;
+                    if(maxValue[index]<Iso){value[index]=1f;continue;}
                     // Thin features (1m ledges, line ends) would blur away: keep
                     // a drawn sample with at most 3 drawn samples in its 3x3.
-                    if(occ[index] && sum<Iso)
-                    {
-                        int count=0;
-                        for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if(occ[index+dx+dz*FieldSide]) count++;
-                        if(count<=3) sum=Iso+0.05f;
-                    }
-                    value[index]=sum;
+                    int count=0;
+                    for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) if(occ[index+dx+dz*FieldSide]) count++;
+                    if(count<=3) value[index]=Iso+0.05f;
                 }
+            }
+        }
+        private readonly float[] maxValue=new float[FieldSide*FieldSide];
+        // Unknown (unloaded) samples carry no weight, so an edge facing
+        // unexplored ground is not eaten away; they are never inside.
+        private readonly float[] blurWeight=new float[FieldSide*FieldSide];
+        private void Blur(bool[] occ,float[] value)
+        {
+            for(int j=0;j<FieldSide;j++) for(int i=Pad;i<FieldSide-Pad;i++)
+            {
+                float sum=0,weight=0;
+                for(int t=-Pad;t<=Pad;t++){int at=i+t+j*FieldSide;if(!fieldKnown[at]) continue;weight+=Kernel[t+Pad];if(occ[at]) sum+=Kernel[t+Pad];}
+                blurRow[i+j*FieldSide]=sum;blurWeight[i+j*FieldSide]=weight;
+            }
+            for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
+            {
+                int index=i+j*FieldSide;
+                if(!fieldKnown[index]){value[index]=0;continue;}
+                float sum=0,weight=0;
+                for(int t=-Pad;t<=Pad;t++){int at=i+(j+t)*FieldSide;sum+=blurRow[at]*Kernel[t+Pad];weight+=blurWeight[at]*Kernel[t+Pad];}
+                value[index]=weight>0?sum/weight:0;
             }
         }
         // Level of patch c at a sample nearest `near` (within 2 steps).
@@ -510,6 +535,22 @@ namespace SecondChance
                         }
                         // Counter-clockwise in (x,z); faces keep the clockwise order.
                         for(int p=1;p+1<n;p++) output.Add((polygon[0],polygon[p+1],polygon[p]));
+                    }
+                }
+                // A rescued sample (no patch's contour covered it) also draws its
+                // whole 1m square: where four patches meet at a corner, the
+                // contours alone would leave a small diamond open.
+                for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
+                {
+                    int index=(i+Pad)+(j+Pad)*FieldSide;
+                    if(!occ[index] || maxValue[index]>=Iso) continue;
+                    int x=cellX*Side+i,z=cellZ*Side+j;var levels=LevelsAt(x,z);
+                    for(int l=0;l<levels.Length;l++)
+                    {
+                        if(ComponentAt(x,z,l)!=c || !Kept(x,z,l) || levels[l]>roofAbove && FloorBelow(x,z,levels,l)) continue;
+                        float h=levels[l];
+                        P a=new P(x,h,z),b=new P(x+1,h,z),d=new P(x,h,z+1),e=new P(x+1,h,z+1);
+                        output.Add((a,e,b));output.Add((a,d,e));
                     }
                 }
             }
