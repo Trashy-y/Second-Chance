@@ -1,0 +1,1 @@
+[Info   : Unity Log] [MINIMAP] Style Grid | grid cells 458 resampled total 1022 patches 190 dropped islands 2303 filled holes 0 hidden roof samples 52194 analysis v8 retained cells 28 | map build CPU last 547.9ms worst 662.6ms worst slice 17.68ms

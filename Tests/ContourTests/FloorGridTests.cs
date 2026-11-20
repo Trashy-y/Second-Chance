@@ -160,6 +160,17 @@ static class FloorGridTests
         var lines=new List<List<P>>();FloorGrid.Chain(stairs,lines,6f);
         bool diagonal=true;foreach(var p in lines[0])diagonal&=Math.Abs(p.X-p.Z)<=0.51f;
         check(lines.Count==1 && lines[0].Count>10 && diagonal,"a 1m staircase outline chains into one line smoothed onto its diagonal; a 2m speckle is dropped");
+        // v0.7.55: a staircase floor edge fills as a diagonal (outer corners cut).
+        grid.Clear();
+        for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x+z<=12?0f:(float?)null));
+        grid.Analyze();
+        var cut=new List<(P A,P B,P C)>();grid.CellFaces(0,0,cut);
+        bool cornerCut=true;foreach(var f in cut) foreach(var p in new[]{f.A,f.B,f.C}) cornerCut&=p.X+p.Z<=13.001f;
+        check(cornerCut && cut.Count<2*99,"a stair-stepped floor edge facing empty ground is filled as a straight diagonal, no 1m teeth");
+        grid.Clear();
+        for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x+z<=12?0f:(float?)6f));
+        grid.Analyze();grid.CellFaces(0,0,cut);
+        check(cut.Count==288,"a stair-stepped cliff between two floors keeps whole squares, so no gap opens between the levels");
         // v0.7.52: unchanged grids skip analysis (steady-state power saving).
         int version=grid.Version;grid.Analyze();
         bool skipped=grid.Version==version;

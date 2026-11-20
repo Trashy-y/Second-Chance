@@ -178,7 +178,10 @@ namespace SecondChance
                                     if(Math.Abs(v-candidate)<=MaxStep){count++;sum+=v;break;}
                             if(count>best){best=count;bestSum=sum;}
                         }
-                        if(best>=2) pass.Add((cell,k,bestSum/best));
+                        // Three sides (v0.7.55): two let every diagonal staircase
+                        // edge grow 2m into empty space. Enclosed holes of any
+                        // shape are filled by step 4 instead.
+                        if(best>=3) pass.Add((cell,k,bestSum/best));
                     }
                 }
                 foreach(var fill in pass) fill.Cell.Fill[fill.K]=new[]{fill.H};
@@ -359,7 +362,16 @@ namespace SecondChance
                     int c=ComponentAt(x,z,l);
                     P a=new P(x,Corner(x,z,c,levels[l]),z),b=new P(x+1,Corner(x+1,z,c,levels[l]),z);
                     P d=new P(x,Corner(x,z+1,c,levels[l]),z+1),e=new P(x+1,Corner(x+1,z+1,c,levels[l]),z+1);
-                    output.Add((a,e,b));output.Add((a,d,e));
+                    // Diagonal edges (v0.7.55): where the patch ends on exactly two
+                    // adjacent sides, drop the outer corner so a 1m staircase fills
+                    // as a straight diagonal, matching the smoothed outline.
+                    bool east=Ends(x+1,z,c,levels[l],roofAbove),west=Ends(x-1,z,c,levels[l],roofAbove);
+                    bool north=Ends(x,z+1,c,levels[l],roofAbove),south=Ends(x,z-1,c,levels[l],roofAbove);
+                    if(east&&north&&!west&&!south) output.Add((a,d,b));
+                    else if(east&&south&&!west&&!north) output.Add((a,d,e));
+                    else if(west&&north&&!east&&!south) output.Add((a,e,b));
+                    else if(west&&south&&!east&&!north) output.Add((b,d,e));
+                    else {output.Add((a,e,b));output.Add((a,d,e));}
                 }
             }
         }
@@ -472,6 +484,16 @@ namespace SecondChance
             }
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
+        }
+        // The floor ends toward (x,z) into nothing: known ground with no drawn
+        // level at all. Next to another floor (a cliff step) both squares stay
+        // whole, or the cut corners would open a gap between the two levels.
+        private bool Ends(int x,int z,int c,float own,float roofAbove)
+        {
+            if(!Locate(x,z,out _,out _)) return false;
+            var levels=LevelsAt(x,z);
+            for(int l=0;l<levels.Length;l++) if(Drawn(x,z,levels,l,roofAbove)) return false;
+            return true;
         }
         private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));
         // A neighbour continues patch c (within one step of `own`) and is drawn.
