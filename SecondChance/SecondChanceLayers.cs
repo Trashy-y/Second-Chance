@@ -150,7 +150,8 @@ namespace SecondChance
                     int wallBand = MapElevation.Band((top + below) * 0.5f - playerPosition.y);
                     AppendMinimapSurface(a, b, c, MapElevation.FillMaterial + wallBand, 0.02f);
                     AppendMinimapSurface(a, c, d, MapElevation.FillMaterial + wallBand, 0.02f);
-                    _gridWallQuads++;
+                    // Staged: live v0.7.72 drew 3337 walls in one go (21.6ms slice).
+                    if ((++_gridWallQuads & 255) == 0) yield return 0;
                 }
             }
             _minimapOutlineSegments = drawn;
