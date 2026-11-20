@@ -365,13 +365,26 @@ namespace SecondChance
                     // Diagonal edges (v0.7.55): where the patch ends on exactly two
                     // adjacent sides, drop the outer corner so a 1m staircase fills
                     // as a straight diagonal, matching the smoothed outline.
-                    bool east=Ends(x+1,z,c,levels[l],roofAbove),west=Ends(x-1,z,c,levels[l],roofAbove);
-                    bool north=Ends(x,z+1,c,levels[l],roofAbove),south=Ends(x,z-1,c,levels[l],roofAbove);
-                    if(east&&north&&!west&&!south) output.Add((a,d,b));
-                    else if(east&&south&&!west&&!north) output.Add((a,d,e));
-                    else if(west&&north&&!east&&!south) output.Add((a,e,b));
-                    else if(west&&south&&!east&&!north) output.Add((b,d,e));
+                    // Cliff lips (v0.7.56): a side also ends where the neighbour
+                    // only has floor well below us. The cut-off half is then
+                    // drawn at that lower floor, so the drop shows no gap.
+                    float own=levels[l];
+                    float low=float.NegativeInfinity;int lowComp=-1;
+                    bool east=Ends(x+1,z,own,roofAbove,ref low,ref lowComp),west=Ends(x-1,z,own,roofAbove,ref low,ref lowComp);
+                    bool north=Ends(x,z+1,own,roofAbove,ref low,ref lowComp),south=Ends(x,z-1,own,roofAbove,ref low,ref lowComp);
+                    int cut=east&&north&&!west&&!south?1:east&&south&&!west&&!north?2:west&&north&&!east&&!south?3:west&&south&&!east&&!north?4:0;
+                    if(cut==1) output.Add((a,d,b));
+                    else if(cut==2) output.Add((a,d,e));
+                    else if(cut==3) output.Add((a,e,b));
+                    else if(cut==4) output.Add((b,d,e));
                     else {output.Add((a,e,b));output.Add((a,d,e));}
+                    if(cut!=0 && lowComp>=0)
+                    {
+                        P la=new P(x,Corner(x,z,lowComp,low),z),lb=new P(x+1,Corner(x+1,z,lowComp,low),z);
+                        P ld=new P(x,Corner(x,z+1,lowComp,low),z+1),le=new P(x+1,Corner(x+1,z+1,lowComp,low),z+1);
+                        output.Add(cut==1?(lb,ld,le):cut==2?(la,le,lb):cut==3?(la,ld,le):(la,ld,lb));
+                        CliffFills++;
+                    }
                 }
             }
         }
@@ -485,14 +498,23 @@ namespace SecondChance
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
         }
-        // The floor ends toward (x,z) into nothing: known ground with no drawn
-        // level at all. Next to another floor (a cliff step) both squares stay
-        // whole, or the cut corners would open a gap between the two levels.
-        private bool Ends(int x,int z,int c,float own,float roofAbove)
+        // The floor ends toward (x,z): known ground with no drawn level at or
+        // above one step below us. A floor there at our height or higher (a
+        // wall foot) keeps the square whole. The highest lower floor seen is
+        // returned in low/lowComp so the caller can fill the cut at the drop.
+        public int CliffFills;
+        private bool Ends(int x,int z,float own,float roofAbove,ref float low,ref int lowComp)
         {
             if(!Locate(x,z,out _,out _)) return false;
             var levels=LevelsAt(x,z);
-            for(int l=0;l<levels.Length;l++) if(Drawn(x,z,levels,l,roofAbove)) return false;
+            float best=float.NegativeInfinity;int bestComp=-1;
+            for(int l=0;l<levels.Length;l++)
+            {
+                if(!Drawn(x,z,levels,l,roofAbove)) continue;
+                if(levels[l]>=own-MaxStep) return false;
+                if(levels[l]>best){best=levels[l];bestComp=ComponentAt(x,z,l);}
+            }
+            if(bestComp>=0 && best>low){low=best;lowComp=bestComp;}
             return true;
         }
         private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !(levels[l]>roofAbove && FloorBelow(x,z,levels,l));

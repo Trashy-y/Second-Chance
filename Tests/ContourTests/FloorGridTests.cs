@@ -169,8 +169,14 @@ static class FloorGridTests
         check(cornerCut && cut.Count<2*99,"a stair-stepped floor edge facing empty ground is filled as a straight diagonal, no 1m teeth");
         grid.Clear();
         for(int cx=0;cx<2;cx++)for(int cz=0;cz<2;cz++) grid.SetCell(cx,cz,Tiles(cx,cz,(x,z)=>x+z<=12?0f:(float?)6f));
-        grid.Analyze();grid.CellFaces(0,0,cut);
-        check(cut.Count==288,"a stair-stepped cliff between two floors keeps whole squares, so no gap opens between the levels");
+        grid.CliffFills=0;grid.Analyze();grid.CellFaces(0,0,cut);
+        bool lip=true,cliffFlat=true;
+        foreach(var f in cut)
+        {
+            var ps=new[]{f.A,f.B,f.C};bool high=ps[0].Y>3f;
+            foreach(var p in ps){cliffFlat&=(p.Y>3f)==high;if(high)lip&=p.X+p.Z>=13.999f;}
+        }
+        check(cut.Count==288 && lip && cliffFlat && grid.CliffFills>0,"a stair-stepped cliff lip is cut to a diagonal and the lower floor fills the cut, so no teeth and no gap");
         // v0.7.52: unchanged grids skip analysis (steady-state power saving).
         int version=grid.Version;grid.Analyze();
         bool skipped=grid.Version==version;
