@@ -130,6 +130,8 @@ static class FloorGridTests
         grid.Analyze();grid.HiddenRoofSamples=0;grid.CellFaces(0,0,faces,20f);
         bool roofOverFloor=false,roofBeyond=false,floorShown=false;
         foreach(var f in faces){if(f.A.Y>=59&&f.A.X<8)roofOverFloor=true;if(f.A.Y>=59&&f.A.X>=8)roofBeyond=true;if(f.A.Y<1&&f.A.X>=4)floorShown=true;}
+        ulong roofA=grid.Signature(0,0,20f,40),roofB=grid.Signature(0,0,70f,40),roofC=grid.Signature(0,0,20f,40);
+        check(roofA!=roofB && roofA==roofC,"a cell's fingerprint follows the roof height when it has a level above it");
         check(!roofOverFloor && roofBeyond && floorShown && grid.HiddenRoofSamples==48,
             "a roof 60m above hides where floor lies under it, so that floor shows; roof with nothing under it stays");
         grid.CellFaces(0,0,faces);

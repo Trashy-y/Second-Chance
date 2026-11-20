@@ -69,6 +69,7 @@ namespace SecondChance
         // cell is insufficient: a cancelled display build must not lose it.
         public void Acknowledge((int X,int Z) key,IReadOnlyList<Face> faces)
         {if(complete.TryGetValue(key,out var chunk) && ReferenceEquals(chunk.Faces,faces))chunk.Published=true;}
+        public bool IsPublished((int X,int Z) key,IReadOnlyList<Face> faces)=>complete.TryGetValue(key,out var c) && c.Published && ReferenceEquals(c.Faces,faces);
         public void ForgetPublication((int X,int Z) key)
         {
             publishedEvictions.Remove(key);

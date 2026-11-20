@@ -322,7 +322,9 @@ namespace SecondChance
         {
             if(!hasPublicationHeight || Mathf.Abs(player.y-publicationHeight)>=2f)
             {
-                surfaceChunks.InvalidatePublications();publicationHeight=player.y;hasPublicationHeight=true;
+                // Grid style keeps cells whose clip does not depend on height.
+                if(!RetainUnchanged) surfaceChunks.InvalidatePublications();
+                publicationHeight=player.y;hasPublicationHeight=true;
                 nextSurfaceRequest=0;
             }
             // Match the renderer's cell-by-cell publication. Clearing here made
@@ -334,13 +336,22 @@ namespace SecondChance
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
                 elevationContext.Visit(a,b,c,player.y,append);
             VisibleCells(player,radius);
+            RetainedPublications=0;
             foreach(var key in visibleCells)
             {
-                yield return 0;
                 Vector2Int cell=new Vector2Int(key.X,key.Z);
                 publishedCells.Add(cell);
                 var faces=surfaceChunks.Get(key);
-                if(faces==null) {visitor(key.X,key.Z,null);continue;} // Retain previous complete display cell.
+                if(faces==null) {visitor(key.X,key.Z,null);if((++RetainedPublications&31)==0)yield return 0;continue;} // Retain previous complete display cell.
+                // Grid style (v0.7.62): same source faces, published with no roof
+                // cut before and none now, so the clip is identical. Live: every
+                // build re-clipped all ~460 cells (127ms while walking).
+                float ceiling=Ceiling(cell,player);
+                if(RetainUnchanged && ceiling==float.MaxValue && surfaceChunks.IsPublished(key,faces) && visibleFloors.ContainsKey(cell) &&
+                    (HasConsumerCell==null || HasConsumerCell(key.X,key.Z)) &&
+                    publishedCeiling.TryGetValue(cell,out float was) && was==float.MaxValue)
+                {visitor(key.X,key.Z,null);if((++RetainedPublications&31)==0)yield return 0;continue;}
+                yield return 0;
                 displayCell.Clear();
                 int work=0;
                 foreach(var face in faces)
@@ -351,12 +362,20 @@ namespace SecondChance
                 if(visibleFloors.TryGetValue(cell,out var previous)) VisibleSurfaceCount-=previous.Count;
                 visibleFloors[cell]=new List<Face>(displayCell);
                 visitor(key.X,key.Z,displayCell);VisibleSurfaceCount+=displayCell.Count;
-                surfaceChunks.Acknowledge(key,faces);
+                surfaceChunks.Acknowledge(key,faces);publishedCeiling[cell]=ceiling;
             }
             var removedCells=new List<Vector2Int>();
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
-            foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
+            foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);publishedCeiling.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
+        // Set by the plugin in Grid style: FloorGrid hides roofs itself and keeps
+        // retained cells, so unchanged publications need not be re-clipped.
+        public bool RetainUnchanged;
+        // The consumer still holds this cell (a style switch or a cleared grid
+        // must get every cell published again).
+        public Func<int,int,bool> HasConsumerCell;
+        public int RetainedPublications;
+        private readonly Dictionary<Vector2Int,float> publishedCeiling=new Dictionary<Vector2Int,float>();
         // Diagnostics, reset by the caller per build: fallback patch/cell visits.
         public int FallbackCellsSkipped, FallbackCellsDrawn;
         public void VisitFallback(Vector3 a,Vector3 b,Vector3 c,Vector3 player,float radius,Action<Vector3,Vector3,Vector3> visitor)

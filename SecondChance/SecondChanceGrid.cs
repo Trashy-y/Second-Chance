@@ -74,7 +74,7 @@ namespace SecondChance
             }
             var g = _instance._floorGrid;
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
-                " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused +
+                " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused + " publications retained " + _instance._nativeTerrainContours.RetainedPublications +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
                 "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms");
         }

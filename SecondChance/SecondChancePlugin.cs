@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.61";
+        public const string PluginVersion = "0.7.62";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3303,6 +3303,8 @@ namespace SecondChance
                 _minimapSurfaceRenderer.Begin();
                 // Grid dims only stacked levels within 10m; Triangles keeps the old look.
                 _minimapSurfaceRenderer.DimWithin = GridStyle ? 10f : float.PositiveInfinity;
+                _nativeTerrainContours.RetainUnchanged = GridStyle;
+                if (_nativeTerrainContours.HasConsumerCell == null) _nativeTerrainContours.HasConsumerCell = (x, z) => _floorGrid.HasCell(x, z);
                 if (GridStyle)
                     foreach (int step in BuildGridSurfaces(playerPosition, visibleRadius)) yield return step;
                 else

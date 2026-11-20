@@ -55,7 +55,7 @@ namespace SecondChance
         private bool changed=true;
         public void Clear()
         {
-            changed=true;lastCell=null;outlineCache.Clear();
+            changed=true;lastCell=null;outlineCache.Clear();signatures.Clear();
             cells.Clear();nodeComponent=Array.Empty<int>();componentKept=Array.Empty<bool>();
             componentSize=Array.Empty<int>();componentStacked=Array.Empty<int>();
             Components=0;DroppedIslands=0;FilledHoles=0;ResampledCells=0;
@@ -460,10 +460,23 @@ namespace SecondChance
         // Equal fingerprints mean equal faces, so unchanged cells skip the
         // fields and marching squares (v0.7.59; most cells while walking).
         private readonly Dictionary<int,int> localIds=new Dictionary<int,int>();
+        // Memo per cell: a new roof height only matters to a cell with a level
+        // above it (old or new), so most cells keep their fingerprint when the
+        // survivor climbs (live v0.7.61: 42ms of outline per height change).
+        private readonly Dictionary<(int,int),(int Version,float Roof,int MinPatch,ulong Hash,float Top)> signatures=new Dictionary<(int,int),(int,float,int,ulong,float)>();
         public ulong Signature(int cellX,int cellZ,float roofAbove,int minPatch)
+        {
+            if(signatures.TryGetValue((cellX,cellZ),out var memo) && memo.Version==Version && memo.MinPatch==minPatch &&
+                (memo.Roof==roofAbove || memo.Top<=roofAbove && memo.Top<=memo.Roof)) return memo.Hash;
+            ulong result=ComputeSignature(cellX,cellZ,roofAbove,minPatch,out float top);
+            signatures[(cellX,cellZ)]=(Version,roofAbove,minPatch,result,top);
+            return result;
+        }
+        private ulong ComputeSignature(int cellX,int cellZ,float roofAbove,int minPatch,out float top)
         {
             const ulong Prime=1099511628211UL;
             ulong hash=14695981039346656037UL;
+            top=float.NegativeInfinity;
             localIds.Clear();
             int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
             unchecked
@@ -476,6 +489,7 @@ namespace SecondChance
                     hash=(hash^(ulong)(levels.Length+1))*Prime;
                     for(int l=0;l<levels.Length;l++)
                     {
+                        if(levels[l]>top) top=levels[l];
                         int c=ComponentAt(x,z,l);
                         if(!localIds.TryGetValue(c,out int local)){local=localIds.Count;localIds[c]=local;}
                         bool kept=c>=0 && c<componentKept.Length && componentKept[c];
