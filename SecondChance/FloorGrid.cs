@@ -461,18 +461,20 @@ namespace SecondChance
             // whole 1m square (teeth again). Decided on the plain blurs first.
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
-                var occ=fieldOcc[slot];var rescued=fieldRescued[slot];var near=fieldNear[slot];
-                Array.Clear(near,0,near.Length);
+                // Only drawn samples under the contour can be rescued (few):
+                // the near sums are computed there and at their 4 neighbours.
+                var occ=fieldOcc[slot];var rescued=fieldRescued[slot];var near=fieldNear[slot];var value=fieldValue[slot];
+                Array.Clear(rescued,0,rescued.Length);
+                if(!Rescue) continue;
                 for(int i=Pad;i<FieldSide-Pad;i++) for(int j=Pad;j<FieldSide-Pad;j++)
                 {
-                    int index=i+j*FieldSide;float nearMax=0,nearSum=0;
-                    for(int other=0;other<fieldComps.Count;other++)
-                    {
-                        if(Math.Abs(fieldMean[other]-fieldMean[slot])>RescueSpan) continue;
-                        float v=fieldValue[other][index];nearSum+=v;if(v>nearMax) nearMax=v;
-                    }
-                    near[index]=nearSum;
-                    rescued[index]=Rescue && occ[index] && nearMax<Iso && nearSum>=Iso;
+                    int index=i+j*FieldSide;
+                    if(!occ[index] || value[index]>=Iso) continue;
+                    float nearSum=NearSum(slot,index,out float nearMax);
+                    if(nearMax>=Iso || nearSum<Iso) continue;
+                    rescued[index]=true;near[index]=nearSum;
+                    near[index+1]=NearSum(slot,index+1,out _);near[index-1]=NearSum(slot,index-1,out _);
+                    near[index+FieldSide]=NearSum(slot,index+FieldSide,out _);near[index-FieldSide]=NearSum(slot,index-FieldSide,out _);
                 }
             }
             for(int slot=0;slot<fieldComps.Count;slot++)
@@ -494,6 +496,20 @@ namespace SecondChance
         // Sheets whose mean heights in the window differ by more than this are
         // separate floors for the rescue (a lip and the floor below it).
         public const float RescueSpan=6f;
+        private float NearSum(int slot,int index,out float nearMax)
+        {
+            float sum=0;nearMax=0;
+            // The blur fills only the centre; the ring outside it reads as empty.
+            int i=index%FieldSide,j=index/FieldSide;
+            if(i<Pad || j<Pad || i>=FieldSide-Pad || j>=FieldSide-Pad) return 0;
+            for(int other=0;other<fieldComps.Count;other++)
+            {
+                if(Math.Abs(fieldMean[other]-fieldMean[slot])>RescueSpan) continue;
+                float v=fieldValue[other][index];sum+=v;if(v>nearMax) nearMax=v;
+            }
+            return sum;
+        }
+        public int LastFieldSlots=>fieldComps.Count; // Diagnostics (replay).
         private readonly List<bool[]> fieldRescued=new List<bool[]>();
         private readonly List<float[]> fieldNear=new List<float[]>();
         private readonly List<float> fieldMean=new List<float>();

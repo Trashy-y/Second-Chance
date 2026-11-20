@@ -20,7 +20,7 @@ static class FloorReplay
         var lines=File.ReadAllLines(dump);
         var head=lines[0].Split(' ');
         float px=float.Parse(head[1],inv),py=float.Parse(head[2],inv),pz=float.Parse(head[3],inv),roof=float.Parse(head[5],inv);
-        var grid=new FloorGrid{PlayerY=py};
+        var grid=new FloorGrid{PlayerY=py,Rescue=Environment.GetEnvironmentVariable("NORESCUE")==null};
         var src=new StringBuilder();var cells=new List<(int,int)>();
         for(int n=1;n<lines.Length;)
         {
@@ -37,6 +37,20 @@ static class FloorReplay
         }
         grid.Analyze();
         var drawn=new StringBuilder();var output=new List<(P A,P B,P C)>();
+        double worstCell=0,allCells=0,worstFields=0;bool worstGc=false;int gcCells=0;int worstSlots=0,maxSlots=0,worstFaces=0;
+        for(int pass=0;pass<3;pass++)
+        {
+            worstCell=0;allCells=0;
+            foreach(var (cx,cz) in cells)
+            {
+                int gcBefore=GC.CollectionCount(0);
+                var w=System.Diagnostics.Stopwatch.StartNew();grid.CellFaces(cx,cz,output,roof);double ms=w.Elapsed.TotalMilliseconds;allCells+=ms;
+                if(GC.CollectionCount(0)!=gcBefore) gcCells++;
+                maxSlots=Math.Max(maxSlots,grid.LastFieldSlots);
+                if(ms>worstCell){worstCell=ms;worstSlots=grid.LastFieldSlots;worstFaces=output.Count;worstGc=GC.CollectionCount(0)!=gcBefore;}
+            }
+        }
+        Console.WriteLine($"faces: all cells {allCells:F1} ms, worst cell {worstCell:F2} ms ({worstSlots} sheets, {worstFaces} faces; most sheets in a window {maxSlots}; GC during worst cell {worstGc}, cells with a GC {gcCells}) (third pass, desktop .NET)");
         foreach(var (cx,cz) in cells){output.Clear();grid.CellFaces(cx,cz,output,roof);foreach(var f in output)drawn.AppendLine(Tri(f.A,f.B,f.C,py));}
         // Top-down raster (4 px/m) of the highest drawn face, as map bands; 'f'
         // marks pixels whose top face is flat (all corners at one height).
