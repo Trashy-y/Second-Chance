@@ -3,6 +3,24 @@ using System.Collections.Generic;
 using P=SecondChance.TerrainContours.Point;
 namespace SecondChance
 {
+    // A read-only view of one sample's levels inside a cell's flat heights array.
+    internal readonly struct FloorLevels
+    {
+        private readonly float[] data;private readonly int start;
+        public readonly int Length;
+        public FloorLevels(float[] data,int start,int length){this.data=data;this.start=start;Length=length;}
+        public float this[int i]=>i>=0&&i<Length?data[start+i]:throw new IndexOutOfRangeException();
+        public float[] ToArray(){var a=new float[Length];if(Length>0)Array.Copy(data,start,a,0,Length);return a;}
+        public Enumerator GetEnumerator()=>new Enumerator(this);
+        public struct Enumerator
+        {
+            private readonly FloorLevels levels;private int i;
+            public Enumerator(FloorLevels levels){this.levels=levels;i=-1;}
+            public bool MoveNext()=>++i<levels.Length;
+            public float Current=>levels[i];
+        }
+    }
+
     // Grid map core: the published floor faces of each 12m discovery cell are
     // sampled on a 1m grid. Each sample keeps one height per distinct walkable
     // level (stacked floors = several levels). Analyze then fills holes, links
@@ -22,13 +40,21 @@ namespace SecondChance
         // dropped. Small patches with nothing below are real floor and stay.
         public const int MinIsland=6;
 
+        // Flat storage (v0.7.81): one heights array per cell instead of one small
+        // array per sample. ~180k tiny arrays made every Mono GC mark slow
+        // (live v0.7.78: a 17ms GC pause in one build slice).
         private sealed class Cell
         {
-            public float[][] Levels;           // Per sample, ascending.
-            public float[][] Fill;             // Per sample: filled hole {h}, or null.
+            public float[] Heights;            // All samples' levels, ascending per sample.
+            public int[] Start;                // Per sample: first index in Heights; [Count] = end.
+            public float[] Fill;               // Per sample: filled hole height, or NaN.
             public int[] Base;                 // Per sample: first node id.
             public ulong Hash;                 // Input faces fingerprint.
             public int[] Mark;                 // Hole search visit stamps.
+            public int Own(int k)=>Start[k+1]-Start[k];
+            public bool HasFill(int k)=>!float.IsNaN(Fill[k]);
+            public FloorLevels Sample(int k){int n=Start[k+1]-Start[k];return n==0&&!float.IsNaN(Fill[k])?new FloorLevels(Fill,k,1):new FloorLevels(Heights,Start[k],n);}
+            public void ClearFill(){for(int k=0;k<Fill.Length;k++)Fill[k]=float.NaN;}
         }
         // Enclosed holes up to this many samples (m²) are filled from their rim.
         public const int MaxHole=300;
@@ -38,7 +64,6 @@ namespace SecondChance
         private bool[] componentKept=Array.Empty<bool>();
         private int[] componentSize=Array.Empty<int>(),componentStacked=Array.Empty<int>();
         private readonly List<float> scratch=new List<float>();
-        private static readonly float[] None=Array.Empty<float>();
 
         public int CellCount=>cells.Count;
         public IEnumerable<(int X,int Z)> CellKeys=>cells.Keys;
@@ -87,23 +112,26 @@ namespace SecondChance
                     if(SurfaceClipper.HeightAt(f.A,f.B,f.C,originX+i+0.5f,originZ+j+0.5f,out float y))
                         (raw[i*Side+j]??=new List<float>()).Add(y);
             }
-            var cell=new Cell{Levels=new float[Count][],Fill=new float[Count][],Base=new int[Count],Hash=hash};
-            for(int k=0;k<Count;k++) cell.Levels[k]=Levels(raw[k]);
+            var flat=new List<float>();var start=new int[Count+1];
+            for(int k=0;k<Count;k++){start[k]=flat.Count;AppendLevels(raw[k],flat);}
+            start[Count]=flat.Count;
+            var cell=new Cell{Heights=flat.ToArray(),Start=start,Fill=new float[Count],Base=new int[Count],Hash=hash};
+            cell.ClearFill();
             cells[(cellX,cellZ)]=cell;ResampledCells++;changed=true;lastCell=null;
         }
 
         // Sorted ascending; each level is the top of a cluster closer than LevelGap.
-        private static float[] Levels(List<float> heights)
+        private static void AppendLevels(List<float> heights,List<float> result)
         {
-            if(heights==null||heights.Count==0) return None;
+            if(heights==null||heights.Count==0) return;
             heights.Sort();
-            var result=new List<float>();float top=heights[0];
+            float top=heights[0];
             for(int i=1;i<heights.Count;i++)
             {
                 if(heights[i]-top<LevelGap) top=heights[i];
                 else {result.Add(top);top=heights[i];}
             }
-            result.Add(top);return result.ToArray();
+            result.Add(top);
         }
 
         private bool Locate(int x,int z,out Cell cell,out int k)
@@ -117,12 +145,12 @@ namespace SecondChance
         }
         private Cell lastCell;private int lastX,lastZ;
         // Levels at a global 1m sample, including a filled hole.
-        public float[] LevelsAt(int x,int z)
+        public FloorLevels LevelsAt(int x,int z)
         {
-            if(!Locate(x,z,out var cell,out int k)) return None;
-            return cell.Levels[k].Length==0 && cell.Fill[k]!=null?cell.Fill[k]:cell.Levels[k];
+            if(!Locate(x,z,out var cell,out int k)) return default;
+            return cell.Sample(k);
         }
-        public bool IsFilled(int x,int z)=>Locate(x,z,out var cell,out int k) && cell.Levels[k].Length==0 && cell.Fill[k]!=null;
+        public bool IsFilled(int x,int z)=>Locate(x,z,out var cell,out int k) && cell.Own(k)==0 && cell.HasFill(k);
         // Patch id at a level, or -1.
         public int ComponentAt(int x,int z,int level)
         {
@@ -136,12 +164,11 @@ namespace SecondChance
         {int c=ComponentAt(x,z,level);return c<0||c>=componentSize.Length?(0,0,false):(componentSize[c],componentStacked[c],componentKept[c]);}
 
         public void Analyze(){foreach(int step in AnalyzeSteps()){}}
-        private static float[] Sample(Cell c,int k)=>c.Levels[k].Length==0&&c.Fill[k]!=null?c.Fill[k]:c.Levels[k];
         private static int FindRoot(int[] parent,int n){while(parent[n]!=n){parent[n]=parent[parent[n]];n=parent[n];}return n;}
         // Union every pair of levels within one step between two adjacent samples.
-        private static void Join(Cell cell,int k,float[] own,Cell other,int ok,int[] parent,int[] sheetParent)
+        private static void Join(Cell cell,int k,FloorLevels own,Cell other,int ok,int[] parent,int[] sheetParent)
         {
-            var levels=Sample(other,ok);
+            var levels=other.Sample(ok);
             for(int a=0;a<own.Length;a++)
                 for(int b=0;b<levels.Length;b++)
                 {
@@ -191,7 +218,7 @@ namespace SecondChance
             // 1) Holes: an empty sample with at least 2 of its 4 neighbours on one
             // level (within MaxStep) is filled. Two passes close gaps up to 2m
             // wide and round concave corners; convex edges never grow.
-            foreach(var key in keys) Array.Clear(cells[key].Fill,0,Count);
+            foreach(var key in keys) cells[key].ClearFill();
             var pass=new List<(Cell Cell,int K,float H)>();
             int filledCount=0;
             for(int round=0;round<2;round++)
@@ -203,7 +230,7 @@ namespace SecondChance
                     for(int k=0;k<Count;k++)
                     {
                         if((++work & 4095)==0) yield return 0;
-                        if(cell.Levels[k].Length!=0 || cell.Fill[k]!=null) continue;
+                        if(cell.Own(k)!=0 || cell.HasFill(k)) continue;
                         int x=key.X*Side+k/Side,z=key.Z*Side+k%Side;
                         scratch.Clear();
                         foreach(var (dx,dz) in Neighbours)foreach(float v in LevelsAt(x+dx,z+dz))scratch.Add(v);
@@ -223,7 +250,7 @@ namespace SecondChance
                         if(best>=3) pass.Add((cell,k,bestSum/best));
                     }
                 }
-                foreach(var fill in pass) fill.Cell.Fill[fill.K]=new[]{fill.H};
+                foreach(var fill in pass) fill.Cell.Fill[fill.K]=fill.H;
                 filledCount+=pass.Count;
             }
             Lap(0);
@@ -232,7 +259,7 @@ namespace SecondChance
             foreach(var key in keys)
             {
                 var cell=cells[key];
-                for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=(cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length);}
+                for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=cell.Sample(k).Length;}
             }
             // Node-sized arrays are reused across runs (v0.7.75): ~6 fresh
             // 300k-entry arrays per run were the suspected GC spike in the
@@ -251,7 +278,7 @@ namespace SecondChance
                 for(int k=0;k<Count;k++)
                 {
                     if((++work & 2047)==0) yield return 0;
-                    var own=Sample(cell,k);
+                    var own=cell.Sample(k);
                     if(own.Length==0) continue;
                     int i=k/Side,j=k%Side;
                     // +x neighbour: same cell unless on the last column.
@@ -275,7 +302,7 @@ namespace SecondChance
                 for(int k=0;k<Count;k++)
                 {
                     if((++work & 4095)==0) yield return 0;
-                    int levels=cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length;
+                    int levels=cell.Sample(k).Length;
                     for(int l=0;l<levels;l++)
                     {
                         int root=FindRoot(parent,cell.Base[k]+l);
@@ -313,7 +340,7 @@ namespace SecondChance
                 for(int k=0;k<Count;k++)
                 {
                     if((++work & 2047)==0) yield return 0;
-                    if(cell.Levels[k].Length!=0 || cell.Fill[k]!=null || cell.Mark[k]==stamp) continue;
+                    if(cell.Own(k)!=0 || cell.HasFill(k) || cell.Mark[k]==stamp) continue;
                     region.Clear();votes.Clear();stack.Clear();rimSheet.Clear();
                     bool open=false;int rim=0;
                     cell.Mark[k]=stamp;stack.Push((cell,k,key.X*Side+k/Side,key.Z*Side+k%Side));
@@ -328,13 +355,13 @@ namespace SecondChance
                         {
                             if(!Locate(s.X+dx,s.Z+dz,out var other,out int ok)){open=true;continue;}
                             if(other.Mark==null) other.Mark=new int[Count];
-                            if(other.Levels[ok].Length==0 && other.Fill[ok]==null)
+                            if(other.Own(ok)==0 && !other.HasFill(ok))
                             {
                                 if(other.Mark[ok]!=stamp){other.Mark[ok]=stamp;stack.Push((other,ok,s.X+dx,s.Z+dz));}
                                 continue;
                             }
                             rim++;
-                            int n=other.Levels[ok].Length==0?1:other.Levels[ok].Length;
+                            int n=other.Own(ok)==0?1:other.Own(ok);
                             for(int l=0;l<n;l++){int c=CompOf(other,ok,l);votes.TryGetValue(c,out int v);votes[c]=v+1;if(!rimSheet.ContainsKey(c))rimSheet[c]=sheet[other.Base[ok]+l];}
                         }
                     }
@@ -348,7 +375,7 @@ namespace SecondChance
                     {
                         if(heights.TryGetValue((x,z),out float h)) return h;
                         if(!Locate(x,z,out var c,out int kk)) return float.NaN;
-                        var lv=c.Levels[kk].Length==0&&c.Fill[kk]!=null?c.Fill[kk]:c.Levels[kk];
+                        var lv=c.Sample(kk);
                         for(int l=0;l<lv.Length;l++) if(CompOf(c,kk,l)==best) return lv[l];
                         return float.NaN;
                     }
@@ -383,7 +410,7 @@ namespace SecondChance
                     foreach(var s in region)
                     {
                         if(!heights.TryGetValue((s.X,s.Z),out float h)) continue;
-                        s.C.Fill[s.K]=new[]{h};s.C.Base[s.K]=nodes+extra.Count;extra.Add(best);size[best]++;filledCount++;
+                        s.C.Fill[s.K]=h;s.C.Base[s.K]=nodes+extra.Count;extra.Add(best);size[best]++;filledCount++;
                         int fillSheet=rimSheet[best];extraSheet.Add(fillSheet);sheetSizes[fillSheet]++;
                     }
                 }
@@ -866,7 +893,7 @@ namespace SecondChance
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
         }
-        private bool Drawn(int x,int z,float[] levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
+        private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
         public float PlayerY=float.NaN;
         public const float CaveHeadroom=4f,CaveSpan=12f,CaveNear=12f;
@@ -875,7 +902,7 @@ namespace SecondChance
         // 12m of the survivor and above max(that floor + 8m, survivor + 4m).
         // This replaces TerrainCutaway's 2m-column roof cut in Grid style,
         // whose square cuts drew 2m stair steps along cave floors.
-        private bool Hidden(int x,int z,float[] levels,int l,float roofAbove)
+        private bool Hidden(int x,int z,FloorLevels levels,int l,float roofAbove)
         {
             float h=levels[l];
             if(h>roofAbove && FloorBelow(x,z,levels,l)) return true;
@@ -895,7 +922,7 @@ namespace SecondChance
                 if(ComponentAt(x,z,l)==c && Math.Abs(levels[l]-own)<=MaxStep && Drawn(x,z,levels,l,roofAbove)) return true;
             return false;
         }
-        private bool FloorBelow(int x,int z,float[] levels,int l)
+        private bool FloorBelow(int x,int z,FloorLevels levels,int l)
         {
             for(int k=0;k<levels.Length;k++) if(levels[k]<levels[l] && Kept(x,z,k)) return true;
             return false;

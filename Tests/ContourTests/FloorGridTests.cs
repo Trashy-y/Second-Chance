@@ -178,7 +178,7 @@ static class FloorGridTests
         grid.Clear();
         grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=3&&x<=8&&z>=3&&z<=8?(float?)null:x*0.5f));
         grid.Analyze();
-        Console.WriteLine($"  (slope hole: levels {string.Join(",",grid.LevelsAt(6,5))}, filled {grid.FilledHoles}, patches {grid.Components})");
+        Console.WriteLine($"  (slope hole: levels {string.Join(",",grid.LevelsAt(6,5).ToArray())}, filled {grid.FilledHoles}, patches {grid.Components})");
         check(grid.LevelsAt(6,5).Length==1 && Math.Abs(grid.LevelsAt(6,5)[0]-3f)<0.75f && grid.Components==1,"a hole in a slope is filled following the slope, not as a flat plug");
         grid.Clear();
         grid.SetCell(0,0,Tiles(0,0,(x,z)=>x>=8&&z>=3&&z<=7?(float?)null:0f));
