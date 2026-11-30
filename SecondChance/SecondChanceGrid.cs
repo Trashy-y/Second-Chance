@@ -91,7 +91,7 @@ namespace SecondChance
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
                 " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused + " walls " + _instance._gridWallQuads + " publications retained " + _instance._nativeTerrainContours.RetainedPublications +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
-                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms (6th: outline chain) | longest slice per phase " + _instance.PhaseText(_instance._gridStepWorstMs) + " ms");
+                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms (6th: outline chain) | longest slice per phase " + _instance.PhaseText(_instance._gridStepWorstMs) + " ms | worst slice with a GC " + _instance._gridGcWorstMs.ToString("F2") + "ms");
         }
 
         private IEnumerable<int> BuildGridSurfaces(Vector3 playerPosition, float visibleRadius)
@@ -136,6 +136,7 @@ namespace SecondChance
         // slices excluded): publish, sample, analyse, faces, outline.
         // Index 5 is the outline chaining (one synchronous call). _gridStepWorstMs
         // keeps the longest single slice per phase (live v0.7.65: a 50ms slice).
+        private double _gridGcWorstMs;
         private readonly double[] _gridPhaseMs = new double[6], _gridPhaseWorstMs = new double[6], _gridStepWorstMs = new double[6];
         private void RecordPhase(int phase, double ms)
         {
@@ -149,8 +150,12 @@ namespace SecondChance
             {
                 while (true)
                 {
+                    int gcBefore = System.GC.CollectionCount(0);
                     watch.Restart(); bool more = e.MoveNext(); watch.Stop();
                     total += watch.Elapsed.TotalMilliseconds;
+                    // Slices that contained a collection, kept apart so a GC pause
+                    // is told from real work (v0.7.75).
+                    if (System.GC.CollectionCount(0) != gcBefore && watch.Elapsed.TotalMilliseconds > _gridGcWorstMs) _gridGcWorstMs = watch.Elapsed.TotalMilliseconds;
                     if (watch.Elapsed.TotalMilliseconds > _gridStepWorstMs[phase]) _gridStepWorstMs[phase] = watch.Elapsed.TotalMilliseconds;
                     if (!more) break;
                     yield return e.Current;

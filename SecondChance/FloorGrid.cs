@@ -174,6 +174,12 @@ namespace SecondChance
         public int Sheets {get;private set;}
         // Staged for the map build: yields every few thousand samples.
         public readonly double[] PhaseMs=new double[4];
+        private int[] parentBuf=Array.Empty<int>(),sheetParentBuf=Array.Empty<int>(),rootIdBuf=Array.Empty<int>(),sheetRootBuf=Array.Empty<int>();
+        private readonly int[][] componentBuf={Array.Empty<int>(),Array.Empty<int>()},sheetBuf={Array.Empty<int>(),Array.Empty<int>()};
+        private int bufferSlot;
+        // Grow with 25% headroom so a walk that adds a few cells does not reallocate.
+        private static void Reserve(ref int[] buffer,int n){if(buffer.Length<n) buffer=new int[n+n/4];}
+        private static void Grow(ref int[] buffer,int keep,int n){if(buffer.Length>=n) return;var g=new int[n+n/4];Array.Copy(buffer,g,keep);buffer=g;}
         public IEnumerable<int> AnalyzeSteps()
         {
             if(!changed) yield break; // Cleared at the end: an abandoned run re-runs.
@@ -228,9 +234,15 @@ namespace SecondChance
                 var cell=cells[key];
                 for(int k=0;k<Count;k++){cell.Base[k]=nodes;nodes+=(cell.Levels[k].Length==0&&cell.Fill[k]!=null?1:cell.Levels[k].Length);}
             }
-            var parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
-            var sheetParent=new int[nodes];
-            for(int i=0;i<nodes;i++){sheetParent[i]=i;if((i&65535)==65535) yield return 0;}
+            // Node-sized arrays are reused across runs (v0.7.75): ~6 fresh
+            // 300k-entry arrays per run were the suspected GC spike in the
+            // 24ms analyse slice. Published arrays alternate between two slots,
+            // so the copy readers hold is never the one being written.
+            int slot=bufferSlot;
+            Reserve(ref parentBuf,nodes);Reserve(ref sheetParentBuf,nodes);
+            Reserve(ref componentBuf[slot],nodes);Reserve(ref sheetBuf[slot],nodes);
+            var parent=parentBuf;var sheetParent=sheetParentBuf;
+            for(int i=0;i<nodes;i++){parent[i]=i;sheetParent[i]=i;if((i&65535)==65535) yield return 0;}
             foreach(var key in keys)
             {
                 var cell=cells[key];
@@ -251,9 +263,11 @@ namespace SecondChance
             }
             Lap(1);
             // 3) Patch ids, sizes and the island rule.
-            var component=new int[nodes];var rootId=new int[nodes];for(int i=0;i<nodes;i++)rootId[i]=-1;
+            var component=componentBuf[slot];var sheet=sheetBuf[slot];
+            Reserve(ref rootIdBuf,nodes);Reserve(ref sheetRootBuf,nodes);
+            var rootId=rootIdBuf;var sheetRoot=sheetRootBuf;
+            for(int i=0;i<nodes;i++){rootId[i]=-1;sheetRoot[i]=-1;if((i&65535)==65535) yield return 0;}
             var size=new List<int>();var stacked=new List<int>();
-            var sheet=new int[nodes];var sheetRoot=new int[nodes];for(int i=0;i<nodes;i++)sheetRoot[i]=-1;
             var sheetSizes=new List<int>();
             foreach(var key in keys)
             {
@@ -374,19 +388,20 @@ namespace SecondChance
                     }
                 }
             }
+            int total=nodes+extra.Count;
             if(extra.Count>0)
             {
-                var grown=new int[nodes+extra.Count];Array.Copy(component,grown,nodes);
-                for(int i=0;i<extra.Count;i++) grown[nodes+i]=extra[i];
-                component=grown;
-                var grownSheet=new int[nodes+extra.Count];Array.Copy(sheet,grownSheet,nodes);
-                for(int i=0;i<extra.Count;i++) grownSheet[nodes+i]=extraSheet[i];
-                sheet=grownSheet;
+                Grow(ref componentBuf[slot],nodes,total);Grow(ref sheetBuf[slot],nodes,total);
+                component=componentBuf[slot];sheet=sheetBuf[slot];
+                for(int i=0;i<extra.Count;i++){component[nodes+i]=extra[i];sheet[nodes+i]=extraSheet[i];}
             }
             var owner=new int[sheetSizes.Count];
             // Staged (live v0.7.73: a 24ms analysis slice with ~300k nodes),
             // before anything is published so readers never mix old and new.
-            for(int n=0;n<component.Length;n++){owner[sheet[n]]=component[n];if((n&65535)==65535) yield return 0;}
+            // Buffers may be longer than `total`; entries past it are stale and
+            // never addressed (every node id comes from a live cell's Base).
+            for(int n=0;n<total;n++){owner[sheet[n]]=component[n];if((n&65535)==65535) yield return 0;}
+            bufferSlot=slot^1;
             nodeComponent=component;componentKept=kept;componentSize=size.ToArray();componentStacked=stacked.ToArray();
             nodeSheet=sheet;sheetSize=sheetSizes.ToArray();sheetComponent=owner;Sheets=sheetSizes.Count;
             Lap(3);Components=components;DroppedIslands=dropped;FilledHoles=filledCount;Version++;changed=false;

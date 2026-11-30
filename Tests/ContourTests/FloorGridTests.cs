@@ -33,6 +33,29 @@ static class FloorGridTests
         check(everySample && grid.Components==1 && grid.ComponentAt(0,0,0)==grid.ComponentAt(23,11,0),
             "a flat floor across two 12m cells samples every metre as one continuous patch");
 
+        {
+            // v0.7.75: analysis buffers are bufGrid between runs. A grid that
+            // grows, shrinks and grows again must match one built freshGrid.
+            (P,P,P)[] Scene(int cx,int cz)=>Concat(
+                Tiles(cx,cz,(x,z)=>x%12>=4&&x%12<=6&&z%12>=4&&z%12<=6?(float?)null:x*0.3f),
+                Tiles(cx,cz,(x,z)=>(x+z)%9<3?(float?)(x*0.3f+8f):null)).ToArray();
+            var bufGrid=new FloorGrid();
+            for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) bufGrid.SetCell(cx,cz,Scene(cx,cz));
+            bufGrid.Analyze();
+            for(int cx=0;cx<4;cx++) bufGrid.RemoveCell(cx,3);
+            bufGrid.Analyze();
+            for(int cz=0;cz<3;cz++) bufGrid.SetCell(4,cz,Scene(4,cz));
+            bufGrid.Analyze();
+            var freshGrid=new FloorGrid();
+            for(int cx=0;cx<5;cx++)for(int cz=0;cz<3;cz++) freshGrid.SetCell(cx,cz,Scene(cx,cz));
+            freshGrid.Analyze();
+            bool same=bufGrid.Components==freshGrid.Components && bufGrid.Sheets==freshGrid.Sheets && bufGrid.FilledHoles==freshGrid.FilledHoles && freshGrid.FilledHoles>0;
+            for(int cx=0;cx<5;cx++)for(int cz=0;cz<3;cz++) same&=bufGrid.Signature(cx,cz,float.PositiveInfinity,24)==freshGrid.Signature(cx,cz,float.PositiveInfinity,24);
+            for(int x=0;x<60;x++)for(int z=0;z<36;z++)
+                for(int l=0;l<freshGrid.LevelsAt(x,z).Length;l++) same&=bufGrid.Kept(x,z,l)==freshGrid.Kept(x,z,l);
+            check(same,"reused analysis buffers give the same patches, sheets and fills as a fresh grid after cells leave and arrive");
+        }
+
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>0f),Strip(0,5,12,7,8)));
         grid.Analyze();
