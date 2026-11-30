@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.75";
+        public const string PluginVersion = "0.7.76";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -4437,6 +4437,30 @@ namespace SecondChance
                 float.IsNaN(x+y+z) || float.IsInfinity(x+y+z)) return;
             TeleportHelper.TeleportBody(body,new Vector3(x,y,z),false);
             if(body.characterMotor) body.characterMotor.velocity=Vector3.zero;
+        }
+
+        // Live checks used DebugToolkit's next_stage/god, which broke on game
+        // build 1.5.1 (v0.7.75 check). These solo-only stand-ins keep map
+        // comparisons repeatable without it.
+        [ConCommand(commandName="sc_test_stage",flags=ConVarFlags.SenderMustBeServer,
+            helpText="Debug: solo test run only. Advance to the named stage, e.g. sc_test_stage dampcavesimple.")]
+        private static void CCTestStage(ConCommandArgs args)
+        {
+            if(!Run.instance || !UnityEngine.Networking.NetworkServer.active || Run.instance.participatingPlayerCount!=1 || args.Count!=1) return;
+            var scene=SceneCatalog.FindSceneDef(args[0]);
+            if(!scene){Debug.Log("[MINIMAP] sc_test_stage: no scene named "+args[0]);return;}
+            Run.instance.AdvanceStage(scene);
+        }
+
+        [ConCommand(commandName="sc_test_god",flags=ConVarFlags.SenderMustBeServer,
+            helpText="Debug: solo test run only. sc_test_god 1|0 toggles invulnerability for the test survivor.")]
+        private static void CCTestGod(ConCommandArgs args)
+        {
+            if(!Run.instance || !UnityEngine.Networking.NetworkServer.active || Run.instance.participatingPlayerCount!=1 || args.Count!=1) return;
+            var body=LocalUserManager.GetFirstLocalUser()?.cachedBody;
+            if(!body || !body.healthComponent) return;
+            body.healthComponent.godMode=args[0]=="1";
+            Debug.Log("[MINIMAP] sc_test_god "+body.healthComponent.godMode);
         }
 
         [ConCommand(commandName = "sc_export_contours", flags = ConVarFlags.SenderMustBeServer,
