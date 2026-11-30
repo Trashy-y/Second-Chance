@@ -16,7 +16,7 @@ namespace SecondChance
         public float LayerGap = 6f;       // Vertical split between two levels.
         public float JumpPenalty = 4f;    // Walking is preferred to drops/jumps.
         private struct Claim { public float Height, Distance; }
-        private readonly Dictionary<(int,int),List<Claim>> columns=new Dictionary<(int,int),List<Claim>>();
+        private Dictionary<(int,int),List<Claim>> columns=new Dictionary<(int,int),List<Claim>>();
         private float[] nx,ny,nz;
         private List<(int To,float Cost)>[] adjacency;
         private int lastStart=-1;
@@ -25,7 +25,7 @@ namespace SecondChance
         public int Version {get;private set;}
         public bool Ready=>lastStart>=0;
 
-        public void Clear(){columns.Clear();nx=ny=nz=null;adjacency=null;lastStart=-1;StackedColumns=0;Version++;}
+        public void Clear(){columns.Clear();building.Clear();nx=ny=nz=null;adjacency=null;lastStart=-1;StackedColumns=0;Version++;}
 
         // Load the graph once per stage. links(i) yields (target, needsJump).
         public void SetGraph(int count,Func<int,(float X,float Y,float Z)> position,Func<int,IEnumerable<(int To,bool Jump)>> links)
@@ -53,31 +53,53 @@ namespace SecondChance
         // when the classification may have changed.
         public bool Update(int start)
         {
-            if(nx==null||start<0||start>=nx.Length||start==lastStart)return false;
-            lastStart=start;columns.Clear();StackedColumns=0;Version++;
-            int count=nx.Length;
-            var distance=new float[count];for(int i=0;i<count;i++)distance[i]=float.PositiveInfinity;
-            var done=new bool[count];
+            int before=Version;
+            foreach(int step in UpdateSteps(start)){}
+            return Version!=before;
+        }
+        // Staged (v0.7.84): the whole-stage walk took one 16ms live slice on
+        // Abyssal whenever the nearest node changed. Results are built into a
+        // second table and swapped in at the end, so IsOffLayer keeps answering
+        // from the previous walk meanwhile; an abandoned walk changes nothing.
+        public IEnumerable<int> UpdateSteps(int start)
+        {
+            if(nx==null||start<0||start>=nx.Length||start==lastStart)yield break;
+            int count=nx.Length;var graph=adjacency;
+            if(distanceBuf.Length<count){distanceBuf=new float[count];doneBuf=new bool[count];}
+            var distance=distanceBuf;var done=doneBuf;
+            for(int i=0;i<count;i++){distance[i]=float.PositiveInfinity;done[i]=false;}
+            building.Clear();buildingStacked=0;
             var queue=new SortedSet<(float D,int N)>();
             distance[start]=0;queue.Add((0,start));
+            int work=0;
             while(queue.Count>0)
             {
+                if((++work&255)==0)
+                {
+                    yield return 0;
+                    if(adjacency!=graph)yield break; // A new stage graph was loaded meanwhile.
+                }
                 var top=queue.Min;queue.Remove(top);
                 int node=top.N;if(done[node])continue;done[node]=true;
                 ClaimColumns(node);
-                foreach(var (to,cost) in adjacency[node])
+                foreach(var (to,cost) in graph[node])
                 {
                     float next=top.D+cost;
                     if(next<distance[to]){distance[to]=next;queue.Add((next,to));}
                 }
             }
-            return true;
+            var old=columns;columns=building;building=old;
+            lastStart=start;StackedColumns=buildingStacked;Version++;
         }
+        private Dictionary<(int,int),List<Claim>> building=new Dictionary<(int,int),List<Claim>>();
+        private int buildingStacked;
+        private float[] distanceBuf=Array.Empty<float>();private bool[] doneBuf=Array.Empty<bool>();
 
         private (int,int) Column(float x,float z)=>((int)Math.Floor(x/ColumnSize),(int)Math.Floor(z/ColumnSize));
 
         private void ClaimColumns(int node)
         {
+            var columns=building;
             float x=nx[node],y=ny[node],z=nz[node];
             var (minX,minZ)=Column(x-ClaimRadius,z-ClaimRadius);
             var (maxX,maxZ)=Column(x+ClaimRadius,z+ClaimRadius);
@@ -89,7 +111,7 @@ namespace SecondChance
                 if(!columns.TryGetValue((cx,cz),out var claims))columns[(cx,cz)]=claims=new List<Claim>(2);
                 int same=-1;
                 for(int i=0;i<claims.Count;i++)if(Math.Abs(claims[i].Height-y)<=LayerGap){same=i;break;}
-                if(same<0){if(claims.Count==1)StackedColumns++;claims.Add(new Claim{Height=y,Distance=d});}
+                if(same<0){if(claims.Count==1)buildingStacked++;claims.Add(new Claim{Height=y,Distance=d});}
                 // A horizontally closer node of the same level refines its height.
                 else if(d<claims[same].Distance)claims[same]=new Claim{Height=y,Distance=d};
             }

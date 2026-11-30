@@ -851,14 +851,21 @@ namespace SecondChance
         // drops short ones (speckle around small bumps) and cuts each corner by
         // up to half a metre, so 1m staircases on diagonal edges become straight
         // diagonals while long straight edges keep their shape.
-        public static void Chain(List<(P A,P B)> segments,List<List<P>> output,float minLength)
+        public static void Chain(List<(P A,P B)> segments,List<List<P>> output,float minLength){foreach(int step in ChainSteps(segments,output,minLength)){}}
+        // Staged (v0.7.84): live Titanic Plains (1348 cells) spent 18.6ms in
+        // one synchronous chain call. The caller reads output only after the end.
+        public static IEnumerable<int> ChainSteps(List<(P A,P B)> segments,List<List<P>> output,float minLength)
         {
             output.Clear();
-            var ends=new Dictionary<(int,int),List<int>>();
+            var ends=new Dictionary<(int,int),List<int>>(segments.Count);
             (int,int) At(P p)=>((int)Math.Round(p.X*8),(int)Math.Round(p.Z*8));
+            void AddEnd(P p,int i){var key=At(p);if(!ends.TryGetValue(key,out var list))ends[key]=list=new List<int>(2);list.Add(i);}
             for(int i=0;i<segments.Count;i++)
-                foreach(var p in new[]{segments[i].A,segments[i].B})
-                {if(!ends.TryGetValue(At(p),out var list))ends[At(p)]=list=new List<int>(2);list.Add(i);}
+            {
+                if((i&2047)==2047) yield return 0;
+                AddEnd(segments[i].A,i);AddEnd(segments[i].B,i);
+            }
+            yield return 0;
             var used=new bool[segments.Count];
             int Next(P end)
             {
@@ -867,15 +874,18 @@ namespace SecondChance
                 return -1;
             }
             P Other(int i,P end)=>At(segments[i].A).Equals(At(end)) && Math.Abs(segments[i].A.Y-end.Y)<1.5f?segments[i].B:segments[i].A;
+            int work=0;
             for(int s=0;s<segments.Count;s++)
             {
                 if(used[s]) continue;
+                // Each line walks its own segments: count those, not loop turns.
+                if(work>=1024){work=0;yield return 0;}
                 used[s]=true;
                 var forward=new List<P>{segments[s].A,segments[s].B};
                 for(int i=Next(forward[forward.Count-1]);i>=0;i=Next(forward[forward.Count-1])){used[i]=true;forward.Add(Other(i,forward[forward.Count-1]));}
                 var backward=new List<P>();P head=segments[s].A;
                 for(int i=Next(head);i>=0;i=Next(head)){used[i]=true;head=Other(i,head);backward.Add(head);}
-                backward.Reverse();backward.AddRange(forward);
+                backward.Reverse();backward.AddRange(forward);work+=backward.Count;
                 float length=0;for(int i=1;i<backward.Count;i++)length+=Distance(backward[i-1],backward[i]);
                 if(length<minLength) continue;
                 bool closed=backward.Count>3 && At(backward[0]).Equals(At(backward[backward.Count-1]));

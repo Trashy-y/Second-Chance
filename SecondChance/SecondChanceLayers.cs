@@ -84,9 +84,7 @@ namespace SecondChance
             {
                 foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
                 _minimapBuildStage = "grid chain";
-                var chainWatch = System.Diagnostics.Stopwatch.StartNew();
-                FloorGrid.Chain(_gridOutline, _gridOutlineLines, GridOutlineMinLength);
-                RecordPhase(5, chainWatch.Elapsed.TotalMilliseconds);
+                foreach (int step in Timed(FloorGrid.ChainSteps(_gridOutline, _gridOutlineLines, GridOutlineMinLength), 5)) yield return step;
                 _gridOutlineKey = key;
                 yield return 0;
             }
@@ -201,15 +199,24 @@ namespace SecondChance
         }
 
         // Called at the start of each map build, before cells are submitted.
-        private void UpdateWalkableLayers(Vector3 position)
+        // Staged: the graph walk spans several build slices (v0.7.84).
+        private IEnumerable<int> UpdateWalkableLayersSteps(Vector3 position)
         {
-            if (_minimapSurfaceRenderer == null) return;
+            int start = WalkableLayerStart(position);
+            if (start >= 0)
+                foreach (int step in _walkableLayers.UpdateSteps(start)) yield return step;
+            if (start >= 0 && _walkableLayers.Ready) _minimapSurfaceRenderer.OffLayer = _walkableLayers.IsOffLayer;
+        }
+        // Loads the stage graph once and returns the survivor's nearest node, or -1 (dimming off).
+        private int WalkableLayerStart(Vector3 position)
+        {
+            if (_minimapSurfaceRenderer == null) return -1;
             _minimapSurfaceRenderer.OffLayer = null;
-            if (_walkableLayersFailed || _minimapDimOtherFloors == null || !_minimapDimOtherFloors.Value) return;
+            if (_walkableLayersFailed || _minimapDimOtherFloors == null || !_minimapDimOtherFloors.Value) return -1;
             try
             {
                 NodeGraph graph = SceneInfo.instance ? SceneInfo.instance.groundNodes : null;
-                if (graph == null) return;
+                if (graph == null) return -1;
                 if (graph != _walkableGraph)
                 {
                     _walkableGraph = graph;
@@ -235,14 +242,14 @@ namespace SecondChance
                     Logger.LogInfo("[MINIMAP] Floor layers: " + _walkableLayers.NodeCount + " ground nodes loaded.");
                 }
                 NodeGraph.NodeIndex start = graph.FindClosestNode(position, HullClassification.Human);
-                if (start != NodeGraph.NodeIndex.invalid) _walkableLayers.Update(start.nodeIndex);
-                if (_walkableLayers.Ready) _minimapSurfaceRenderer.OffLayer = _walkableLayers.IsOffLayer;
+                return start != NodeGraph.NodeIndex.invalid ? start.nodeIndex : -1;
             }
             catch (Exception ex)
             {
                 _walkableLayersFailed = true;
                 _minimapSurfaceRenderer.OffLayer = null;
                 Logger.LogWarning("[MINIMAP] Floor layer dimming disabled; map continues without it. " + ex);
+                return -1;
             }
         }
     }
