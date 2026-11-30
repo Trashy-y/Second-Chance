@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.81";
+        public const string PluginVersion = "0.7.82";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -781,7 +781,8 @@ namespace SecondChance
                     // scans and a large mesh build together every 1.25 seconds.
                     if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
                         body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
-                        _minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f))
+                        // Same half-cell margin as BuildGridSurfaces, so rim cells have source faces.
+                        (_minimapCamera.orthographicSize>=9f ? MinimapRenderRadius : 145f)+TerrainExploration.CellSize*0.7072f))
                         _minimapMeshDirty = true;
                     bool meshNeedsRefresh = false;
                     // Count new discoveries, not just scan attempts. Repeated casts

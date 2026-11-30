@@ -102,7 +102,12 @@ namespace SecondChance
             _gridCellsSeen.Clear();
             _floorGrid.PlayerY = playerPosition.y;
             var changed = new List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)>();
-            foreach (int step in Timed(_nativeTerrainContours.BuildVisibleSurfaces(playerPosition, visibleRadius, (x, z, faces) =>
+            // Cells are chosen by centre distance, which left a 12m stair-step
+            // edge at the rim (expanded view: radius 240m = the disc edge). Add
+            // half a cell diagonal so every cell touching the circle is drawn and
+            // the round panel mask, not the cell grid, shapes the edge (v0.7.82).
+            float cellReach = visibleRadius + TerrainExploration.CellSize * 0.7072f;
+            foreach (int step in Timed(_nativeTerrainContours.BuildVisibleSurfaces(playerPosition, cellReach, (x, z, faces) =>
             {
                 _gridCellsSeen.Add((x, z));
                 if (faces == null) return;

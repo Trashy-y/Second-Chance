@@ -95,7 +95,11 @@ namespace SecondChance
         // Staged: yields every 256 faces so a dense cell cannot stall a frame.
         public IEnumerable<int> SetCellSteps(int cellX,int cellZ,IEnumerable<(P A,P B,P C)> faces,ulong hash=0)
         {
-            var raw=new List<float>[Count];
+            // Reused sample lists (v0.7.82): a teleport resamples ~1200 cells, and
+            // fresh per-sample lists were ~170k short-lived objects (a 12.6ms GC
+            // in the live expanded-view teleport). Builds sample one cell at a time.
+            var raw=rawBuf;
+            for(int k=0;k<Count;k++) raw[k]?.Clear();
             float originX=cellX*Side,originZ=cellZ*Side;
             int work=0;
             foreach(var f in faces)
@@ -112,7 +116,7 @@ namespace SecondChance
                     if(SurfaceClipper.HeightAt(f.A,f.B,f.C,originX+i+0.5f,originZ+j+0.5f,out float y))
                         (raw[i*Side+j]??=new List<float>()).Add(y);
             }
-            var flat=new List<float>();var start=new int[Count+1];
+            var flat=flatBuf;flat.Clear();var start=new int[Count+1];
             for(int k=0;k<Count;k++){start[k]=flat.Count;AppendLevels(raw[k],flat);}
             start[Count]=flat.Count;
             var cell=new Cell{Heights=flat.ToArray(),Start=start,Fill=new float[Count],Base=new int[Count],Hash=hash};
@@ -120,6 +124,8 @@ namespace SecondChance
             cells[(cellX,cellZ)]=cell;ResampledCells++;changed=true;lastCell=null;
         }
 
+        private readonly List<float>[] rawBuf=new List<float>[Count];
+        private readonly List<float> flatBuf=new List<float>();
         // Sorted ascending; each level is the top of a cluster closer than LevelGap.
         private static void AppendLevels(List<float> heights,List<float> result)
         {
