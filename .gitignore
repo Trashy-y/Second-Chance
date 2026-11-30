@@ -3,3 +3,7 @@
 .vs/
 *.user
 /work/
+
+# Personal game data in deploy backups: never commit
+Verification/**/*.bin
+Verification/**/*.cfg
