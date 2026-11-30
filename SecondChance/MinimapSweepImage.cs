@@ -25,7 +25,7 @@ namespace SecondChance
                 // textures beneath the survivor blended unrelated floor layers.
                 for(int i=0;i<steps;i++)
                 {
-                    Vector2 p=Edge(-i*Mathf.PI*2/steps,r),q=Edge(-(i+1)*Mathf.PI*2/steps,r);
+                    Vector2 p=Edge(-i*Mathf.PI*2/steps,r),q=Edge(-((i+1)%steps)*Mathf.PI*2/steps,r);
                     for(int band=0;band<8;band++)
                     {
                         float a=band/8f,b=(band+1)/8f;
@@ -37,12 +37,31 @@ namespace SecondChance
                 }
                 return;
             }
+            if(!SweepEnabled)
+            {
+                // Full disc (v0.7.77): one shared ring of vertices that closes on
+                // itself. Starting it at the sweep head (an angle that grows with
+                // game time) left the first and last wedges computed from
+                // different rounded angles, a hairline crack from the centre to
+                // the rim (live v0.7.72-76: a thin teal line in a random direction).
+                int c=mesh.currentVertCount;
+                mesh.AddVert(r.center,color,new Vector2(uv.x+uv.width*0.5f,uv.y+uv.height*0.5f));
+                for(int i=0;i<steps;i++)
+                {
+                    Vector2 p=Edge(-i*Mathf.PI*2/steps,r);
+                    mesh.AddVert(r.center+p,color,new Vector2(uv.x+(p.x/r.width+0.5f)*uv.width,uv.y+(p.y/r.height+0.5f)*uv.height));
+                }
+                for(int i=0;i<steps;i++) mesh.AddTriangle(c,c+1+i,c+1+(i+1)%steps);
+                return;
+            }
             for(int i=0;i<steps;i++)
             {
-                float trail=SweepEnabled?RadarSweep.Trail:RadarSweep.Period;
+                float trail=RadarSweep.Trail;
                 float ageA=trail*i/steps,ageB=trail*(i+1)/steps;
-                float a=(float)RadarSweep.Head(Time.unscaledTime)-ageA/RadarSweep.Period*Mathf.PI*2;
-                float b=(float)RadarSweep.Head(Time.unscaledTime)-ageB/RadarSweep.Period*Mathf.PI*2;
+                // Wrapped before the float cast: the raw head loses precision after hours.
+                float head=(float)(RadarSweep.Head(Time.unscaledTime)%(System.Math.PI*2));
+                float a=head-ageA/RadarSweep.Period*Mathf.PI*2;
+                float b=head-ageB/RadarSweep.Period*Mathf.PI*2;
                 Vector2 p=Edge(a,r),q=Edge(b,r);
                 Color ca=color,cb=color;
                 if(SweepEnabled){ca.a*=RadarSweep.EchoAlpha(ageA);cb.a*=RadarSweep.EchoAlpha(ageB);}

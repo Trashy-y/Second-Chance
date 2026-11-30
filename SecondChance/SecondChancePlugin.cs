@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.76";
+        public const string PluginVersion = "0.7.77";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3192,15 +3192,29 @@ namespace SecondChance
             _minimapMeshDirty = true;
         }
 
+        // Which part of the build ran the longest single step (diagnostics).
+        private readonly System.Diagnostics.Stopwatch _minimapSliceWatch = new System.Diagnostics.Stopwatch();
+        private string _minimapBuildStage = "idle", _minimapWorstStepStage = "none";
+        private double _minimapWorstStepMs;
         private void AdvanceMinimapBuild()
         {
             if (_minimapBuild == null) return;
             _minimapSceneVersion++; // A build step may change any map mesh.
-            float start = Time.realtimeSinceStartup;
+            // Stopwatch, not realtimeSinceStartup: that float has ~1ms
+            // resolution after a few hours, which skewed both the budget and
+            // the worst-slice figure (v0.7.77).
+            _minimapSliceWatch.Restart();
             bool more;
-            do { more = _minimapBuild.MoveNext(); }
-            while (more && Time.realtimeSinceStartup - start < 0.0015f);
-            float elapsed = (Time.realtimeSinceStartup - start) * 1000f;
+            do
+            {
+                string from = _minimapBuildStage;
+                long before = _minimapSliceWatch.ElapsedTicks;
+                more = _minimapBuild.MoveNext();
+                double stepMs = (_minimapSliceWatch.ElapsedTicks - before) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (stepMs > _minimapWorstStepMs) { _minimapWorstStepMs = stepMs; _minimapWorstStepStage = from == _minimapBuildStage ? from : from + ">" + _minimapBuildStage; }
+            }
+            while (more && _minimapSliceWatch.Elapsed.TotalMilliseconds < 1.5);
+            float elapsed = (float)_minimapSliceWatch.Elapsed.TotalMilliseconds;
             _minimapBuildCpuMs += elapsed;
             _minimapWorstSliceMs = Mathf.Max(_minimapWorstSliceMs, elapsed);
             if (more) return;
@@ -3226,7 +3240,7 @@ namespace SecondChance
         {
             if (!_minimapMesh || !_minimapCamera)
                 yield break;
-
+            _minimapBuildStage = "points";
 
             _terrainContours.Clear(_minimapContourInterval.Value);
             _minimapContourPathsRendered = 0;
@@ -3294,6 +3308,7 @@ namespace SecondChance
             _minimapMutedOverheadPatches = 0;
             _minimapHighlightedUnderpassPatches = 0;
 
+            _minimapBuildStage = "prepare";
             _minimapPlayerPosition=playerPosition;
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
@@ -3311,9 +3326,11 @@ namespace SecondChance
                 foreach (int step in _nativeTerrainContours.BuildVisibleSurfaces(playerPosition,visibleRadius,
                     (x,z,faces)=>_minimapSurfaceRenderer.Submit(x,z,faces,playerPosition.y,MinimapWorldScale,MapElevation.VerticalScale)))
                     yield return step;
+                _minimapBuildStage = "endbuild";
                 foreach(int step in _minimapSurfaceRenderer.EndBuild()) yield return step;
             }
 
+            _minimapBuildStage = "patches";
             yield return 0;
             // Draw actual 3D triangles only where an entire scan cell
             // passed its physics checks. Sample across all discovered patches
@@ -3546,16 +3563,19 @@ namespace SecondChance
                     _minimapRenderedWallContourCount++;
                     if((_minimapRenderedWallContourCount&63)==0)yield return 0;
                 }
+                _minimapBuildStage = "contours";
                 if (_nativeTerrainContours.SegmentCount > 0)
                     foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
                         yield return step;
                 foreach(int step in AppendContinuousTerrainContours(playerPosition, visibleRadius)) yield return step;
+                _minimapBuildStage = "structures";
                 _minimapStructureSegments = 0;
                 _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
                     AppendMinimapStructureEdge);
             }
 
             yield return 0;
+            _minimapBuildStage = "silhouettes";
             // Keep validated raycast platform rims even when native terrain is
             // available: many shipped bridge meshes are CPU-unreadable.
             // Restore sparse platform silhouettes in Holographic style.
@@ -3610,6 +3630,7 @@ namespace SecondChance
             }
 
             yield return 0;
+            _minimapBuildStage = "classic";
             // Classic mode retains the legacy boundary and cliff-rim
             // display so F7 can still be used for direct comparison.
             if (_minimapShowFloorLinks && !_minimapHolographicStyle)
@@ -3795,6 +3816,7 @@ namespace SecondChance
             }
             _minimapRenderedLinkCount = drawnLinks;
 
+            _minimapBuildStage = "upload";
             yield return 0;
             _minimapMesh.Clear();
             _minimapMesh.SetVertices(_minimapVertices);
@@ -3807,6 +3829,7 @@ namespace SecondChance
 
             _minimapRenderedPointCount = actualRenderedDots;
             _minimapMeshBuildCount++;
+            _minimapBuildStage = "idle";
         }
 
 

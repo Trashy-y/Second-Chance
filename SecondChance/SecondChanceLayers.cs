@@ -83,6 +83,7 @@ namespace SecondChance
             if (!key.Equals(_gridOutlineKey))
             {
                 foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
+                _minimapBuildStage = "grid chain";
                 var chainWatch = System.Diagnostics.Stopwatch.StartNew();
                 FloorGrid.Chain(_gridOutline, _gridOutlineLines, GridOutlineMinLength);
                 RecordPhase(5, chainWatch.Elapsed.TotalMilliseconds);
@@ -93,6 +94,7 @@ namespace SecondChance
             int drawn = 0;
             float r2 = visibleRadius * visibleRadius;
             _gridWallQuads = 0;
+            _minimapBuildStage = "grid ribbons+walls";
             foreach (var line in _gridOutlineLines)
             {
                 if (drawn >= MaxOutlineSegments) break;
