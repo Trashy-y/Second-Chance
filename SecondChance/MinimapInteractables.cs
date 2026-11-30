@@ -10,7 +10,7 @@ namespace SecondChance
     // UI icons are owned by this panel, independent of F5 and Radar Scanner.
     internal sealed class MinimapInteractables
     {
-        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; public MinimapElevationBadge HeightBadge; public float RelativeHeight; public int HeightRelation; public readonly RadarIconEcho Echo=new RadarIconEcho(); }
+        private sealed class Marker { public Transform Target; public Vector3 LocalAnchor; public string AnchorKind; public Image Image; public MinimapElevationBadge HeightBadge; public float RelativeHeight; public int HeightRelation; public readonly RadarIconEcho Echo=new RadarIconEcho(); public double RingedPing=double.NegativeInfinity; }
         [Serializable]
         internal sealed class MarkerSnapshot
         {
@@ -43,7 +43,7 @@ namespace SecondChance
             markers.Clear(); VisibleCount=0;
         }
         public void Update(RawImage rawImage, Camera camera, Transform terrain,
-            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius,Func<Vector3,bool> terrainKnown=null,bool sweepIcons=false)
+            Func<Vector3,Vector3> scale, CharacterBody body, float revealRadius,Func<Vector3,bool> terrainKnown=null,bool sweepIcons=false,MinimapRadarPulse pulse=null)
         {
             if (!rawImage || !camera || !terrain || !body) return;
             RectTransform imageRect=rawImage.rectTransform;
@@ -80,6 +80,17 @@ namespace SecondChance
                 marker.Image.gameObject.SetActive(visible);
                 if (!visible) continue;
                 marker.Image.rectTransform.anchoredPosition=new Vector2(x,y);
+                // Radar return: a ring on the beam's first pass and a brief pop of the icon.
+                float pop=1f;
+                if(sweepIcons)
+                {
+                    double ping=marker.Echo.LastPing;
+                    float since=(float)(Time.unscaledTime-ping);
+                    // Only ring fresh returns; an icon that scrolls into range mid-fade stays quiet.
+                    if(ping!=marker.RingedPing){marker.RingedPing=ping;if(pulse&&since<0.25f)pulse.Ping(new Vector2(x,y));}
+                    if(since>=0f&&since<0.3f)pop=1f+0.4f*(1f-since/0.3f);
+                }
+                marker.Image.rectTransform.localScale=new Vector3(pop,pop,1f);
                 VisibleCount++;
             }
         }

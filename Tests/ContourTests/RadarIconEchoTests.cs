@@ -12,6 +12,7 @@ static class RadarIconEchoTests
         check(echo.Sample(1,0,quarter+1)>0 && echo.Sample(1,0,quarter+1)<1,"a pinged icon fades while the terrain remains independent");
         check(echo.Sample(1,0,quarter+RadarSweep.Trail)==0,"an old interactable echo is culled after its trail expires");
         check(echo.Sample(1,0,quarter+RadarSweep.Period)>0.99f,"the next rotation pings the same chest again");
+        check(System.Math.Abs(echo.LastPing-(quarter+RadarSweep.Period))<0.05,"the ping time marks the beam crossing so the map can ring the item once");
         var north=new RadarIconEcho();
         north.Sample(0,1,RadarSweep.Period-0.02);
         check(north.Sample(0,1,RadarSweep.Period+0.02)>0.9f,"frame intervals crossing the angular seam do not miss a ping");

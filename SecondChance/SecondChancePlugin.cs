@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.79";
+        public const string PluginVersion = "0.7.80";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -901,7 +901,7 @@ namespace SecondChance
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value,
-                        null,sweep);
+                        null,sweep,sweep?_minimapRadarPulse:null);
                     // Terrain textures persist between renders. Icons, arrow and
                     // pulse are UI and still update every frame regardless.
                     if (Input.anyKeyDown) _minimapRenderGate.Invalidate();

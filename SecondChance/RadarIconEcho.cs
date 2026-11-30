@@ -6,6 +6,8 @@ namespace SecondChance
     internal sealed class RadarIconEcho
     {
         private double previousTime=double.NaN,lastPing=double.NegativeInfinity;
+        // When the beam last crossed this icon (negative infinity if never).
+        public double LastPing=>lastPing;
         public float Sample(double x,double y,double now)
         {
             if(double.IsNaN(x+y+now)||double.IsInfinity(x+y+now))return 0;
