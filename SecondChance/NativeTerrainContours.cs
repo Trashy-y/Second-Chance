@@ -222,14 +222,21 @@ namespace SecondChance
 
         private static TerrainContours.Point Point(Vector3 p) => new TerrainContours.Point(p.x,p.y,p.z);
         private static Vector2Int Cell(float x,float z) => new Vector2Int(Mathf.FloorToInt(x/12f),Mathf.FloorToInt(z/12f));
-        public void PrepareDiscovery(List<Vector3> samples, List<Vector3> normals)
+        public void PrepareDiscovery(List<Vector3> samples, List<Vector3> normals){foreach(int step in PrepareDiscoverySteps(samples,normals)){}}
+        // Staged (v0.7.78): every map build re-adds every scan sample, which
+        // shared one 15ms live slice with the first grid step. The sets are
+        // only read by the build that follows, never between its slices.
+        public IEnumerable<int> PrepareDiscoverySteps(List<Vector3> samples, List<Vector3> normals)
         {
+            // Not staged: exploration grows from player movement between frames,
+            // and a HashSet enumerator would throw if it changed mid-walk.
             discovered.Clear();
             foreach(var cell in exploration.Cells)if(Known(cell.X,cell.Z))discovered.Add(new Vector2Int(cell.X,cell.Z));
             ceilingCache.Clear();cutaway.Clear();
             for (int i=0;i<samples.Count;i++)
             {
-                Vector3 sample=samples[i]; Vector2Int cell=Cell(sample.x,sample.z);
+                if((i & 2047)==2047) yield return 0;
+                Vector3 sample=samples[i];
                 // Ray hits supply ceiling evidence, never a patchwork discovery mask.
                 if (normals[i].y < 0.4f) continue;
                 cutaway.Add(sample.x,sample.y,sample.z);

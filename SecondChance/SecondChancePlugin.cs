@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.77";
+        public const string PluginVersion = "0.7.78";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3312,7 +3312,8 @@ namespace SecondChance
             _minimapPlayerPosition=playerPosition;
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
-                _nativeTerrainContours.PrepareDiscovery(_minimapWorldPoints,_minimapSurfaceNormals);
+                foreach (int step in _nativeTerrainContours.PrepareDiscoverySteps(_minimapWorldPoints,_minimapSurfaceNormals)) yield return step;
+                _minimapBuildStage = "layers";
                 _minimapSurfaceRenderer.SetView(_minimapCamera);
                 UpdateWalkableLayers(playerPosition);
                 _minimapSurfaceRenderer.Begin();
@@ -3570,8 +3571,12 @@ namespace SecondChance
                 foreach(int step in AppendContinuousTerrainContours(playerPosition, visibleRadius)) yield return step;
                 _minimapBuildStage = "structures";
                 _minimapStructureSegments = 0;
-                _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
-                    AppendMinimapStructureEdge);
+                // Grid style draws its own outlines and walls from the same meshes.
+                // Structure edges there were long straight cyan lines with no
+                // floor around them (live v0.7.68-77: the "thin teal line").
+                if (!GridStyle)
+                    _nativeTerrainContours.VisitVisibleStructures(playerPosition, visibleRadius,
+                        AppendMinimapStructureEdge);
             }
 
             yield return 0;
