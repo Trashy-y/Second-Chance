@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.82";
+        public const string PluginVersion = "0.7.83";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3314,10 +3314,14 @@ namespace SecondChance
             if (_minimapHolographicStyle && _minimapShowFloorLinks)
             {
                 foreach (int step in _nativeTerrainContours.PrepareDiscoverySteps(_minimapWorldPoints,_minimapSurfaceNormals)) yield return step;
+                yield return 0;
                 _minimapBuildStage = "layers";
                 _minimapSurfaceRenderer.SetView(_minimapCamera);
                 UpdateWalkableLayers(playerPosition);
+                yield return 0;
+                _minimapBuildStage = "begin";
                 _minimapSurfaceRenderer.Begin();
+                yield return 0;
                 // Grid dims only stacked levels within 10m; Triangles keeps the old look.
                 _minimapSurfaceRenderer.DimWithin = GridStyle ? 10f : float.PositiveInfinity;
                 _nativeTerrainContours.RetainUnchanged = GridStyle;

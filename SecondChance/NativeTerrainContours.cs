@@ -232,6 +232,9 @@ namespace SecondChance
             // and a HashSet enumerator would throw if it changed mid-walk.
             discovered.Clear();
             foreach(var cell in exploration.Cells)if(Known(cell.X,cell.Z))discovered.Add(new Vector2Int(cell.X,cell.Z));
+            // Split from the samples below (live v0.7.82: one 16-17ms step ran
+            // this, the walkable layers and the first grid publish together).
+            yield return 0;
             ceilingCache.Clear();cutaway.Clear();
             for (int i=0;i<samples.Count;i++)
             {
@@ -345,6 +348,7 @@ namespace SecondChance
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
                 elevationContext.Visit(a,b,c,player.y,append);
             VisibleCells(player,radius);
+            yield return 0;
             RetainedPublications=0;
             foreach(var key in visibleCells)
             {
