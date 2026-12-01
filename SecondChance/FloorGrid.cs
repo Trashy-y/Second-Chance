@@ -950,7 +950,10 @@ namespace SecondChance
                                 }
                             }
                             if(joined || belowLevel<0) continue;
-                            if(sameSheet && SheetAt(bx,bz,belowLevel)!=sheet) continue;
+                            // Drops to another sheet are mostly outline-walled already;
+                            // step walls only close the seams there (v0.7.94), and not
+                            // for huge drops: the arch top 146m up drew tall streaks.
+                            if(SheetAt(bx,bz,belowLevel)!=sheet && (sameSheet || h-below>OtherSheetMaxDrop)) continue;
                             // The edge between the two sample centres (x+0.5, z+0.5).
                             float ex=x+0.5f+StepDX[d]*0.5f,ez=z+0.5f+StepDZ[d]*0.5f;
                             float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
@@ -962,6 +965,7 @@ namespace SecondChance
         }
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
         private const int StepReach=6;
+        public const float OtherSheetMaxDrop=40f;
         private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
         public float PlayerY=float.NaN;
