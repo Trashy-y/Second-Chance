@@ -212,12 +212,16 @@ namespace SecondChance
             Vector3 normal=cross.normalized;int first=vertices.Count;
             Vector3 sa=Scale(a,cell.Scale,cell.VerticalScale),sb=Scale(b,cell.Scale,cell.VerticalScale),sc=Scale(c,cell.Scale,cell.VerticalScale);
             vertices.Add(sa);vertices.Add(sb);vertices.Add(sc);
-            // Lighting keeps the source normal, as the duplicated pair did.
-            for(int i=0;i<3;i++){normals.Add(normal);uvs.Add(Vector2.zero);}
             // Facing is decided in page space (after the positive axis scale).
             Vector3 scaled=Vector3.Cross(sb-sa,sc-sa);
+            bool facing=scaled.x*viewX+scaled.y*viewY+scaled.z*viewZ>=0;
+            // A face turned to the camera is lit on the side that is seen
+            // (v0.7.91): keeping the source normal lit steep faces seen from
+            // behind (arch undersides in the tilted view) as near-black.
+            if(!facing) normal=new Vector3(-normal.x,-normal.y,-normal.z);
+            for(int i=0;i<3;i++){normals.Add(normal);uvs.Add(Vector2.zero);}
             var list=triangles[band];
-            if(scaled.x*viewX+scaled.y*viewY+scaled.z*viewZ>=0){list.Add(first);list.Add(first+1);list.Add(first+2);}
+            if(facing){list.Add(first);list.Add(first+1);list.Add(first+2);}
             else {list.Add(first+2);list.Add(first+1);list.Add(first);}
         }
         private static Vector3 Scale(Vector3 p,float horizontal,float vertical)=>new Vector3(p.x*horizontal,p.y*vertical,p.z*horizontal);
