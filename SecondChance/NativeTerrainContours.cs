@@ -131,14 +131,16 @@ namespace SecondChance
                 nextRadarDiscovery=Time.time+0.1f;
             }
             // Hard cap plus elapsed-time cap limits optional work per frame.
-            // CatchUp (v0.7.103): after a stage load the first map waited ~9s on
-            // this scan at 2048 triangles/frame; it may then use more time.
+            // v0.7.104: the v0.7.103 catch-up scan (32768 / 4ms) dropped Siren's
+            // Call to 4 fps and no map built in 45s; back to 2048 / 2ms. The time
+            // check now also covers mesh loads, which skipped the old check.
             scanWatch.Restart();
-            int scanCap = CatchUp ? 32768 : 2048; double scanMs = CatchUp ? 4.0 : 2.0;
+            const int scanCap = 2048; const double scanMs = 2.0;
             for (int budget = 0; budget < scanCap; budget++)
             {
                 if (indices == null)
                 {
+                    if (budget > 0 && scanWatch.Elapsed.TotalMilliseconds > scanMs) break;
                     if (pending.Count == 0) break;
                     MeshCollider collider = pending.Dequeue();
                     if (!collider || !collider.enabled || !collider.sharedMesh) continue;
@@ -224,8 +226,8 @@ namespace SecondChance
                 surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.15f;
             }
             scanWatch.Restart();
-            double chunkMs = CatchUp ? 3.0 : 2.0;
-            for(int i=0;i<(CatchUp?96:32) && surfaceChunks.HasPending;i++)
+            const double chunkMs = 2.0;
+            for(int i=0;i<32 && surfaceChunks.HasPending;i++)
             {
                 changed |= surfaceChunks.Advance(64);
                 if(surfaceChunks.WaitingForPublication || scanWatch.Elapsed.TotalMilliseconds>chunkMs) break;
