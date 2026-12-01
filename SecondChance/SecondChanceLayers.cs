@@ -104,12 +104,13 @@ namespace SecondChance
             int drawn = 0;
             float r2 = visibleRadius * visibleRadius;
             _gridWallQuads = 0;
-            int wallSearches = 0;
             _gridWallLog.Clear();
             _minimapBuildStage = "grid ribbons+walls";
+            _ribbonWatch.Restart();
             foreach (var line in _gridOutlineLines)
             {
                 if (drawn >= MaxOutlineSegments) break;
+                if (RibbonSliceDue()) { yield return 0; _ribbonWatch.Restart(); }
                 // One continuous ribbon per visible run; split where it leaves the view
                 // or where its height band changes (each band has its own material).
                 _contourPositions.Clear(); _contourSides.Clear();
@@ -132,7 +133,7 @@ namespace SecondChance
                             OutlineSides();
                             AppendContourRibbon(false, Vector3.up, halfWidth, MapElevation.ContourMaterial + band, 0.03f);
                             drawn += _contourPositions.Count - 1;
-                            if ((drawn & 127) < _contourPositions.Count) yield return 0;
+                            if (RibbonSliceDue()) { yield return 0; _ribbonWatch.Restart(); }
                         }
                         // Keep the boundary point so band-split pieces still join.
                         var last = _contourPositions.Count > 0 ? _contourPositions[_contourPositions.Count - 1] : Vector3.zero;
@@ -160,7 +161,7 @@ namespace SecondChance
                     // from a 25m ledge edge and the tilted view showed black gaps.
                     // Edges with no floor below still cost up to 40 lookups; they
                     // skipped the yield and made a 53ms step on Siren's Call (v0.7.105).
-                    if ((++wallSearches & 127) == 0) yield return 0;
+                    if (RibbonSliceDue()) { yield return 0; _ribbonWatch.Restart(); }
                     float below = float.NaN;
                     for (int reach = 1; reach <= WallReach && float.IsNaN(below); reach++)
                     {
@@ -178,7 +179,8 @@ namespace SecondChance
                     AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
                     AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
                     // Staged: live v0.7.72 drew 3337 walls in one go (21.6ms slice).
-                    if ((++_gridWallQuads & 255) == 0) yield return 0;
+                    ++_gridWallQuads;
+                    if (RibbonSliceDue()) { yield return 0; _ribbonWatch.Restart(); }
                 }
             }
             // Cliffs inside one floor patch (a ramp joins top and ground), which
@@ -198,7 +200,8 @@ namespace SecondChance
                 int wallMaterial = (_gridWallMode == 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
                 AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
                 AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
-                if ((++stepWalls & 255) == 0) yield return 0;
+                ++stepWalls;
+                if (RibbonSliceDue()) { yield return 0; _ribbonWatch.Restart(); }
             }
             _gridStepWallsDrawn = stepWalls;
             _minimapOutlineSegments = drawn;
@@ -212,6 +215,15 @@ namespace SecondChance
         private const float WallMinDrop = 1.5f;
         private const int WallReach = 20;
         private int _gridWallQuads;
+        // Time-based yields for the ribbon and wall loops (v0.7.114): count-based
+        // yields let a 14.6ms step through on Siren's Call when many edges fell
+        // outside the view or needed long floor searches.
+        private readonly System.Diagnostics.Stopwatch _ribbonWatch = new System.Diagnostics.Stopwatch();
+        private static readonly long RibbonSliceTicks = System.Diagnostics.Stopwatch.Frequency / 500; // 2ms
+        private bool RibbonSliceDue()
+        {
+            return _ribbonWatch.ElapsedTicks >= RibbonSliceTicks;
+        }
         private readonly List<Vector4> _gridWallLog = new List<Vector4>();
         private const float GridOutlineMinLength = 6f;
         private readonly List<List<TerrainContours.Point>> _gridOutlineLines = new List<List<TerrainContours.Point>>();
