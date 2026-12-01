@@ -228,7 +228,10 @@ namespace SecondChance
             }
             scanWatch.Restart();
             const double chunkMs = 2.0;
-            for(int i=0;i<32 && surfaceChunks.HasPending;i++)
+            // v0.7.109: up to 128 x 64 units, still capped at 2ms (checked after
+            // every 64): the index build sat at 2048 faces per frame (~1.7s on
+            // Siren's Call) while most of the 2ms was unused.
+            for(int i=0;i<128 && surfaceChunks.HasPending;i++)
             {
                 changed |= surfaceChunks.Advance(64);
                 if(surfaceChunks.WaitingForPublication || scanWatch.Elapsed.TotalMilliseconds>chunkMs) break;
