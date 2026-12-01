@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.101";
+        public const string PluginVersion = "0.7.102";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -858,6 +858,8 @@ namespace SecondChance
                         Time.time >= _nextMinimapVisualRefreshTime)
                     {
                         Vector3 meshDelta = body.footPosition - _lastMinimapMeshPosition;
+                        if (_hasMinimapMeshPosition && meshDelta.x * meshDelta.x + meshDelta.z * meshDelta.z >= 60f * 60f)
+                            _minimapCatchUpBuilds = MinimapCatchUpBuildCount; // Teleport.
                         _minimapMeshDirty = !_hasMinimapMeshPosition ||
                             meshDelta.x * meshDelta.x + meshDelta.z * meshDelta.z >= 12f * 12f ||
                             Mathf.Abs(meshDelta.y) >= 2f;
@@ -1168,6 +1170,7 @@ namespace SecondChance
             _lastMinimapNearScanAt = 0f;
             _hasMinimapNearScanPosition = false;
             _hasMinimapMeshPosition = false;
+            _minimapCatchUpBuilds = MinimapCatchUpBuildCount;
             _wideFloorCellCursor = 0;
         }
 
@@ -3203,6 +3206,12 @@ namespace SecondChance
         private double _minimapWorstStepMs;
         private readonly Dictionary<string, double> _minimapStageCpu = new Dictionary<string, double>();
         private int _minimapBuildsCompleted;
+        // After a stage load or a long teleport the map is empty or wrong, so the
+        // first builds get a bigger slice per frame (v0.7.102): at 1.5ms the
+        // first Siren's Call map took ~18s of real time to finish.
+        private const double MinimapSliceBudgetMs = 1.5, MinimapCatchUpBudgetMs = 5.0;
+        private const int MinimapCatchUpBuildCount = 3;
+        private int _minimapCatchUpBuilds;
         private void AdvanceMinimapBuild()
         {
             if (_minimapBuild == null) return;
@@ -3223,13 +3232,14 @@ namespace SecondChance
                 _minimapStageCpu.TryGetValue(from ?? "?", out double spent);
                 _minimapStageCpu[from ?? "?"] = spent + stepMs;
             }
-            while (more && _minimapSliceWatch.Elapsed.TotalMilliseconds < 1.5);
+            while (more && _minimapSliceWatch.Elapsed.TotalMilliseconds < (_minimapCatchUpBuilds > 0 ? MinimapCatchUpBudgetMs : MinimapSliceBudgetMs));
             float elapsed = (float)_minimapSliceWatch.Elapsed.TotalMilliseconds;
             _minimapBuildCpuMs += elapsed;
             _minimapWorstSliceMs = Mathf.Max(_minimapWorstSliceMs, elapsed);
             if (more) return;
             _minimapBuild.Dispose(); _minimapBuild = null;
             _minimapBuildsCompleted++;
+            if (_minimapCatchUpBuilds > 0) _minimapCatchUpBuilds--;
             if(_minimapRadarPulse) _minimapRadarPulse.Trigger();
             _minimapLastMeshBuildMs = _minimapBuildCpuMs;
             _minimapWorstMeshBuildMs = Mathf.Max(_minimapWorstMeshBuildMs,_minimapBuildCpuMs);

@@ -6,16 +6,17 @@ god
 stage shipgraveyard
 mark
 tp 105.76 75.85 -109.01
-mapready 90
+mapready 45
 stage blackbeach
 mark
 tp -219.41 -160.97 -198.21
-mapready 90
+mapready 45
 stage golemplains
 mark
 tp 22.22 -155 -133.38
-mapready 90
+mapready 45
 mark
 tp 172 -150 -133
-mapready 60
+mapready 45
+console sc_map_style
 quit

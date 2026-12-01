@@ -85,8 +85,18 @@ namespace SecondChance
                 foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
                 _minimapBuildStage = "grid chain";
                 foreach (int step in Timed(FloorGrid.ChainSteps(_gridOutline, _gridOutlineLines, GridOutlineMinLength), 5)) yield return step;
-                _minimapBuildStage = "grid step walls";
-                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false, true)) yield return step;
+                // Step walls only when the grid changes or the roof moves 4m
+                // (v0.7.102): the outline key changes every 0.5m of height, and
+                // redoing all step walls each time was the largest build cost
+                // (957ms of 3.3s on Siren's Call).
+                bool roofMoved = float.IsInfinity(roof) != float.IsInfinity(_gridStepWallRoof) ||
+                    !float.IsInfinity(roof) && Mathf.Abs(roof - _gridStepWallRoof) > 4f;
+                if (_floorGrid.Version != _gridStepWallVersion || roofMoved)
+                {
+                    _minimapBuildStage = "grid step walls";
+                    foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false, true)) yield return step;
+                    _gridStepWallVersion = _floorGrid.Version; _gridStepWallRoof = roof;
+                }
                 _gridOutlineKey = key;
                 yield return 0;
             }
@@ -191,6 +201,8 @@ namespace SecondChance
         }
         private readonly List<(TerrainContours.Point A, TerrainContours.Point B, float Below)> _gridStepWalls = new List<(TerrainContours.Point, TerrainContours.Point, float)>();
         private int _gridStepWallsDrawn;
+        private int _gridStepWallVersion = -1;
+        private float _gridStepWallRoof = float.NaN;
         private const float StepWallMinDrop = 3f;
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;

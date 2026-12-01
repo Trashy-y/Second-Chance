@@ -207,7 +207,7 @@ namespace SecondChance
                 case "roof":
                     // HideRoofsAbove for this test (run-autocheck.ps1 restores the config).
                     _minimapRoofHeight.Value = F(1);
-                    _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridOutlineKey = (-1, 0f);
+                    _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridOutlineKey = (-1, 0f); _gridStepWallVersion = -1;
                     break;
                 case "fetch":
                 {
@@ -219,7 +219,7 @@ namespace SecondChance
                 }
                 case "mark":
                     // Start timing the map from here (v0.7.101).
-                    _autoMarkTime = Time.realtimeSinceStartup; _autoMarkFrame = Time.frameCount;
+                    _autoMarkTime = Time.realtimeSinceStartup; _autoMarkFrame = Time.frameCount; _autoMarkBuilds = _minimapBuildsCompleted;
                     _minimapStageCpu.Clear();
                     break;
                 case "mapready":
@@ -228,14 +228,20 @@ namespace SecondChance
                     // unchanged. Reports seconds since "mark" and CPU per stage.
                     float until = Time.realtimeSinceStartup + (step.Length > 1 ? F(1) : 60f);
                     string last = null; int seenBuild = _minimapBuildsCompleted, stable = 0;
+                    float secondBuild = float.NaN; var builds = new System.Text.StringBuilder();
                     while (Time.realtimeSinceStartup < until && stable < 2)
                     {
                         yield return null;
                         if (_minimapBuildsCompleted == seenBuild) continue;
                         seenBuild = _minimapBuildsCompleted;
-                        string now = _floorGrid.CellCount + "/" + _nativeTerrainContours.VisibleSurfaceCount + "/" + _gridStepWalls.Count + "/" + _gridWallQuads;
+                        if (_minimapBuildsCompleted >= _autoMarkBuilds + 2 && float.IsNaN(secondBuild)) secondBuild = Time.realtimeSinceStartup - _autoMarkTime;
+                        // Grid cells and step walls; surface face counts jitter with the
+                        // survivor's height, so they are reported but not compared.
+                        string now = _floorGrid.CellCount + "/" + _gridStepWalls.Count;
+                        builds.Append(' ').Append((Time.realtimeSinceStartup - _autoMarkTime).ToString("F1", inv)).Append("s:").Append(now);
                         stable = now == last ? stable + 1 : 0; last = now;
                     }
+                    AutoLog("builds after mark:" + builds + " | second build done " + secondBuild.ToString("F1", inv) + "s");
                     float seconds = Time.realtimeSinceStartup - _autoMarkTime;
                     int frames = Time.frameCount - _autoMarkFrame;
                     double total = 0; foreach (var v in _minimapStageCpu.Values) total += v;
@@ -262,7 +268,7 @@ namespace SecondChance
             if (body) RebuildMinimapMesh(body.footPosition);
         }
 
-        private float _autoMarkTime; private int _autoMarkFrame;
+        private float _autoMarkTime; private int _autoMarkFrame, _autoMarkBuilds;
         private bool _autoCheckGod;
         private void HoldGod()
         {

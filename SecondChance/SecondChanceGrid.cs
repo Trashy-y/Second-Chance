@@ -86,7 +86,7 @@ namespace SecondChance
         {
             if (_instance == null) return;
             if (args.Count == 1 && int.TryParse(args[0], out int mode)) _gridWallMode = mode;
-            _instance._gridOutlineKey = (-1, 0f); _instance._minimapMeshDirty = true; _instance._minimapSceneVersion++;
+            _instance._gridOutlineKey = (-1, 0f); _instance._gridStepWallVersion = -1; _instance._minimapMeshDirty = true; _instance._minimapSceneVersion++;
             Debug.Log("[MINIMAP] Walls mode " + _gridWallMode);
         }
         [ConCommand(commandName = "sc_map_style", flags = ConVarFlags.SenderMustBeServer,
