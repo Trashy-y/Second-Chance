@@ -958,10 +958,14 @@ namespace SecondChance
                                 // Roost, Rallypoint). Drop to 30m under the survivor.
                                 // Not from ground far overhead (v0.7.97): on Siren's Call
                                 // those skirts hung as tall curtains in front of the view.
-                                // Only north of the survivor (v0.7.99): there a skirt hangs
-                                // down the screen over the survivor; to the south it hangs
-                                // over empty background (Distant Roost rock stripes).
-                                if(!unknown || !skirts || !float.IsNaN(PlayerY) && h>PlayerY+SkirtMaxRise && !(z<PlayerZ)) continue;
+                                // High ground keeps its skirt only where the skirt's top
+                                // lands well below the survivor on the tilted screen
+                                // (v0.7.100): then it hangs over empty background (Distant
+                                // Roost rock stripes), not over the survivor (Siren's Call,
+                                // where ground 100m up south of you rose past the arrow).
+                                if(!unknown || !skirts) continue;
+                                if(!float.IsNaN(PlayerY) && h>PlayerY+SkirtMaxRise &&
+                                   (float.IsNaN(PlayerZ) || TiltedScreenRise(z-PlayerZ,h-PlayerY)>-SkirtScreenClear)) continue;
                                 below=Math.Min(h-SkirtMin,(float.IsNaN(PlayerY)?h:PlayerY)-SkirtDepth);
                                 AddStep(output,x,z,d,h,below);
                                 continue;
@@ -983,7 +987,11 @@ namespace SecondChance
             float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
             output.Add((new P(ex-sx,h,ez-sz),new P(ex+sx,h,ez+sz),below));
         }
-        public const float SkirtMin=4f,SkirtDepth=30f,SkirtMaxRise=15f;
+        public const float SkirtMin=4f,SkirtDepth=30f,SkirtMaxRise=15f,SkirtScreenClear=25f;
+        // Height on the tilted map's screen, in world metres, of a point dz north
+        // and dh above the survivor: 49.4 degree pitch, holographic vertical scale
+        // 0.06 against 0.05 horizontal.
+        public static float TiltedScreenRise(float dz,float dh)=>0.76f*dz+0.78f*dh;
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
         private const int StepReach=20;
         public const float OtherSheetMaxDrop=80f;
