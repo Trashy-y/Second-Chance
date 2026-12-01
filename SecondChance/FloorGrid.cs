@@ -470,14 +470,24 @@ namespace SecondChance
         {
             fieldSlot.Clear();fieldComps.Clear();Array.Clear(unionOcc,0,unionOcc.Length);Array.Clear(hiddenOcc,0,hiddenOcc.Length);
             int x0=cellX*Side-Pad,z0=cellZ*Side-Pad;
+            fieldX0=x0;fieldZ0=z0;int cached=0;
             for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
             {
                 int x=x0+i,z=z0+j,index=i+j*FieldSide;
                 fieldKnown[index]=Locate(x,z,out _,out _);
+                cacheStart[index]=cached;cacheCount[index]=0;
                 if(!fieldKnown[index]) continue;
                 var levels=LevelsAt(x,z);
+                if(cacheHeight.Length<cached+levels.Length)
+                {
+                    int size=Math.Max(cacheHeight.Length*2,cached+levels.Length+64);
+                    Array.Resize(ref cacheHeight,size);Array.Resize(ref cacheSheet,size);Array.Resize(ref cacheHidden,size);
+                }
+                cacheCount[index]=levels.Length;
                 for(int l=0;l<levels.Length;l++)
                 {
+                    int at=cached+l;
+                    cacheHeight[at]=levels[l];cacheSheet[at]=SheetAt(x,z,l);cacheHidden[at]=true;
                     if(!Kept(x,z,l)) continue;
                     if(Hidden(x,z,levels,l,roofAbove))
                     {
@@ -485,7 +495,8 @@ namespace SecondChance
                         hiddenOcc[index]=true;
                         continue;
                     }
-                    int c=SheetAt(x,z,l);
+                    cacheHidden[at]=false;
+                    int c=cacheSheet[at];
                     if(Fragment(c)) continue;
                     if(!fieldSlot.TryGetValue(c,out int slot))
                     {
@@ -496,6 +507,7 @@ namespace SecondChance
                     }
                     fieldOcc[slot][index]=true;unionOcc[index]=true;fieldMean[slot]+=levels[l];fieldSamples[slot]++;
                 }
+                cached+=levels.Length;
             }
             // Live (Abyssal v0.7.57): rough ground mixes patches sample by
             // sample, so every patch's blur fell under 0.5 and whole areas
@@ -661,8 +673,31 @@ namespace SecondChance
             return hash;
         }
         // Level of patch c at a sample nearest `near` (within 2 steps).
+        // Per field sample, filled by BuildFields (v0.7.107): levels, sheet ids
+        // and hidden flags (exact for kept levels; others read as hidden).
+        // Marching squares read each sample ~12 times through Locate/SheetAt/
+        // Hidden; grid faces were the largest map build cost (~0.4ms per cell).
+        private int fieldX0,fieldZ0;
+        private readonly int[] cacheStart=new int[FieldSide*FieldSide],cacheCount=new int[FieldSide*FieldSide];
+        private float[] cacheHeight=new float[1024];private int[] cacheSheet=new int[1024];private bool[] cacheHidden=new bool[1024];
+        private bool InField(int x,int z,out int index)
+        {
+            int i=x-fieldX0,j=z-fieldZ0;
+            index=i+j*FieldSide;
+            return i>=0 && j>=0 && i<FieldSide && j<FieldSide;
+        }
         private bool LevelNear(int x,int z,int c,float near,out float h)
         {
+            if(InField(x,z,out int index))
+            {
+                h=near;float closest=MaxStep*2;bool hit=false;
+                for(int at=cacheStart[index],end=at+cacheCount[index];at<end;at++)
+                {
+                    float d=Math.Abs(cacheHeight[at]-near);
+                    if(d<=closest && cacheSheet[at]==c){closest=d;h=cacheHeight[at];hit=true;}
+                }
+                return hit;
+            }
             h=near;var levels=LevelsAt(x,z);float best=MaxStep*2;bool found=false;
             for(int l=0;l<levels.Length;l++)
             {
@@ -689,6 +724,28 @@ namespace SecondChance
         private void SquareRefs(int x,int z,int c,bool[] occ,int index,float roofAbove)
         {
             refs.Clear();
+            // Cached path: the window covers the square and its 1-sample ring.
+            if(InField(x-1,z-1,out _) && InField(x+2,z+2,out _))
+            {
+                for(int k=0;k<4 && refs.Count==0;k++)
+                {
+                    if(!occ[index+CornerX[k]+CornerZ[k]*FieldSide]) continue;
+                    InField(x+CornerX[k],z+CornerZ[k],out int at0);
+                    for(int at=cacheStart[at0],end=at+cacheCount[at0];at<end;at++)
+                    {
+                        if(cacheSheet[at]!=c || cacheHidden[at]) continue;
+                        bool near=false;foreach(float r in refs) near|=Math.Abs(r-cacheHeight[at])<=MaxStep*2;
+                        if(!near) refs.Add(cacheHeight[at]);
+                    }
+                }
+                if(refs.Count>0) return;
+                for(int dx=-1;dx<=2 && refs.Count==0;dx++) for(int dz=-1;dz<=2 && refs.Count==0;dz++)
+                {
+                    InField(x+dx,z+dz,out int at0);
+                    for(int at=cacheStart[at0],end=at+cacheCount[at0];at<end;at++) if(cacheSheet[at]==c && !cacheHidden[at]){refs.Add(cacheHeight[at]);break;}
+                }
+                return;
+            }
             for(int k=0;k<4 && refs.Count==0;k++)
             {
                 if(!occ[index+CornerX[k]+CornerZ[k]*FieldSide]) continue;
@@ -723,7 +780,12 @@ namespace SecondChance
         // than this (world Y) is not drawn where a kept floor lies under it in
         // the same sample. Live (Abyssal): a cave roof 60-86m up covered the
         // floor 28m below the survivor in dark grey.
-        public void CellFaces(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove=float.PositiveInfinity)
+        public void CellFaces(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove=float.PositiveInfinity,int outlineMinPatch=-1)
+        {
+            CellFacesCore(cellX,cellZ,output,roofAbove);
+            if(outlineMinPatch>=0 && cells.ContainsKey((cellX,cellZ))) PrimeOutline(cellX,cellZ,roofAbove,outlineMinPatch);
+        }
+        private void CellFacesCore(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove)
         {
             output.Clear();
             if(!cells.ContainsKey((cellX,cellZ))) return;
@@ -801,47 +863,69 @@ namespace SecondChance
                 yield return 0;
                 int start=output.Count;
                 BuildFields(key.X,key.Z,roofAbove,false);
-                for(int slot=0;slot<fieldComps.Count;slot++)
-                {
-                    int c=fieldComps[slot];
-                    if(sheetSize[c]<minPatch) continue;
-                    var occ=fieldOcc[slot];var value=fieldValue[slot];
-                    for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
-                    {
-                        int index=(i+Pad)+(j+Pad)*FieldSide,mask=0;bool known=true;
-                        for(int k=0;k<4;k++)
-                        {
-                            int at=index+CornerX[k]+CornerZ[k]*FieldSide;
-                            cornerValue[k]=value[at];known&=fieldKnown[at];
-                            if(cornerValue[k]>=Iso) mask|=1<<k;
-                        }
-                        if(mask==0||mask==15||!known) continue;
-                        int x=key.X*Side+i,z=key.Z*Side+j;
-                        SquareRefs(x,z,c,occ,index,roofAbove);
-                        foreach(float reference in refs)
-                        {
-                            for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
-                            if(mask==5||mask==10)
-                            {
-                                bool joined=(cornerValue[0]+cornerValue[1]+cornerValue[2]+cornerValue[3])*0.25f>=Iso;
-                                for(int k=0;k<4;k++)
-                                    if(((mask>>k&1)!=0)!=joined) output.Add((Crossing(x,z,(k+3)&3),Crossing(x,z,k)));
-                                continue;
-                            }
-                            P first=default;bool has=false;
-                            for(int k=0;k<4;k++)
-                                if(((mask>>k&1)!=0)!=((mask>>((k+1)&3)&1)!=0))
-                                {
-                                    var p=Crossing(x,z,k);
-                                    if(has) output.Add((first,p));else{first=p;has=true;}
-                                }
-                        }
-                    }
-                }
-                if(outlineCache.TryGetValue(key,out var old)) old.Lines.Clear();
-                var stored=old.Lines??new List<(P,P)>();stored.AddRange(output.GetRange(start,output.Count-start));outlineCache[key]=(signature,stored);
+                OutlineFromFields(key.X,key.Z,output,roofAbove,minPatch);
+                StoreOutline(key,signature,output,start);
             }
             if(outlineCache.Count>cells.Count){var gone=new List<(int,int)>();foreach(var k in outlineCache.Keys) if(!cells.ContainsKey(k)) gone.Add(k);foreach(var k in gone) outlineCache.Remove(k);}
+        }
+        private void StoreOutline((int X,int Z) key,ulong signature,List<(P A,P B)> output,int start)
+        {
+            if(outlineCache.TryGetValue(key,out var old)) old.Lines.Clear();
+            var stored=old.Lines??new List<(P,P)>();
+            for(int i=start;i<output.Count;i++) stored.Add(output[i]);
+            outlineCache[key]=(signature,stored);
+        }
+        // Outline runs of one cell from the fields BuildFields just made.
+        private void OutlineFromFields(int cellX,int cellZ,List<(P A,P B)> output,float roofAbove,int minPatch)
+        {
+            for(int slot=0;slot<fieldComps.Count;slot++)
+            {
+                int c=fieldComps[slot];
+                if(sheetSize[c]<minPatch) continue;
+                var occ=fieldOcc[slot];var value=fieldValue[slot];
+                for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
+                {
+                    int index=(i+Pad)+(j+Pad)*FieldSide,mask=0;bool known=true;
+                    for(int k=0;k<4;k++)
+                    {
+                        int at=index+CornerX[k]+CornerZ[k]*FieldSide;
+                        cornerValue[k]=value[at];known&=fieldKnown[at];
+                        if(cornerValue[k]>=Iso) mask|=1<<k;
+                    }
+                    if(mask==0||mask==15||!known) continue;
+                    int x=cellX*Side+i,z=cellZ*Side+j;
+                    SquareRefs(x,z,c,occ,index,roofAbove);
+                    foreach(float reference in refs)
+                    {
+                        for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
+                        if(mask==5||mask==10)
+                        {
+                            bool joined=(cornerValue[0]+cornerValue[1]+cornerValue[2]+cornerValue[3])*0.25f>=Iso;
+                            for(int k=0;k<4;k++)
+                                if(((mask>>k&1)!=0)!=joined) output.Add((Crossing(x,z,(k+3)&3),Crossing(x,z,k)));
+                            continue;
+                        }
+                        P first=default;bool has=false;
+                        for(int k=0;k<4;k++)
+                            if(((mask>>k&1)!=0)!=((mask>>((k+1)&3)&1)!=0))
+                            {
+                                var p=Crossing(x,z,k);
+                                if(has) output.Add((first,p));else{first=p;has=true;}
+                            }
+                    }
+                }
+            }
+        }
+        // The faces pass also fills the outline cache (v0.7.107): the outline
+        // pass rebuilt the same fields for every changed cell a second time.
+        private readonly List<(P A,P B)> outlineScratch=new List<(P,P)>();
+        private void PrimeOutline(int cellX,int cellZ,float roofAbove,int minPatch)
+        {
+            ulong signature=Signature(cellX,cellZ,roofAbove,minPatch);
+            if(outlineCache.TryGetValue((cellX,cellZ),out var cached) && cached.Signature==signature) return;
+            outlineScratch.Clear();
+            OutlineFromFields(cellX,cellZ,outlineScratch,roofAbove,minPatch);
+            StoreOutline((cellX,cellZ),signature,outlineScratch,0);
         }
         // Per-cell outline runs by Signature (v0.7.59): walking changes few cells.
         private readonly Dictionary<(int,int),(ulong Signature,List<(P,P)> Lines)> outlineCache=new Dictionary<(int,int),(ulong,List<(P,P)>)>();

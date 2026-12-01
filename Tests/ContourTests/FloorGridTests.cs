@@ -147,6 +147,21 @@ static class FloorGridTests
         double facesMs=watch.Elapsed.TotalMilliseconds;watch.Restart();grid.Outline(perfLines);
         Console.WriteLine($"  (smooth faces: 900 cells {perfFaces} triangles {facesMs:F0} ms, outline {watch.Elapsed.TotalMilliseconds:F0} ms desktop .NET)");
         check(facesMs<1500,"smooth faces for 900 cells build in reasonable time");}
+        {
+            // v0.7.107: the faces pass primes the outline cache with identical runs.
+            FloorGrid Make()
+            {
+                var g=new FloorGrid();
+                for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++)
+                    g.SetCell(cx,cz,Concat(Tiles(cx,cz,(x,z)=>(x-20)*(x-20)+(z-20)*(z-20)<150?(float?)null:(float)Math.Sin(x*0.3)*2f),Tiles(cx,cz,(x,z)=>x>8&&x<30&&z>10&&z<18?(float?)12f:null)));
+                g.Analyze();return g;
+            }
+            var plain=Make();var freshRuns=new List<(P A,P B)>();plain.Outline(freshRuns,float.PositiveInfinity,24);
+            var primed=Make();var scratchFaces=new List<(P A,P B,P C)>();
+            for(int cx=0;cx<4;cx++)for(int cz=0;cz<4;cz++) primed.CellFaces(cx,cz,scratchFaces,float.PositiveInfinity,24);
+            var primedRuns=new List<(P A,P B)>();primed.Outline(primedRuns,float.PositiveInfinity,24);
+            check(freshRuns.Count>0 && primed.OutlineReused==16 && freshRuns.SequenceEqual(primedRuns),"outline runs primed by the faces pass equal a fresh outline");
+        }
         // v0.7.47 (live Abyssal): a cave roof far above hides only where floor lies under it.
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x<8?(float?)0f:null),Tiles(0,0,(x,z)=>x>=4?(float?)60f:null)));

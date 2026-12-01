@@ -238,7 +238,7 @@ namespace SecondChance
                 _gridSignatures[key] = signature;
                 yield return 0;
                 _facesWatch.Restart();
-                _floorGrid.CellFaces(key.Item1, key.Item2, _gridFaces, roofAbove);
+                _floorGrid.CellFaces(key.Item1, key.Item2, _gridFaces, roofAbove, GridOutlineMinPatch);
                 _facesBuildMs += _facesWatch.Elapsed.TotalMilliseconds; _facesBuilds++;
                 ulong quadHash = QuadHash(_gridFaces);
                 if (sameContext && _gridSubmitted.TryGetValue(key, out ulong previous) && previous == quadHash && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
