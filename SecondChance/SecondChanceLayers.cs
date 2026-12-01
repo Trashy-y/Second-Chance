@@ -86,7 +86,7 @@ namespace SecondChance
                 _minimapBuildStage = "grid chain";
                 foreach (int step in Timed(FloorGrid.ChainSteps(_gridOutline, _gridOutlineLines, GridOutlineMinLength), 5)) yield return step;
                 _minimapBuildStage = "grid step walls";
-                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, true)) yield return step;
+                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false)) yield return step;
                 _gridOutlineKey = key;
                 yield return 0;
             }
