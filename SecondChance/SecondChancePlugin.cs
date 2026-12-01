@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.112";
+        public const string PluginVersion = "0.7.113";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3041,6 +3041,10 @@ namespace SecondChance
                 ToContourPoint(_minimapWorldPoints[b]), ToContourPoint(_minimapWorldPoints[c]));
         }
 
+        // Height contours are not drawn (compact view, or turned off in config).
+        private bool HeightContoursHidden =>
+            _minimapCamera && _minimapCamera.orthographicSize < 9f ||
+            _minimapHeightContours != null && !_minimapHeightContours.Value;
         private IEnumerable<int> AppendContinuousTerrainContours(Vector3 playerPosition, float visibleRadius)
         {
             // Floor-edge outlines carry the stage's shape in every view.
@@ -3052,8 +3056,7 @@ namespace SecondChance
                 foreach (int step in AppendGridOutline(playerPosition, visibleRadius)) yield return step;
             // Height contours scribbled across rough ground; colour already carries
             // elevation. Compact never draws them; expanded only when configured.
-            if (_minimapCamera && _minimapCamera.orthographicSize < 9f ||
-                _minimapHeightContours != null && !_minimapHeightContours.Value)
+            if (HeightContoursHidden)
             {
                 _minimapRenderedFloorElevationContours = 0; _minimapRenderedWallElevationContours = 0;
                 yield break;
@@ -3591,7 +3594,10 @@ namespace SecondChance
                     if((_minimapRenderedWallContourCount&63)==0)yield return 0;
                 }
                 _minimapBuildStage = "contours";
-                if (_nativeTerrainContours.SegmentCount > 0)
+                // v0.7.113: the contour paths are only read when height contours
+                // are drawn; this walk over every cached segment (up to 240k) was
+                // ~130ms per stage load for nothing in the compact view.
+                if (_nativeTerrainContours.SegmentCount > 0 && !HeightContoursHidden)
                     foreach (int step in _nativeTerrainContours.BuildVisibleContours(_terrainContours, playerPosition, visibleRadius))
                         yield return step;
                 foreach(int step in AppendContinuousTerrainContours(playerPosition, visibleRadius)) yield return step;
