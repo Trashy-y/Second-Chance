@@ -85,6 +85,8 @@ namespace SecondChance
                 foreach (int step in Timed(_floorGrid.OutlineSteps(_gridOutline, roof, GridOutlineMinPatch), 4)) yield return step;
                 _minimapBuildStage = "grid chain";
                 foreach (int step in Timed(FloorGrid.ChainSteps(_gridOutline, _gridOutlineLines, GridOutlineMinLength), 5)) yield return step;
+                _minimapBuildStage = "grid step walls";
+                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, true)) yield return step;
                 _gridOutlineKey = key;
                 yield return 0;
             }
@@ -165,8 +167,28 @@ namespace SecondChance
                     if ((++_gridWallQuads & 255) == 0) yield return 0;
                 }
             }
+            // Cliffs inside one floor patch (a ramp joins top and ground), which
+            // no outline edge marks (v0.7.92: Titanic Plains rock tops).
+            int stepWalls = 0;
+            for (int i = 0; i < _gridStepWalls.Count && _gridWallMode != 0; i++)
+            {
+                var s = _gridStepWalls[i];
+                float dx = (s.A.X + s.B.X) * 0.5f - playerPosition.x, dz = (s.A.Z + s.B.Z) * 0.5f - playerPosition.z;
+                if (dx * dx + dz * dz > r2) continue;
+                var a = new Vector3(s.A.X, s.A.Y, s.A.Z); var b = new Vector3(s.B.X, s.B.Y, s.B.Z);
+                var c = new Vector3(s.B.X, s.Below, s.B.Z); var d = new Vector3(s.A.X, s.Below, s.A.Z);
+                int wallBand = MapElevation.Band((s.A.Y + s.Below) * 0.5f - playerPosition.y);
+                int wallMaterial = (_gridWallMode == 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
+                AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
+                AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
+                if ((++stepWalls & 255) == 0) yield return 0;
+            }
+            _gridStepWallsDrawn = stepWalls;
             _minimapOutlineSegments = drawn;
         }
+        private readonly List<(TerrainContours.Point A, TerrainContours.Point B, float Below)> _gridStepWalls = new List<(TerrainContours.Point, TerrainContours.Point, float)>();
+        private int _gridStepWallsDrawn;
+        private const float StepWallMinDrop = 3f;
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;
         private const int WallReach = 6;

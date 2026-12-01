@@ -109,6 +109,22 @@ static class FloorReplay
                 }
             File.WriteAllText(Path.Combine(outDir,"walls.txt"),walls.ToString());
             Console.WriteLine($"walls within {wallR}m: {made} made, {missing} without a floor below ({missingHigh} of them more than 3m above the player)");
+            // Step walls (v0.7.92). stepwalls.txt: x z topDy belowDy sameSheet(0|1).
+            var steps=new List<(P A,P B,float Below)>();var stepText=new StringBuilder();
+            foreach(bool same in new[]{true,false})
+            {
+                foreach(int _ in grid.StepWallSteps(steps,roof,3f,same)){}
+                int near=0;
+                foreach(var s in steps)
+                {
+                    float mx=(s.A.X+s.B.X)*0.5f,mz=(s.A.Z+s.B.Z)*0.5f;
+                    if((mx-px)*(mx-px)+(mz-pz)*(mz-pz)>wallR*wallR) continue;
+                    near++;
+                    stepText.AppendLine(string.Format(inv,"{0:F1} {1:F1} {2:F1} {3:F1} {4}",mx,mz,s.A.Y-py,s.Below-py,same?1:0));
+                }
+                Console.WriteLine($"step walls (same sheet {same}): {steps.Count} total, {near} within {wallR}m");
+            }
+            File.WriteAllText(Path.Combine(outDir,"stepwalls.txt"),stepText.ToString());
         }
         var samples=new StringBuilder();
         foreach(var (cx,cz) in cells)

@@ -909,6 +909,51 @@ namespace SecondChance
             if(closed && result.Count>0) result.Add(result[0]);
             return result;
         }
+        // Step walls (v0.7.92): drops between neighbouring 1m samples. On
+        // Titanic Plains a ramp joins a 28m rock top to the ground, so the
+        // top's cliff is no patch edge: the outline drew no wall there and the
+        // tilted view showed the black background under the rock. Each entry
+        // is the shared sample edge (A,B at the top height) and the drawn
+        // floor height below it. sameSheet: only drops inside one sheet.
+        public IEnumerable<int> StepWallSteps(List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet)
+        {
+            output.Clear();int work=0;
+            foreach(var key in new List<(int X,int Z)>(cells.Keys))
+            {
+                if((++work&7)==0) yield return 0;
+                int x0=key.X*Side,z0=key.Z*Side;
+                for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
+                {
+                    int x=x0+i,z=z0+j;var levels=LevelsAt(x,z);
+                    for(int l=0;l<levels.Length;l++)
+                    {
+                        if(!Drawn(x,z,levels,l,roofAbove)) continue;
+                        int sheet=SheetAt(x,z,l);
+                        if(Fragment(sheet)) continue;
+                        float h=levels[l];
+                        for(int d=0;d<4;d++)
+                        {
+                            int nx=x+StepDX[d],nz=z+StepDZ[d];
+                            var near=LevelsAt(nx,nz);
+                            float below=float.NaN;int belowLevel=-1;bool joined=false;
+                            for(int m=0;m<near.Length;m++)
+                            {
+                                float g=near[m];
+                                if(g>=h-minDrop){if(g<=h+minDrop && Drawn(nx,nz,near,m,roofAbove)){joined=true;break;}continue;}
+                                if((float.IsNaN(below)||g>below) && Drawn(nx,nz,near,m,roofAbove)){below=g;belowLevel=m;}
+                            }
+                            if(joined || belowLevel<0) continue;
+                            if(sameSheet && SheetAt(nx,nz,belowLevel)!=sheet) continue;
+                            // The edge between the two sample centres (x+0.5, z+0.5).
+                            float ex=x+0.5f+StepDX[d]*0.5f,ez=z+0.5f+StepDZ[d]*0.5f;
+                            float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
+                            output.Add((new P(ex-sx,h,ez-sz),new P(ex+sx,h,ez+sz),below));
+                        }
+                    }
+                }
+            }
+        }
+        private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
         private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
         public float PlayerY=float.NaN;

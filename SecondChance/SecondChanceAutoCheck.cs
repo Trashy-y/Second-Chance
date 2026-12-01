@@ -307,6 +307,7 @@ namespace SecondChance
                 var body = LocalBody();
                 AutoLog("captured " + Path.GetFileName(path) + (body ? " at " + body.footPosition.ToString("F2") : "") +
                     " flat " + _minimapFlatView.Value + " expanded " + _minimapExpanded +
+                    " | walls " + _gridWallQuads + " step walls " + _gridStepWallsDrawn + "/" + _gridStepWalls.Count +
                     // Camera framing in world metres, to overlay world data on captures.
                     " | camera pos " + (_minimapCamera.transform.position / MinimapWorldScale).ToString("F2") +
                     " euler " + _minimapCamera.transform.eulerAngles.ToString("F2") +
