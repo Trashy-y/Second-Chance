@@ -958,7 +958,10 @@ namespace SecondChance
                                 // Roost, Rallypoint). Drop to 30m under the survivor.
                                 // Not from ground far overhead (v0.7.97): on Siren's Call
                                 // those skirts hung as tall curtains in front of the view.
-                                if(!unknown || !skirts || !float.IsNaN(PlayerY) && h>PlayerY+SkirtMaxRise) continue;
+                                // Only north of the survivor (v0.7.99): there a skirt hangs
+                                // down the screen over the survivor; to the south it hangs
+                                // over empty background (Distant Roost rock stripes).
+                                if(!unknown || !skirts || !float.IsNaN(PlayerY) && h>PlayerY+SkirtMaxRise && !(z<PlayerZ)) continue;
                                 below=Math.Min(h-SkirtMin,(float.IsNaN(PlayerY)?h:PlayerY)-SkirtDepth);
                                 AddStep(output,x,z,d,h,below);
                                 continue;
@@ -986,7 +989,7 @@ namespace SecondChance
         public const float OtherSheetMaxDrop=80f;
         private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
-        public float PlayerY=float.NaN;
+        public float PlayerY=float.NaN,PlayerZ=float.NaN;
         public const float CaveHeadroom=4f,CaveSpan=12f,CaveNear=12f;
         // A level is hidden as roof: far overhead (roofAbove) with floor under
         // it, or a cave roof (v0.7.64) - more than 12m over a kept floor within

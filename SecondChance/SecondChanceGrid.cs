@@ -114,6 +114,7 @@ namespace SecondChance
             // afterwards in small staged steps (a dense cell stalled ~100ms).
             _gridCellsSeen.Clear();
             _floorGrid.PlayerY = playerPosition.y;
+            _floorGrid.PlayerZ = playerPosition.z;
             var changed = _gridChanged; changed.Clear();
             // Cells are chosen by centre distance, which left a 12m stair-step
             // edge at the rim (expanded view: radius 240m = the disc edge). Add
