@@ -999,21 +999,91 @@ namespace SecondChance
         // tilted view showed the black background under the rock. Each entry
         // is the shared sample edge (A,B at the top height) and the drawn
         // floor height below it. sameSheet: only drops inside one sheet.
-        public IEnumerable<int> StepWallSteps(List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet,bool skirts=false)
+        // cacheMinPatch >= 0 (v0.7.108): a cell's walls read samples at most
+        // StepReach (< 2 cells) away, so they are reused while the Signatures of
+        // the 5x5 cells around it are unchanged. Blocks touching unloaded ground
+        // (skirts follow the survivor) are always rebuilt. Live Siren's Call
+        // rebuilt ~23k walls on every grid change (679ms of build CPU).
+        public IEnumerable<int> StepWallSteps(List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet,bool skirts=false,int cacheMinPatch=-1)
         {
             output.Clear();int work=0;
+            StepFloorReset();
+            ulong mode=(ulong)BitConverter.SingleToInt32Bits(minDrop)*31+(sameSheet?7UL:3UL)+(skirts?11UL:5UL);
+            if(cacheMinPatch<0) stepCache.Clear();
             foreach(var key in new List<(int X,int Z)>(cells.Keys))
             {
+                ulong block=0;bool complete=cacheMinPatch>=0;
+                if(complete)
+                {
+                    const ulong Prime=1099511628211UL;
+                    unchecked
+                    {
+                        block=14695981039346656037UL^mode;
+                        for(int dx=-2;dx<=2 && complete;dx++) for(int dz=-2;dz<=2 && complete;dz++)
+                        {
+                            if(!cells.ContainsKey((key.X+dx,key.Z+dz))){complete=false;break;}
+                            block=(block^Signature(key.X+dx,key.Z+dz,roofAbove,cacheMinPatch))*Prime;
+                        }
+                    }
+                    if(complete && stepCache.TryGetValue(key,out var hit) && hit.Hash==block)
+                    {
+                        output.AddRange(hit.Walls);StepWallsReused++;
+                        if((++work&31)==0) yield return 0;
+                        continue;
+                    }
+                }
                 if((++work&7)==0) yield return 0;
+                if(StepFloorStale()) StepFloorReset();
+                int start=output.Count;
+                StepWallsCell(key,output,roofAbove,minDrop,sameSheet,skirts);
+                if(complete)
+                {
+                    if(!stepCache.TryGetValue(key,out var old) || old.Walls==null) old.Walls=new List<(P,P,float)>();
+                    old.Walls.Clear();for(int i=start;i<output.Count;i++) old.Walls.Add(output[i]);
+                    stepCache[key]=(block,old.Walls);
+                }
+                else stepCache.Remove(key);
+            }
+            if(stepCache.Count>cells.Count){var gone=new List<(int,int)>();foreach(var k in stepCache.Keys) if(!cells.ContainsKey(k)) gone.Add(k);foreach(var k in gone) stepCache.Remove(k);}
+        }
+        private readonly Dictionary<(int,int),(ulong Hash,List<(P,P,float)> Walls)> stepCache=new Dictionary<(int,int),(ulong,List<(P,P,float)>)>();
+        public int StepWallsReused;
+        // Drawn and not a fragment, per node, memoised for one step wall pass:
+        // each sample was tested by itself and by up to 4 neighbours' scans.
+        private byte[] stepFloor=Array.Empty<byte>();private int stepFloorVersion=-1;private float stepFloorPlayerY=float.NaN;
+        private void StepFloorReset()
+        {
+            if(stepFloor.Length<nodeSheet.Length) stepFloor=new byte[nodeSheet.Length+nodeSheet.Length/4];
+            else Array.Clear(stepFloor,0,stepFloor.Length);
+            stepFloorVersion=Version;stepFloorPlayerY=PlayerY;
+        }
+        private bool StepFloorStale()=>stepFloorVersion!=Version || !stepFloorPlayerY.Equals(PlayerY);
+        private bool StepFloor(int x,int z,FloorLevels levels,int l,float roofAbove)
+        {
+            if(Locate(x,z,out var cell,out int k))
+            {
+                int node=cell.Base[k]+l;
+                if(node>=0 && node<stepFloor.Length && node<nodeSheet.Length)
+                {
+                    byte state=stepFloor[node];
+                    if(state!=0) return state==1;
+                    bool floor=Drawn(x,z,levels,l,roofAbove) && !Fragment(nodeSheet[node]);
+                    stepFloor[node]=floor?(byte)1:(byte)2;
+                    return floor;
+                }
+            }
+            return Drawn(x,z,levels,l,roofAbove) && !Fragment(SheetAt(x,z,l));
+        }
+        private void StepWallsCell((int X,int Z) key,List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet,bool skirts)
+        {
                 int x0=key.X*Side,z0=key.Z*Side;
                 for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                 {
                     int x=x0+i,z=z0+j;var levels=LevelsAt(x,z);
                     for(int l=0;l<levels.Length;l++)
                     {
-                        if(!Drawn(x,z,levels,l,roofAbove)) continue;
+                        if(!StepFloor(x,z,levels,l,roofAbove)) continue;
                         int sheet=SheetAt(x,z,l);
-                        if(Fragment(sheet)) continue;
                         float h=levels[l];
                         for(int d=0;d<4;d++)
                         {
@@ -1029,7 +1099,7 @@ namespace SecondChance
                                 for(int m=0;m<near.Length;m++)
                                 {
                                     float g=near[m];
-                                    if(g>h+minDrop || !Drawn(nx,nz,near,m,roofAbove) || Fragment(SheetAt(nx,nz,m))) continue;
+                                    if(g>h+minDrop || !StepFloor(nx,nz,near,m,roofAbove)) continue;
                                     if(g>=h-minDrop){joined=true;break;}
                                     if(float.IsNaN(below)||g>below){below=g;belowLevel=m;bx=nx;bz=nz;}
                                 }
@@ -1062,7 +1132,6 @@ namespace SecondChance
                         }
                     }
                 }
-            }
         }
         // The edge between the two sample centres (x+0.5, z+0.5).
         private static void AddStep(List<(P A,P B,float Below)> output,int x,int z,int d,float h,float below)

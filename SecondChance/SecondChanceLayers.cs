@@ -94,7 +94,7 @@ namespace SecondChance
                 if (_floorGrid.Version != _gridStepWallVersion || roofMoved)
                 {
                     _minimapBuildStage = "grid step walls";
-                    foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false, true)) yield return step;
+                    foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false, true, GridOutlineMinPatch)) yield return step;
                     _gridStepWallVersion = _floorGrid.Version; _gridStepWallRoof = roof;
                 }
                 _gridOutlineKey = key;

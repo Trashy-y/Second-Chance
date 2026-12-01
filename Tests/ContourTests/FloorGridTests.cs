@@ -162,6 +162,24 @@ static class FloorGridTests
             var primedRuns=new List<(P A,P B)>();primed.Outline(primedRuns,float.PositiveInfinity,24);
             check(freshRuns.Count>0 && primed.OutlineReused==16 && freshRuns.SequenceEqual(primedRuns),"outline runs primed by the faces pass equal a fresh outline");
         }
+        {
+            // v0.7.108: step walls cached per 5x5 cell block equal a fresh build.
+            float? Ground(int x,int z)=>(x/7+z/5)%3==0?6f:(float)Math.Sin(z*0.2)*2f;
+            var g=new FloorGrid();
+            for(int cx=0;cx<12;cx++)for(int cz=0;cz<12;cz++) g.SetCell(cx,cz,Tiles(cx,cz,Ground));
+            g.Analyze();g.PlayerY=0;g.PlayerZ=50;
+            var cachedWalls=new List<(P A,P B,float Below)>();
+            foreach(int _ in g.StepWallSteps(cachedWalls,float.PositiveInfinity,3f,false,true,24)){}
+            g.SetCell(3,3,Tiles(3,3,(x,z)=>x<40?14f:Ground(x,z)));g.Analyze();
+            int reusedBefore=g.StepWallsReused;
+            foreach(int _ in g.StepWallSteps(cachedWalls,float.PositiveInfinity,3f,false,true,24)){}
+            var freshWalls=new List<(P A,P B,float Below)>();
+            foreach(int _ in g.StepWallSteps(freshWalls,float.PositiveInfinity,3f,false,true)){}
+            string Key((P A,P B,float Below) w)=>$"{w.A.X},{w.A.Y},{w.A.Z},{w.B.X},{w.B.Z},{w.Below}";
+            var a=cachedWalls.Select(Key).OrderBy(s=>s).ToList();var b=freshWalls.Select(Key).OrderBy(s=>s).ToList();
+            check(freshWalls.Count>0 && g.StepWallsReused-reusedBefore>0 && a.SequenceEqual(b),
+                $"step walls reused per cell block equal a fresh build after one cell changes ({g.StepWallsReused-reusedBefore} cells reused, {freshWalls.Count} walls)");
+        }
         // v0.7.47 (live Abyssal): a cave roof far above hides only where floor lies under it.
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x<8?(float?)0f:null),Tiles(0,0,(x,z)=>x>=4?(float?)60f:null)));
