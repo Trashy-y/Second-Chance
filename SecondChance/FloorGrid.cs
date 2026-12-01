@@ -785,11 +785,21 @@ namespace SecondChance
             CellFacesCore(cellX,cellZ,output,roofAbove);
             if(outlineMinPatch>=0 && cells.ContainsKey((cellX,cellZ))) PrimeOutline(cellX,cellZ,roofAbove,outlineMinPatch);
         }
+        // Diagnostics (v0.7.111): CPU split of CellFaces in Stopwatch ticks.
+        public long FieldTicks,MarchTicks;
+        private readonly System.Diagnostics.Stopwatch facesClock=new System.Diagnostics.Stopwatch();
         private void CellFacesCore(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove)
         {
             output.Clear();
             if(!cells.ContainsKey((cellX,cellZ))) return;
+            facesClock.Restart();
             BuildFields(cellX,cellZ,roofAbove,true);
+            FieldTicks+=facesClock.ElapsedTicks;facesClock.Restart();
+            CellFacesMarch(cellX,cellZ,output,roofAbove);
+            MarchTicks+=facesClock.ElapsedTicks;
+        }
+        private void CellFacesMarch(int cellX,int cellZ,List<(P A,P B,P C)> output,float roofAbove)
+        {
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
                 int c=fieldComps[slot];var occ=fieldOcc[slot];var value=fieldValue[slot];
