@@ -474,22 +474,25 @@ namespace SecondChance
             for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
             {
                 int x=x0+i,z=z0+j,index=i+j*FieldSide;
-                fieldKnown[index]=Locate(x,z,out _,out _);
+                fieldKnown[index]=Locate(x,z,out var cell,out int sampleK);
                 cacheStart[index]=cached;cacheCount[index]=0;
                 if(!fieldKnown[index]) continue;
-                var levels=LevelsAt(x,z);
+                var levels=cell.Sample(sampleK);
                 if(cacheHeight.Length<cached+levels.Length)
                 {
                     int size=Math.Max(cacheHeight.Length*2,cached+levels.Length+64);
                     Array.Resize(ref cacheHeight,size);Array.Resize(ref cacheSheet,size);Array.Resize(ref cacheHidden,size);
                 }
                 cacheCount[index]=levels.Length;
+                // One Locate per sample (v0.7.112): SheetAt, Kept and Hidden each
+                // located the sample again (fields were 70% of grid faces CPU).
+                bool fast=LoadSample(cell,sampleK,levels);
                 for(int l=0;l<levels.Length;l++)
                 {
                     int at=cached+l;
-                    cacheHeight[at]=levels[l];cacheSheet[at]=SheetAt(x,z,l);cacheHidden[at]=true;
-                    if(!Kept(x,z,l)) continue;
-                    if(Hidden(x,z,levels,l,roofAbove))
+                    cacheHeight[at]=levels[l];cacheSheet[at]=fast?sampleSheet[l]:SheetAt(x,z,l);cacheHidden[at]=true;
+                    if(!(fast?sampleKept[l]:Kept(x,z,l))) continue;
+                    if(fast?SampleHidden(levels,l,roofAbove):Hidden(x,z,levels,l,roofAbove))
                     {
                         if(countRoof && i>=Pad && i<Pad+Side && j>=Pad && j<Pad+Side) HiddenRoofSamples++;
                         hiddenOcc[index]=true;
@@ -654,16 +657,17 @@ namespace SecondChance
                 for(int i=0;i<FieldSide;i++) for(int j=0;j<FieldSide;j++)
                 {
                     int x=x0+i,z=z0+j;
-                    if(!Locate(x,z,out _,out _)){hash=(hash^0xABCDu)*Prime;continue;}
-                    var levels=LevelsAt(x,z);
+                    if(!Locate(x,z,out var cell,out int sampleK)){hash=(hash^0xABCDu)*Prime;continue;}
+                    var levels=cell.Sample(sampleK);
                     hash=(hash^(ulong)(levels.Length+1))*Prime;
+                    bool fast=LoadSample(cell,sampleK,levels);
                     for(int l=0;l<levels.Length;l++)
                     {
                         if(levels[l]>top) top=levels[l];
-                        int c=SheetAt(x,z,l);
+                        int c=fast?sampleSheet[l]:SheetAt(x,z,l);
                         if(!localIds.TryGetValue(c,out int local)){local=localIds.Count;localIds[c]=local;}
-                        bool kept=Kept(x,z,l) && !Fragment(c);
-                        bool drawn=kept && !Hidden(x,z,levels,l,roofAbove);
+                        bool kept=(fast?sampleKept[l]:Kept(x,z,l)) && !Fragment(c);
+                        bool drawn=kept && !(fast?SampleHidden(levels,l,roofAbove):Hidden(x,z,levels,l,roofAbove));
                         bool large=c>=0 && c<sheetSize.Length && sheetSize[c]>=minPatch;
                         hash=(hash^(uint)BitConverter.SingleToInt32Bits(levels[l]))*Prime;
                         hash=(hash^(ulong)(local*8+(kept?1:0)+(drawn?2:0)+(large?4:0)))*Prime;
@@ -1185,6 +1189,36 @@ namespace SecondChance
             var levels=LevelsAt(x,z);
             for(int l=0;l<levels.Length;l++)
                 if(ComponentAt(x,z,l)==c && Math.Abs(levels[l]-own)<=MaxStep && Drawn(x,z,levels,l,roofAbove)) return true;
+            return false;
+        }
+        // Hidden() for the sample whose kept flags are in sampleKept.
+        private readonly bool[] sampleKept=new bool[16];private readonly int[] sampleSheet=new int[16];
+        // Kept flags and sheet ids of every level at one located sample, read
+        // straight from the node arrays (same bounds checks as Kept/SheetAt).
+        private bool LoadSample(Cell cell,int k,FloorLevels levels)
+        {
+            if(levels.Length>sampleKept.Length) return false;
+            int baseNode=cell.Base[k];
+            for(int l=0;l<levels.Length;l++)
+            {
+                int node=baseNode+l;
+                int comp=node<nodeComponent.Length?nodeComponent[node]:-1;
+                sampleKept[l]=comp>=0 && comp<componentKept.Length && componentKept[comp];
+                sampleSheet[l]=node<nodeSheet.Length?nodeSheet[node]:-1;
+            }
+            return true;
+        }
+        private bool SampleHidden(FloorLevels levels,int l,float roofAbove)
+        {
+            float h=levels[l];
+            if(h>roofAbove)
+                for(int k=0;k<levels.Length;k++) if(levels[k]<h && sampleKept[k]) return true;
+            if(float.IsNaN(PlayerY) || h<=PlayerY+CaveHeadroom) return false;
+            for(int k=0;k<levels.Length;k++)
+            {
+                float low=levels[k];
+                if(low<h-CaveSpan && h>low+8f && Math.Abs(PlayerY-low)<=CaveNear && sampleKept[k]) return true;
+            }
             return false;
         }
         private bool FloorBelow(int x,int z,FloorLevels levels,int l)
