@@ -49,14 +49,14 @@ namespace SecondChance
                     if (!_instance._floorGrid.HasCell(entry.Key.Item1, entry.Key.Item2)) continue;
                     float cx = entry.Key.Item1 * 12f + 6f - foot.x, cz = entry.Key.Item2 * 12f + 6f - foot.z;
                     if (cx * cx + cz * cz > (radius + 9f) * (radius + 9f)) continue;
-                    text.Append("cell ").Append(entry.Key.Item1).Append(' ').Append(entry.Key.Item2).Append(' ').Append(entry.Value.Length).Append('\n');
-                    foreach (var (a, b, c) in entry.Value)
+                    text.Append("cell ").Append(entry.Key.Item1).Append(' ').Append(entry.Key.Item2).Append(' ').Append(entry.Value.Count).Append('\n');
+                    foreach (var (a, b, c) in Faces(entry.Value))
                     {
                         text.Append(a.X.ToString("R", inv)).Append(' ').Append(a.Y.ToString("R", inv)).Append(' ').Append(a.Z.ToString("R", inv)).Append(' ')
                             .Append(b.X.ToString("R", inv)).Append(' ').Append(b.Y.ToString("R", inv)).Append(' ').Append(b.Z.ToString("R", inv)).Append(' ')
                             .Append(c.X.ToString("R", inv)).Append(' ').Append(c.Y.ToString("R", inv)).Append(' ').Append(c.Z.ToString("R", inv)).Append('\n');
                     }
-                    cellsWritten++; faces += entry.Value.Length;
+                    cellsWritten++; faces += entry.Value.Count;
                 }
                 string path = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_floor_dump.txt");
                 System.IO.File.WriteAllText(path, text.ToString());

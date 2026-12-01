@@ -101,7 +101,7 @@ namespace SecondChance
             // afterwards in small staged steps (a dense cell stalled ~100ms).
             _gridCellsSeen.Clear();
             _floorGrid.PlayerY = playerPosition.y;
-            var changed = new List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)>();
+            var changed = _gridChanged; changed.Clear();
             // Cells are chosen by centre distance, which left a 12m stair-step
             // edge at the rim (expanded view: radius 240m = the disc edge). Add
             // half a cell diagonal so every cell touching the circle is drawn and
@@ -116,15 +116,16 @@ namespace SecondChance
                 // cells whose faces actually changed.
                 ulong hash = FaceHash(faces);
                 if (_floorGrid.Unchanged(x, z, hash)) return;
-                var copy = new (P, P, P)[faces.Count]; int i = 0;
-                foreach (var f in Faces(faces)) copy[i++] = f;
-                changed.Add((x, z, hash, copy));
-                _gridSourceFaces[(x, z)] = copy; // For sc_dump_floor (no extra copy).
+                // The published list is never changed after publication, so it
+                // is kept as is (v0.7.86: a teleport copied ~1200 cells here, and
+                // the live GC pause kept landing in this phase).
+                changed.Add((x, z, hash, faces));
+                _gridSourceFaces[(x, z)] = faces; // For sc_dump_floor.
             }), 0))
                 yield return step;
             foreach (int step in Timed(SampleCells(changed), 1)) yield return step;
             // Cells that left the view radius leave the grid.
-            var stale = new List<(int, int)>();
+            var stale = _gridStale; stale.Clear();
             foreach (var key in _floorGrid.CellKeys) if (!_gridCellsSeen.Contains(key)) stale.Add(key);
             foreach (var key in stale) { _floorGrid.RemoveCell(key.Item1, key.Item2); _gridSourceFaces.Remove(key); }
             // 2) Pinholes, patches and islands across the whole view.
@@ -132,11 +133,13 @@ namespace SecondChance
             // 3) Smooth quads per cell; the renderer re-uploads only changed cells.
             foreach (int step in Timed(SubmitGridCells(playerPosition), 3)) yield return step;
         }
-        private IEnumerable<int> SampleCells(List<(int X, int Z, ulong Hash, (P, P, P)[] Faces)> changed)
+        private IEnumerable<int> SampleCells(List<(int X, int Z, ulong Hash, IReadOnlyList<NativeTerrainContours.Face> Faces)> changed)
         {
             foreach (var cell in changed)
-                foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, cell.Faces, cell.Hash)) yield return step;
+                foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, Faces(cell.Faces), cell.Hash)) yield return step;
         }
+        private readonly List<(int X, int Z, ulong Hash, IReadOnlyList<NativeTerrainContours.Face> Faces)> _gridChanged = new List<(int, int, ulong, IReadOnlyList<NativeTerrainContours.Face>)>();
+        private readonly List<(int, int)> _gridStale = new List<(int, int)>();
         // CPU per build phase, measured inside MoveNext only (frames between
         // slices excluded): publish, sample, analyse, faces, outline.
         // Index 5 is the outline chaining (one synchronous call). _gridStepWorstMs
@@ -251,7 +254,7 @@ namespace SecondChance
             }
             return hash;
         }
-        private readonly Dictionary<(int, int), (P, P, P)[]> _gridSourceFaces = new Dictionary<(int, int), (P, P, P)[]>();
+        private readonly Dictionary<(int, int), IReadOnlyList<NativeTerrainContours.Face>> _gridSourceFaces = new Dictionary<(int, int), IReadOnlyList<NativeTerrainContours.Face>>();
         private int _gridSubmitVersion = -1;
         private readonly Dictionary<(int, int), ulong> _gridSignatures = new Dictionary<(int, int), ulong>();
         private readonly Dictionary<(int, int), ulong> _gridSubmitted = new Dictionary<(int, int), ulong>();

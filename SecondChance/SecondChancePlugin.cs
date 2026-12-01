@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.85";
+        public const string PluginVersion = "0.7.86";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3115,9 +3115,13 @@ namespace SecondChance
         {
             AppendMinimapSurface(a,b,c,_minimapFallbackMaterial,0.012f);
         }
-        private void AppendMinimapSurface(Vector3 a,Vector3 b,Vector3 c,int material,float lower)
+        private void AppendMinimapSurface(Vector3 a,Vector3 b,Vector3 c,int material,float lower,bool wall=false)
         {
             Vector3 normal=Vector3.Cross(b-a,c-a).normalized;
+            // Grid walls (v0.7.86): the lit map shader left vertical faces almost
+            // unlit, so ledge walls drew near-black in the tilted view. Shade
+            // them as a slightly tilted floor of their own band instead.
+            if(wall) normal=(Vector3.up+0.4f*new Vector3(normal.x,0f,normal.z)).normalized;
             Vector3 offset=Vector3.down*lower;
             int start=_minimapVertices.Count;
             _minimapVertices.Add(ScaleWorldPoint(a)+offset);

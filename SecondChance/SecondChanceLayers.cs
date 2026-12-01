@@ -155,8 +155,8 @@ namespace SecondChance
                     var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
                     var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
                     int wallBand = MapElevation.Band((top + below) * 0.5f - playerPosition.y);
-                    AppendMinimapSurface(a, b, c, MapElevation.FillMaterial + wallBand, 0.02f);
-                    AppendMinimapSurface(a, c, d, MapElevation.FillMaterial + wallBand, 0.02f);
+                    AppendMinimapSurface(a, b, c, MapElevation.FillMaterial + wallBand, 0.02f, true);
+                    AppendMinimapSurface(a, c, d, MapElevation.FillMaterial + wallBand, 0.02f, true);
                     // Staged: live v0.7.72 drew 3337 walls in one go (21.6ms slice).
                     if ((++_gridWallQuads & 255) == 0) yield return 0;
                 }

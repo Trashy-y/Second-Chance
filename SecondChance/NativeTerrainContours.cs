@@ -342,7 +342,9 @@ namespace SecondChance
             // Match the renderer's cell-by-cell publication. Clearing here made
             // diagnostics report holes while the old complete GPU cells were
             // still correctly displayed during a staged rebuild.
-            var publishedCells=new HashSet<Vector2Int>();
+            // Reused scratch sets (v0.7.86: fewer per-build allocations, as the
+            // live GC pause kept landing in this phase).
+            var publishedCells=publishedCellsBuf;publishedCells.Clear();
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> append=(a,b,c)=>
                 displayCell.Add(new Face {A=new Vector3(a.X,a.Y,a.Z),B=new Vector3(b.X,b.Y,b.Z),C=new Vector3(c.X,c.Y,c.Z)});
             Action<TerrainContours.Point,TerrainContours.Point,TerrainContours.Point> collect=(a,b,c)=>
@@ -373,17 +375,22 @@ namespace SecondChance
                     cutaway.VisitClipped(face.A,face.B,face.C,key.X,key.Z,player.y,Ceiling(cell,player),collect);
                 }
                 if(visibleFloors.TryGetValue(cell,out var previous)) VisibleSurfaceCount-=previous.Count;
-                visibleFloors[cell]=new List<Face>(displayCell);
-                visitor(key.X,key.Z,displayCell);VisibleSurfaceCount+=displayCell.Count;
+                // The stored list is never changed after this (only replaced), so
+                // the visitor may keep it instead of copying it.
+                var stored=new List<Face>(displayCell);
+                visibleFloors[cell]=stored;
+                visitor(key.X,key.Z,stored);VisibleSurfaceCount+=stored.Count;
                 surfaceChunks.Acknowledge(key,faces);publishedCeiling[cell]=ceiling;
             }
-            var removedCells=new List<Vector2Int>();
+            var removedCells=removedCellsBuf;removedCells.Clear();
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
             foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);publishedCeiling.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
         // Set by the plugin in Grid style: FloorGrid hides roofs itself and keeps
         // retained cells, so unchanged publications need not be re-clipped.
         public bool RetainUnchanged;
+        private readonly HashSet<Vector2Int> publishedCellsBuf=new HashSet<Vector2Int>();
+        private readonly List<Vector2Int> removedCellsBuf=new List<Vector2Int>();
         // The consumer still holds this cell (a style switch or a cleared grid
         // must get every cell published again).
         public Func<int,int,bool> HasConsumerCell;
