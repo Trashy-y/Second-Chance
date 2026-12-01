@@ -933,17 +933,24 @@ namespace SecondChance
                         float h=levels[l];
                         for(int d=0;d<4;d++)
                         {
-                            int nx=x+StepDX[d],nz=z+StepDZ[d];
-                            var near=LevelsAt(nx,nz);
-                            float below=float.NaN;int belowLevel=-1;bool joined=false;
-                            for(int m=0;m<near.Length;m++)
+                            // Look outward up to StepReach samples (v0.7.93): live
+                            // v0.7.92 left thin black slivers where the next sample
+                            // was only cliff-face fragment or had no floor at all.
+                            float below=float.NaN;int belowLevel=-1,bx=0,bz=0;bool joined=false;
+                            for(int reach=1;reach<=StepReach && !joined && belowLevel<0;reach++)
                             {
-                                float g=near[m];
-                                if(g>=h-minDrop){if(g<=h+minDrop && Drawn(nx,nz,near,m,roofAbove)){joined=true;break;}continue;}
-                                if((float.IsNaN(below)||g>below) && Drawn(nx,nz,near,m,roofAbove)){below=g;belowLevel=m;}
+                                int nx=x+StepDX[d]*reach,nz=z+StepDZ[d]*reach;
+                                var near=LevelsAt(nx,nz);
+                                for(int m=0;m<near.Length;m++)
+                                {
+                                    float g=near[m];
+                                    if(g>h+minDrop || !Drawn(nx,nz,near,m,roofAbove) || Fragment(SheetAt(nx,nz,m))) continue;
+                                    if(g>=h-minDrop){joined=true;break;}
+                                    if(float.IsNaN(below)||g>below){below=g;belowLevel=m;bx=nx;bz=nz;}
+                                }
                             }
                             if(joined || belowLevel<0) continue;
-                            if(sameSheet && SheetAt(nx,nz,belowLevel)!=sheet) continue;
+                            if(sameSheet && SheetAt(bx,bz,belowLevel)!=sheet) continue;
                             // The edge between the two sample centres (x+0.5, z+0.5).
                             float ex=x+0.5f+StepDX[d]*0.5f,ez=z+0.5f+StepDZ[d]*0.5f;
                             float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
@@ -954,6 +961,7 @@ namespace SecondChance
             }
         }
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
+        private const int StepReach=6;
         private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
         public float PlayerY=float.NaN;
