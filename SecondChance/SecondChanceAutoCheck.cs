@@ -1,0 +1,305 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using RoR2;
+using UnityEngine;
+using UnityEngine.Networking;
+using Path = System.IO.Path;
+
+namespace SecondChance
+{
+    // Unattended live check (v0.7.87). Live checks used to be driven by
+    // screenshots and clicks, which was slow and needed the game in front.
+    // When BepInEx/sc_autocheck.txt exists at startup, its lines run as a
+    // script: start a solo run, move, switch map views, save the map camera's
+    // own RenderTexture as PNGs and log the timings, then quit. Nothing needs
+    // focus, so the game can run in a small window beside other apps.
+    // The file is renamed when read, so a normal launch afterwards is unaffected.
+    //
+    // Commands, one per line (# comments):
+    //   out <dir>              where results.txt and captures go
+    //   window <w> <h>         windowed at this size (not saved to settings)
+    //   mute                   master volume RTPC to 0 for this session only
+    //   start                  solo Classic run from the title screen
+    //   stage <scene>          sc_test_stage and wait for the new stage
+    //   god                    sc_test_god 1
+    //   tp <x> <y> <z>         sc_test_position
+    //   walk <dx> <dz> <secs>  walk in that direction (about 7 m/s)
+    //   flat 0|1  expanded 0|1 map view
+    //   wait <secs>            real seconds
+    //   capture <name>         map camera image to <out>/<name>.png
+    //   console <command...>   any console command
+    //   quit
+    internal static class AutoCheckScript
+    {
+        public static List<string[]> Parse(IEnumerable<string> lines)
+        {
+            var steps = new List<string[]>();
+            foreach (var raw in lines)
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#') continue;
+                steps.Add(line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries));
+            }
+            return steps;
+        }
+    }
+
+    public sealed partial class SecondChancePlugin
+    {
+        private string _autoCheckOut;
+        private StreamWriter _autoCheckLog;
+        private const float AutoCheckTimeout = 600f;
+
+        private void StartAutoCheck()
+        {
+            string file = Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_autocheck.txt");
+            if (!File.Exists(file)) return;
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(file);
+                File.Copy(file, file + ".last", true);
+                File.Delete(file);
+            }
+            catch (Exception e) { Logger.LogWarning("[AUTOCHECK] cannot read script: " + e.Message); return; }
+            Application.runInBackground = true;
+            StartCoroutine(RunAutoCheck(AutoCheckScript.Parse(lines)));
+        }
+
+        private void AutoLog(string text)
+        {
+            string line = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + text;
+            Logger.LogInfo("[AUTOCHECK] " + text);
+            try { _autoCheckLog?.WriteLine(line); _autoCheckLog?.Flush(); } catch { }
+        }
+
+        private void OnAutoCheckLogMessage(string message, string stack, LogType type)
+        {
+            if (message == null || _autoCheckLog == null) return;
+            if (message.StartsWith("[MINIMAP]") || type == LogType.Exception)
+                try { _autoCheckLog.WriteLine(message); _autoCheckLog.Flush(); } catch { }
+        }
+
+        private IEnumerator RunAutoCheck(List<string[]> steps)
+        {
+            float started = Time.realtimeSinceStartup;
+            // The title screen must be up before console commands do anything.
+            while (SceneCatalog.mostRecentSceneDef == null || SceneCatalog.mostRecentSceneDef.cachedName != "title")
+            {
+                Application.runInBackground = true;
+                yield return null;
+                if (Time.realtimeSinceStartup - started > 180f) { Logger.LogWarning("[AUTOCHECK] title screen never loaded"); yield break; }
+            }
+            yield return new WaitForSecondsRealtime(3f);
+            Application.logMessageReceived += OnAutoCheckLogMessage;
+            bool failed = false;
+            foreach (var step in steps)
+            {
+                // Unity pauses an unfocused game unless this stays on.
+                Application.runInBackground = true;
+                if (Time.realtimeSinceStartup - started > AutoCheckTimeout) { AutoLog("TIMEOUT"); failed = true; break; }
+                AutoLog("> " + string.Join(" ", step));
+                // Nested waits are stepped here, not handed to Unity, so their
+                // exceptions (timeouts) reach this loop instead of stalling it.
+                var stack = new Stack<IEnumerator>();
+                stack.Push(AutoCheckStep(step));
+                while (stack.Count > 0)
+                {
+                    bool more;
+                    try { more = stack.Peek().MoveNext(); }
+                    catch (Exception e) { AutoLog("FAILED " + e.GetType().Name + ": " + e.Message); failed = true; break; }
+                    if (!more) { stack.Pop(); continue; }
+                    if (stack.Peek().Current is IEnumerator nested) { stack.Push(nested); continue; }
+                    yield return stack.Peek().Current;
+                    HoldGod();
+                    if (Time.realtimeSinceStartup - started > AutoCheckTimeout) { AutoLog("TIMEOUT"); failed = true; break; }
+                }
+                if (failed) break;
+            }
+            AutoLog(failed ? "RESULT failed" : "RESULT done");
+            Application.logMessageReceived -= OnAutoCheckLogMessage;
+            try { _autoCheckLog?.Dispose(); } catch { }
+            _autoCheckLog = null;
+            // A failed script still quits, so an unattended launch never lingers.
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        private IEnumerator AutoCheckStep(string[] step)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            float F(int i) => float.Parse(step[i], NumberStyles.Float, inv);
+            switch (step[0].ToLowerInvariant())
+            {
+                case "out":
+                    _autoCheckOut = string.Join(" ", step, 1, step.Length - 1);
+                    Directory.CreateDirectory(_autoCheckOut);
+                    _autoCheckLog = new StreamWriter(Path.Combine(_autoCheckOut, "results.txt"), false);
+                    AutoLog("version " + Info.Metadata.Version);
+                    break;
+                case "window":
+                    Screen.SetResolution((int)F(1), (int)F(2), FullScreenMode.Windowed);
+                    break;
+                case "mute":
+                    MuteForSession();
+                    break;
+                case "wait":
+                    yield return new WaitForSecondsRealtime(F(1));
+                    break;
+                case "start":
+                    Submit("transition_command \"gamemode ClassicRun; host 0;\"");
+                    yield return Until(() => PreGameController.instance, 60f, "pregame");
+                    yield return new WaitForSecondsRealtime(2f);
+                    Submit("pregame_start_run");
+                    yield return Until(() => Run.instance && LocalBody(), 120f, "run start");
+                    yield return LeavePod();
+                    break;
+                case "stage":
+                    Submit("sc_test_stage " + step[1]);
+                    yield return Until(() => SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == step[1] && LocalBody(), 120f, "stage " + step[1]);
+                    yield return LeavePod();
+                    break;
+                case "god":
+                    // Held every frame from here on (the v0.7.86 manual check saw
+                    // sc_test_god report False and the survivor died twice).
+                    _autoCheckGod = true;
+                    HoldGod();
+                    break;
+                case "tp":
+                    Submit("sc_test_position " + step[1] + " " + step[2] + " " + step[3]);
+                    yield return null;
+                    break;
+                case "walk":
+                {
+                    float dx = F(1), dz = F(2), seconds = F(3);
+                    float length = Mathf.Sqrt(dx * dx + dz * dz);
+                    var direction = length > 0 ? new Vector3(dx / length, 0, dz / length) : Vector3.zero;
+                    float until = Time.realtimeSinceStartup + seconds;
+                    while (Time.realtimeSinceStartup < until)
+                    {
+                        var body = LocalBody();
+                        if (body && body.characterMotor) body.characterMotor.rootMotion += direction * 7f * Time.deltaTime;
+                        yield return null;
+                    }
+                    break;
+                }
+                case "flat":
+                    _minimapFlatView.Value = step[1] == "1";
+                    RefreshMinimapView();
+                    break;
+                case "expanded":
+                {
+                    var body = LocalBody();
+                    if (body) SetMinimapView(step[1] == "1", body.footPosition);
+                    break;
+                }
+                case "capture":
+                    yield return new WaitForEndOfFrame();
+                    CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1] + ".png"));
+                    break;
+                case "console":
+                    Submit(string.Join(" ", step, 1, step.Length - 1));
+                    yield return null;
+                    break;
+                case "quit":
+                    break;
+                default:
+                    throw new InvalidOperationException("unknown command " + step[0]);
+            }
+        }
+
+        private void RefreshMinimapView()
+        {
+            UpdateMinimapCameraView();
+            _minimapRenderGate.Invalidate();
+            var body = LocalBody();
+            if (body) RebuildMinimapMesh(body.footPosition);
+        }
+
+        private bool _autoCheckGod;
+        private void HoldGod()
+        {
+            if (!_autoCheckGod || !NetworkServer.active || !Run.instance || Run.instance.participatingPlayerCount != 1) return;
+            var body = LocalBody();
+            if (body && body.healthComponent && !body.healthComponent.godMode) body.healthComponent.godMode = true;
+        }
+
+        private static CharacterBody LocalBody() => LocalUserManager.GetFirstLocalUser()?.cachedBody;
+
+        private static void Submit(string command)
+        {
+            var user = LocalUserManager.GetFirstLocalUser()?.currentNetworkUser;
+            RoR2.Console.instance.SubmitCmd(user, command, false);
+        }
+
+        private IEnumerator Until(Func<bool> condition, float seconds, string what)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            while (!condition())
+            {
+                if (Time.realtimeSinceStartup > until) throw new TimeoutException("waiting for " + what);
+                yield return null;
+            }
+        }
+
+        // The survivor starts inside the drop pod, where teleports do nothing.
+        private IEnumerator LeavePod()
+        {
+            float until = Time.realtimeSinceStartup + 20f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                var body = LocalBody();
+                VehicleSeat seat = null;
+                if (body && NetworkServer.active)
+                    foreach (var candidate in FindObjectsOfType<VehicleSeat>())
+                        if (candidate.currentPassengerBody == body) { seat = candidate; break; }
+                if (body && !seat) break;
+                // The pod only opens once it has landed; keep trying.
+                if (seat) { try { seat.EjectPassenger(body.gameObject); } catch { } }
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+            yield return new WaitForSecondsRealtime(2f);
+        }
+
+        // Session-only mute: sets Wwise's master volume parameter directly and
+        // leaves the saved volume setting alone.
+        private void MuteForSession()
+        {
+            try
+            {
+                var engine = Type.GetType("AkSoundEngine, AK.Wwise.Unity.API");
+                var set = engine?.GetMethod("SetRTPCValue", new[] { typeof(string), typeof(float) });
+                set?.Invoke(null, new object[] { "Volume_Master", 0f });
+                AutoLog(set != null ? "muted" : "mute unavailable");
+            }
+            catch (Exception e) { AutoLog("mute failed " + e.Message); }
+        }
+
+        private void CaptureMinimap(string path)
+        {
+            if (!_minimapTexture || !_minimapCamera) { AutoLog("capture skipped: no map camera"); return; }
+            RenderTexture previous = RenderTexture.active;
+            Texture2D capture = null;
+            try
+            {
+                _minimapCamera.Render();
+                RenderTexture.active = _minimapTexture;
+                capture = new Texture2D(_minimapTexture.width, _minimapTexture.height, TextureFormat.RGB24, false);
+                capture.ReadPixels(new Rect(0, 0, capture.width, capture.height), 0, 0);
+                capture.Apply();
+                File.WriteAllBytes(path, capture.EncodeToPNG());
+                var body = LocalBody();
+                AutoLog("captured " + Path.GetFileName(path) + (body ? " at " + body.footPosition.ToString("F2") : "") +
+                    " flat " + _minimapFlatView.Value + " expanded " + _minimapExpanded);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (capture) Destroy(capture);
+            }
+        }
+    }
+}

@@ -1,0 +1,87 @@
+# Unattended Second Chance live check (v0.7.87+).
+# Runs the game in a small window on the right half of the screen, without
+# taking focus, executes a sc_autocheck script inside the mod, then restores
+# the saves, RunSeed and Unity's screen settings exactly as they were.
+#   .\run-autocheck.ps1 -Script checks\arch.txt -Out ..\Verification\v0787
+param(
+    [Parameter(Mandatory)] [string] $Script,
+    [Parameter(Mandatory)] [string] $Out,
+    [int] $Width = 1280, [int] $Height = 720,
+    [ValidateSet('right', 'left')] [string] $Side = 'right',
+    [int] $TimeoutMinutes = 12
+)
+$ErrorActionPreference = 'Stop'
+$game = 'C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2.exe'
+$profile = 'C:\Users\evolu\AppData\Roaming\Thunderstore Mod Manager\DataFolder\RiskOfRain2\profiles\SecondChance-ContourTest\BepInEx'
+$saves = 'C:\Users\evolu\Documents\Codex\2026-10-28\i-m-continuing-development-of-my\work\contour-game-profile\saves\ProperSave\Saves'
+$cfg = Join-Path $profile 'config\com.secondchance.ror2.cfg'
+$screenKey = 'HKCU\Software\Hopoo Games, LLC\Risk of Rain 2'
+
+if (Get-Process -Name 'Risk of Rain 2' -ErrorAction SilentlyContinue) { throw 'GAME RUNNING' }
+$Out = [IO.Path]::GetFullPath($Out)
+New-Item -ItemType Directory -Force $Out | Out-Null
+
+# 1) Back up everything the run can change.
+$backup = Join-Path $Out 'saves-backup'
+New-Item -ItemType Directory -Force $backup | Out-Null
+$before = @{}
+Get-ChildItem $saves -File | ForEach-Object { Copy-Item $_.FullName $backup -Force; $before[$_.Name] = (Get-FileHash $_.FullName).Hash }
+$cfgBefore = [IO.File]::ReadAllText($cfg)
+Copy-Item $cfg (Join-Path $backup 'com.secondchance.ror2.cfg') -Force
+$regFile = Join-Path $backup 'screen-settings.reg'
+reg export $screenKey $regFile /y | Out-Null
+
+# 2) Hand the script to the mod (it renames the file once read).
+$lines = @("out $Out") + (Get-Content $Script)
+Set-Content -Path (Join-Path $profile 'sc_autocheck.txt') -Value $lines -Encoding UTF8
+
+# 3) Launch minimized, then place the window beside the user's apps without activating it.
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Win {
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, uint flags);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+}
+'@
+Add-Type -AssemblyName System.Windows.Forms
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$x = if ($Side -eq 'right') { $area.X + $area.Width - $Width } else { $area.X }
+$y = $area.Y + [Math]::Max(0, [int](($area.Height - $Height) / 2))
+$preloader = Join-Path $profile 'core\BepInEx.Preloader.dll'
+$started = Get-Date
+$proc = Start-Process -FilePath $game -WindowStyle Minimized -PassThru -ArgumentList @(
+    '--doorstop-enabled', 'true', '--doorstop-target-assembly', "`"$preloader`"",
+    '-screen-fullscreen', '0', '-screen-width', "$Width", '-screen-height', "$Height")
+$placed = 0
+$deadline = $started.AddMinutes($TimeoutMinutes)
+while (-not $proc.HasExited) {
+    if ((Get-Date) -gt $deadline) { "TIMEOUT: stopping the game"; Stop-Process -Id $proc.Id -Force; break }
+    $running = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
+    # Unity resizes the window a few times while loading; keep re-placing it
+    # for the first two minutes. 0x0010 = no activate, 0x0040 = show.
+    if ($running -and $running.MainWindowHandle -ne 0 -and ((Get-Date) - $started).TotalSeconds -lt 120) {
+        [Win]::ShowWindow($running.MainWindowHandle, 4) | Out-Null   # SW_SHOWNOACTIVATE
+        [Win]::SetWindowPos($running.MainWindowHandle, [IntPtr]::Zero, $x, $y, $Width, $Height, 0x0010 -bor 0x0040) | Out-Null
+        $placed++
+    }
+    Start-Sleep -Seconds 2
+    $proc.Refresh()
+}
+"game exited after $([int]((Get-Date) - $started).TotalSeconds)s (window placed $placed times)"
+
+# 4) Restore and verify.
+Start-Sleep -Seconds 2
+foreach ($name in $before.Keys) { Copy-Item (Join-Path $backup $name) $saves -Force }
+Get-ChildItem $saves -File | Where-Object { -not $before.ContainsKey($_.Name) } | ForEach-Object {
+    Move-Item $_.FullName (Join-Path $Out ("new-save-" + $_.Name)) -Force }
+$ok = $true
+foreach ($name in $before.Keys) {
+    $hash = (Get-FileHash (Join-Path $saves $name)).Hash
+    if ($hash -ne $before[$name]) { $ok = $false; "SAVE MISMATCH $name" }
+}
+[IO.File]::WriteAllText($cfg, $cfgBefore)
+reg import $regFile 2>$null
+"saves restored: $ok; config and screen settings restored"
+Remove-Item (Join-Path $profile 'sc_autocheck.txt') -ErrorAction SilentlyContinue
+$results = Join-Path $Out 'results.txt'
+if (Test-Path $results) { Get-Content $results } else { 'NO RESULTS (the script did not start; see BepInEx\LogOutput.log)' }

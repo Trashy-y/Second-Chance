@@ -1,0 +1,27 @@
+# Titanic Plains arch: tilted ledge walls, flat view, expanded view, teleport GC.
+window 1280 720
+mute
+start
+god
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+flat 0
+expanded 0
+wait 3
+capture arch-tilted
+flat 1
+wait 3
+capture arch-flat
+flat 0
+expanded 1
+wait 8
+capture plains-expanded-tilted
+tp 172 -150 -133
+wait 10
+walk 1 0 15
+walk 0 1 15
+console sc_map_style
+wait 1
+capture plains-expanded-after-walk
+quit
