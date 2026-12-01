@@ -104,6 +104,7 @@ namespace SecondChance
             int drawn = 0;
             float r2 = visibleRadius * visibleRadius;
             _gridWallQuads = 0;
+            int wallSearches = 0;
             _gridWallLog.Clear();
             _minimapBuildStage = "grid ribbons+walls";
             foreach (var line in _gridOutlineLines)
@@ -157,6 +158,9 @@ namespace SecondChance
                     // Look 1m out first, then further (v0.7.85): steep rock faces are
                     // not floor, so on Titanic Plains the ground lay several metres
                     // from a 25m ledge edge and the tilted view showed black gaps.
+                    // Edges with no floor below still cost up to 40 lookups; they
+                    // skipped the yield and made a 53ms step on Siren's Call (v0.7.105).
+                    if ((++wallSearches & 127) == 0) yield return 0;
                     float below = float.NaN;
                     for (int reach = 1; reach <= WallReach && float.IsNaN(below); reach++)
                     {

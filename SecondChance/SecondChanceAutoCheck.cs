@@ -229,9 +229,21 @@ namespace SecondChance
                     float until = Time.realtimeSinceStartup + (step.Length > 1 ? F(1) : 60f);
                     string last = null; int seenBuild = _minimapBuildsCompleted, stable = 0;
                     float secondBuild = float.NaN; var builds = new System.Text.StringBuilder();
+                    // What ReadyForTerrain waits on, once a second until the first
+                    // build: meshes/index pending/surface cells/waiting (v0.7.105).
+                    var waits = new System.Text.StringBuilder(); float nextWait = 0f;
                     while (Time.realtimeSinceStartup < until && stable < 2)
                     {
                         yield return null;
+                        if (_minimapBuildsCompleted == _autoMarkBuilds && Time.realtimeSinceStartup >= nextWait)
+                        {
+                            nextWait = Time.realtimeSinceStartup + 1f;
+                            var n = _nativeTerrainContours;
+                            waits.Append(' ').Append((Time.realtimeSinceStartup - _autoMarkTime).ToString("F0", inv)).Append("s:")
+                                .Append(n.PendingMeshes).Append('/').Append(n.SurfaceIndexPending ? 1 : 0).Append('/')
+                                .Append(n.PendingSurfaceCells).Append('/').Append(n.SurfaceCacheWaiting ? 1 : 0)
+                                .Append(_minimapBuild != null ? "b" : "").Append(_minimapMeshDirty ? "d" : "");
+                        }
                         if (_minimapBuildsCompleted == seenBuild) continue;
                         seenBuild = _minimapBuildsCompleted;
                         if (_minimapBuildsCompleted >= _autoMarkBuilds + 2 && float.IsNaN(secondBuild)) secondBuild = Time.realtimeSinceStartup - _autoMarkTime;
@@ -242,6 +254,7 @@ namespace SecondChance
                         stable = now == last ? stable + 1 : 0; last = now;
                     }
                     AutoLog("builds after mark:" + builds + " | second build done " + secondBuild.ToString("F1", inv) + "s");
+                    AutoLog("waiting (meshes/index/cells/waiting, b=building d=dirty):" + waits);
                     float seconds = Time.realtimeSinceStartup - _autoMarkTime;
                     int frames = Time.frameCount - _autoMarkFrame;
                     double total = 0; foreach (var v in _minimapStageCpu.Values) total += v;
