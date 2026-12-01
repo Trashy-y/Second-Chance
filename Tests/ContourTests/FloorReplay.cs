@@ -83,6 +83,33 @@ static class FloorReplay
         }
         var edge=new List<(P A,P B)>();grid.Outline(edge,roof,40);
         var seg=new StringBuilder();foreach(var s in edge)seg.AppendLine(string.Format(inv,"{0} {1} {2} {3}",s.A.X,s.A.Z,s.B.X,s.B.Z));
+        // Walls exactly as AppendGridOutline places them (chained lines, 6m
+        // search). walls.txt: x z topDy belowDy|none, for edges within WALLR m.
+        {
+            var chained=new List<List<P>>();FloorGrid.Chain(edge,chained,6f);
+            float wallR=float.Parse(Environment.GetEnvironmentVariable("WALLR")??"40",inv);
+            var walls=new StringBuilder();int made=0,missing=0,missingHigh=0;
+            foreach(var line in chained)
+                for(int i=1;i<line.Count;i++)
+                {
+                    var p=line[i-1];var q=line[i];
+                    float mx=(p.X+q.X)*0.5f,mz=(p.Z+q.Z)*0.5f;
+                    if((mx-px)*(mx-px)+(mz-pz)*(mz-pz)>wallR*wallR) continue;
+                    float ex=q.X-p.X,ez=q.Z-p.Z,length=(float)Math.Sqrt(ex*ex+ez*ez);if(length<1e-3f) continue;
+                    float nx=-ez/length,nz=ex/length,topY=Math.Min(p.Y,q.Y);
+                    float below=float.NaN;
+                    for(int reach=1;reach<=6&&float.IsNaN(below);reach++)
+                    {
+                        below=grid.DrawnBelow(mx+nx*reach,mz+nz*reach,topY,1.5f,roof);
+                        float other=grid.DrawnBelow(mx-nx*reach,mz-nz*reach,topY,1.5f,roof);
+                        if(float.IsNaN(below)||!float.IsNaN(other)&&other>below) below=other;
+                    }
+                    if(float.IsNaN(below)){missing++;if(topY-py>3f) missingHigh++;}else made++;
+                    walls.AppendLine(string.Format(inv,"{0:F1} {1:F1} {2:F1} {3}",mx,mz,topY-py,float.IsNaN(below)?"none":(below-py).ToString("F1",inv)));
+                }
+            File.WriteAllText(Path.Combine(outDir,"walls.txt"),walls.ToString());
+            Console.WriteLine($"walls within {wallR}m: {made} made, {missing} without a floor below ({missingHigh} of them more than 3m above the player)");
+        }
         var samples=new StringBuilder();
         foreach(var (cx,cz) in cells)
             for(int i=0;i<12;i++)for(int j=0;j<12;j++)

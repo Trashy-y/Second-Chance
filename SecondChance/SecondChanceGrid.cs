@@ -76,6 +76,19 @@ namespace SecondChance
             }
             Debug.Log("[MINIMAP] Edge rules thin " + (g.KeepThin ? "on" : "off") + " rescue " + (g.Rescue ? "on" : "off"));
         }
+        // Diagnostics (v0.7.88): tells "walls drawn but dark" from "no walls" in
+        // the tilted view's black patches. 0 hides walls, 1 normal, 2 draws them
+        // in the bright outline colour of their band.
+        private static int _gridWallMode = 1;
+        [ConCommand(commandName = "sc_map_walls", flags = ConVarFlags.SenderMustBeServer,
+            helpText = "Diagnostics: sc_map_walls 0|1|2 hides, draws or highlights the ledge walls.")]
+        private static void CCMapWalls(ConCommandArgs args)
+        {
+            if (_instance == null) return;
+            if (args.Count == 1 && int.TryParse(args[0], out int mode)) _gridWallMode = mode;
+            _instance._gridOutlineKey = (-1, 0f); _instance._minimapMeshDirty = true; _instance._minimapSceneVersion++;
+            Debug.Log("[MINIMAP] Walls mode " + _gridWallMode);
+        }
         [ConCommand(commandName = "sc_map_style", flags = ConVarFlags.SenderMustBeServer,
             helpText = "Minimap floor drawing: sc_map_style grid|triangles (saved to config). No argument reports status.")]
         private static void CCMapStyle(ConCommandArgs args)

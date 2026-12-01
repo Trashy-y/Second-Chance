@@ -132,7 +132,7 @@ namespace SecondChance
                 }
                 // Walls from this edge down to the floor below it, so the tilted
                 // view shows a cliff instead of the black background.
-                for (int i = 1; i < line.Count; i++)
+                for (int i = 1; i < line.Count && _gridWallMode != 0; i++)
                 {
                     var p = line[i - 1]; var q = line[i];
                     float mx = (p.X + q.X) * 0.5f, mz = (p.Z + q.Z) * 0.5f;
@@ -155,8 +155,9 @@ namespace SecondChance
                     var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
                     var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
                     int wallBand = MapElevation.Band((top + below) * 0.5f - playerPosition.y);
-                    AppendMinimapSurface(a, b, c, MapElevation.FillMaterial + wallBand, 0.02f, true);
-                    AppendMinimapSurface(a, c, d, MapElevation.FillMaterial + wallBand, 0.02f, true);
+                    int wallMaterial = (_gridWallMode == 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
+                    AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
+                    AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
                     // Staged: live v0.7.72 drew 3337 walls in one go (21.6ms slice).
                     if ((++_gridWallQuads & 255) == 0) yield return 0;
                 }

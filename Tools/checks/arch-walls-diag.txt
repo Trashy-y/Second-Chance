@@ -1,0 +1,21 @@
+# Titanic Plains arch: are the tilted view's black patches walls drawn dark, or no walls?
+window 1280 720
+mute
+start
+god
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+flat 0
+expanded 0
+wait 2
+capture walls-normal
+console sc_map_walls 0
+wait 4
+capture walls-hidden
+console sc_map_walls 2
+wait 4
+capture walls-bright
+console sc_map_walls 1
+console sc_map_style
+quit
