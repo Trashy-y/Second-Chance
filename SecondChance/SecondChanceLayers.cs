@@ -86,7 +86,7 @@ namespace SecondChance
                 _minimapBuildStage = "grid chain";
                 foreach (int step in Timed(FloorGrid.ChainSteps(_gridOutline, _gridOutlineLines, GridOutlineMinLength), 5)) yield return step;
                 _minimapBuildStage = "grid step walls";
-                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false)) yield return step;
+                foreach (int step in _floorGrid.StepWallSteps(_gridStepWalls, roof, StepWallMinDrop, false, true)) yield return step;
                 _gridOutlineKey = key;
                 yield return 0;
             }
@@ -170,11 +170,14 @@ namespace SecondChance
             // Cliffs inside one floor patch (a ramp joins top and ground), which
             // no outline edge marks (v0.7.92: Titanic Plains rock tops).
             int stepWalls = 0;
+            // Floors are published a little past the visible radius; the skirts
+            // at their rim must draw too.
+            float stepR = visibleRadius + 12f, stepR2 = stepR * stepR;
             for (int i = 0; i < _gridStepWalls.Count && _gridWallMode != 0; i++)
             {
                 var s = _gridStepWalls[i];
                 float dx = (s.A.X + s.B.X) * 0.5f - playerPosition.x, dz = (s.A.Z + s.B.Z) * 0.5f - playerPosition.z;
-                if (dx * dx + dz * dz > r2) continue;
+                if (dx * dx + dz * dz > stepR2) continue;
                 var a = new Vector3(s.A.X, s.A.Y, s.A.Z); var b = new Vector3(s.B.X, s.B.Y, s.B.Z);
                 var c = new Vector3(s.B.X, s.Below, s.B.Z); var d = new Vector3(s.A.X, s.Below, s.A.Z);
                 int wallBand = MapElevation.Band((s.A.Y + s.Below) * 0.5f - playerPosition.y);

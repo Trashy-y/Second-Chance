@@ -1,0 +1,52 @@
+# Tour of stages: tilted and flat captures at each spawn, then frame timings.
+window 1280 720
+mute
+start
+god
+stage blackbeach
+wait 12
+expanded 0
+flat 0
+capture blackbeach-tilted
+flat 1
+wait 3
+capture blackbeach-flat
+flat 0
+stage foggyswamp
+wait 12
+capture foggyswamp-tilted
+flat 1
+wait 3
+capture foggyswamp-flat
+flat 0
+stage frozenwall
+wait 12
+capture frozenwall-tilted
+flat 1
+wait 3
+capture frozenwall-flat
+flat 0
+stage dampcavesimple
+wait 12
+capture dampcave-tilted
+flat 1
+wait 3
+capture dampcave-flat
+flat 0
+stage shipgraveyard
+wait 8
+wait 12
+capture shipgraveyard-tilted
+flat 1
+wait 3
+capture shipgraveyard-flat
+flat 0
+stage skymeadow
+wait 12
+capture skymeadow-tilted
+flat 1
+wait 3
+capture skymeadow-flat
+flat 0
+console sc_map_style
+quit

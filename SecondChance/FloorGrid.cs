@@ -915,7 +915,7 @@ namespace SecondChance
         // tilted view showed the black background under the rock. Each entry
         // is the shared sample edge (A,B at the top height) and the drawn
         // floor height below it. sameSheet: only drops inside one sheet.
-        public IEnumerable<int> StepWallSteps(List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet)
+        public IEnumerable<int> StepWallSteps(List<(P A,P B,float Below)> output,float roofAbove,float minDrop,bool sameSheet,bool skirts=false)
         {
             output.Clear();int work=0;
             foreach(var key in new List<(int X,int Z)>(cells.Keys))
@@ -936,10 +936,11 @@ namespace SecondChance
                             // Look outward up to StepReach samples (v0.7.93): live
                             // v0.7.92 left thin black slivers where the next sample
                             // was only cliff-face fragment or had no floor at all.
-                            float below=float.NaN;int belowLevel=-1,bx=0,bz=0;bool joined=false;
+                            float below=float.NaN;int belowLevel=-1,bx=0,bz=0;bool joined=false,unknown=false;
                             for(int reach=1;reach<=StepReach && !joined && belowLevel<0;reach++)
                             {
                                 int nx=x+StepDX[d]*reach,nz=z+StepDZ[d]*reach;
+                                if(!Locate(nx,nz,out _,out _)){unknown=true;break;}
                                 var near=LevelsAt(nx,nz);
                                 for(int m=0;m<near.Length;m++)
                                 {
@@ -949,20 +950,35 @@ namespace SecondChance
                                     if(float.IsNaN(below)||g>below){below=g;belowLevel=m;bx=nx;bz=nz;}
                                 }
                             }
-                            if(joined || belowLevel<0) continue;
+                            if(joined) continue;
+                            if(belowLevel<0)
+                            {
+                                // Skirt (v0.7.96): at the edge of the loaded area the
+                                // tilted view showed black under raised ground (Distant
+                                // Roost, Rallypoint). Drop to 30m under the survivor.
+                                if(!unknown || !skirts) continue;
+                                below=Math.Min(h-SkirtMin,(float.IsNaN(PlayerY)?h:PlayerY)-SkirtDepth);
+                                AddStep(output,x,z,d,h,below);
+                                continue;
+                            }
                             // Drops to another sheet are mostly outline-walled already;
                             // step walls only close the seams there (v0.7.94), and not
                             // for huge drops: the arch top 146m up drew tall streaks.
                             if(SheetAt(bx,bz,belowLevel)!=sheet && (sameSheet || h-below>OtherSheetMaxDrop)) continue;
-                            // The edge between the two sample centres (x+0.5, z+0.5).
-                            float ex=x+0.5f+StepDX[d]*0.5f,ez=z+0.5f+StepDZ[d]*0.5f;
-                            float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
-                            output.Add((new P(ex-sx,h,ez-sz),new P(ex+sx,h,ez+sz),below));
+                            AddStep(output,x,z,d,h,below);
                         }
                     }
                 }
             }
         }
+        // The edge between the two sample centres (x+0.5, z+0.5).
+        private static void AddStep(List<(P A,P B,float Below)> output,int x,int z,int d,float h,float below)
+        {
+            float ex=x+0.5f+StepDX[d]*0.5f,ez=z+0.5f+StepDZ[d]*0.5f;
+            float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
+            output.Add((new P(ex-sx,h,ez-sz),new P(ex+sx,h,ez+sz),below));
+        }
+        public const float SkirtMin=4f,SkirtDepth=30f;
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
         private const int StepReach=6;
         public const float OtherSheetMaxDrop=40f;
