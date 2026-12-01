@@ -254,7 +254,7 @@ namespace SecondChance
                         stable = now == last ? stable + 1 : 0; last = now;
                     }
                     AutoLog("builds after mark:" + builds + " | second build done " + secondBuild.ToString("F1", inv) + "s");
-                    AutoLog("waiting (meshes/index/cells/waiting, b=building d=dirty):" + waits);
+                    AutoLog("waiting (meshes/index/cells/waiting, b=building d=dirty):" + waits + " | surface index " + _nativeTerrainContours.SurfaceIndexStats);
                     float seconds = Time.realtimeSinceStartup - _autoMarkTime;
                     int frames = Time.frameCount - _autoMarkFrame;
                     double total = 0; foreach (var v in _minimapStageCpu.Values) total += v;

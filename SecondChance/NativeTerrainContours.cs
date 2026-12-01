@@ -62,6 +62,7 @@ namespace SecondChance
         public int PublishedSurfaceEvictions=>surfaceChunks.PublishedEvictions;
         public int PendingSurfaceCells=>surfaceChunks.PendingCells;
         public bool SurfaceIndexPending=>surfaceChunks.IndexPending;
+        public string SurfaceIndexStats=>surfaceChunks.FullRebuilds+" rebuilds "+surfaceChunks.Appends+" appends";
         public bool SurfaceCacheWaiting=>surfaceChunks.WaitingForPublication;
         public int ExploredCells=>exploration.Count;
         private bool Known(int x,int z)=>sweepDiscoveryEnabled?radarDiscovery.Contains(x,z):exploration.Contains(x,z);

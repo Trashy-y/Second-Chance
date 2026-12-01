@@ -182,6 +182,19 @@ class Program
         float CellArea(IReadOnlyList<SurfaceChunkCache.Face> faces)=>faces.Sum(f=>Math.Abs((f.B.X-f.A.X)*(f.C.Z-f.A.Z)-(f.B.Z-f.A.Z)*(f.C.X-f.A.X))*0.5f);
         Check(Math.Abs(CellArea(chunks.Get((0,0)))-144)<0.001f && Math.Abs(CellArea(chunks.Get((1,0)))-144)<0.001f,
             "adjoining completed chunks retain every square metre across their common seam");
+        {
+            // v0.7.106: appended sources re-clip only the cells they overlap.
+            var appendCache=new SurfaceChunkCache();
+            var first=new List<IReadOnlyList<SurfaceChunkCache.Face>>{square};
+            appendCache.SetSources(first);appendCache.Request(new[]{(0,0),(1,0),(2,0)});while(appendCache.HasPending) appendCache.Advance(64);
+            var keptRight=appendCache.Get((1,0));
+            var patch=new List<SurfaceChunkCache.Face>{new(new(1,5,1),new(4,5,1),new(1,5,4)),new(new(25,5,1),new(28,5,1),new(25,5,4))};
+            appendCache.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>>{square,patch});
+            Check(appendCache.IndexPending && appendCache.FullRebuilds==1 && appendCache.Appends==1,"an appended source extends the index instead of rebuilding it");
+            appendCache.Request(new[]{(0,0),(1,0),(2,0)});while(appendCache.HasPending) appendCache.Advance(64);
+            Check(appendCache.Get((0,0)).Any(f=>f.A.Y==5) && appendCache.Get((2,0)).Any(f=>f.A.Y==5) && ReferenceEquals(keptRight,appendCache.Get((1,0))),
+                "appended faces reach the cells they overlap; untouched cells keep their geometry");
+        }
         var previousChunk=chunks.Get((0,0));
         var raised=square.Select(f=>new SurfaceChunkCache.Face(new(f.A.X,12,f.A.Z),new(f.B.X,12,f.B.Z),new(f.C.X,12,f.C.Z))).ToList();
         chunks.SetSources(new List<IReadOnlyList<SurfaceChunkCache.Face>> {raised});chunks.Request(new[]{(0,0)});chunks.Advance(1);

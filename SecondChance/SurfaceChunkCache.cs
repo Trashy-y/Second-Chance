@@ -27,34 +27,66 @@ namespace SecondChance
         public int StoredFaces=>storedFaces;
         public int PublishedEvictions=>publishedEvictions.Count;
         public int PendingCells=>pending.Count+(staging==null?0:1);
-        public bool IndexPending=>buildingIndex!=null;
+        public bool IndexPending=>buildingIndex!=null || appending;
         public bool WaitingForPublication=>OverBudget;
-        public bool HasPending=>buildingIndex!=null || staging!=null || pending.Count>0;
+        public bool HasPending=>buildingIndex!=null || appending || staging!=null || pending.Count>0;
         public void Clear()
-        { complete.Clear();eviction.Clear();pending.Clear();queued.Clear();requested.Clear();requestOrder.Clear();publishedEvictions.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
+        { appending=false;touched.Clear();complete.Clear();eviction.Clear();pending.Clear();queued.Clear();requested.Clear();requestOrder.Clear();publishedEvictions.Clear();staging=null;activeSources=null;sources=new List<IReadOnlyList<Face>>();generation=0;storedFaces=0;index.Clear();largeFaces.Clear();buildingIndex=null;buildingLargeFaces=null; }
+        // Diagnostics: full index rebuilds and in-place appends.
+        public int FullRebuilds,Appends;
         public void SetSources(IReadOnlyList<IReadOnlyList<Face>> value)
         {
-            sources=value;generation++;publishedEvictions.Clear();
+            // v0.7.106: the scanner only appends meshes, except on eviction. Live
+            // (Titanic Plains teleport) each new batch restarted the whole index
+            // and re-clipped every cell, so the index stayed pending for 11s.
+            bool prefix=value.Count>=sources.Count;
+            for(int i=0;prefix && i<sources.Count;i++) prefix=ReferenceEquals(value[i],sources[i]);
+            if(prefix && sources.Count>0)
+            {
+                if(buildingIndex==null && !appending){appending=true;indexSource=sources.Count;indexFace=0;touched.Clear();touchedAll=false;Appends++;}
+                sources=value;
+                return;
+            }
+            sources=value;generation++;publishedEvictions.Clear();FullRebuilds++;
             buildingIndex=new Dictionary<(int,int),List<Face>>();buildingLargeFaces=new List<Face>();
-            indexSource=0;indexFace=0;indexReferences=0;
+            indexSource=0;indexFace=0;indexReferences=0;appending=false;
         }
+        private bool appending,touchedAll;
+        private readonly HashSet<(int,int)> touched=new HashSet<(int,int)>();
         // Index construction shares the caller's frame budget. Very large faces
         // stay in a small common list so an enormous collider cannot allocate an
         // unbounded grid. Exact clipping below still preserves real openings.
-        private void IndexOneFace(Face face)
+        private void IndexOneFace(Face face,Dictionary<(int,int),List<Face>> target,List<Face> large,HashSet<(int,int)> changed)
         {
             int minX=(int)Math.Floor(Math.Min(face.A.X,Math.Min(face.B.X,face.C.X))/12f);
             int maxX=(int)Math.Floor(Math.Max(face.A.X,Math.Max(face.B.X,face.C.X))/12f);
             int minZ=(int)Math.Floor(Math.Min(face.A.Z,Math.Min(face.B.Z,face.C.Z))/12f);
             int maxZ=(int)Math.Floor(Math.Max(face.A.Z,Math.Max(face.B.Z,face.C.Z))/12f);
             long references=((long)maxX-minX+1)*((long)maxZ-minZ+1);
-            if (references>256 || indexReferences+references>500000) {buildingLargeFaces.Add(face);return;}
+            if (references>256 || indexReferences+references>500000) {large.Add(face);if(changed!=null)touchedAll=true;return;}
             indexReferences+=(int)references;
             for(int x=minX;x<=maxX;x++) for(int z=minZ;z<=maxZ;z++)
             {
-                if(!buildingIndex.TryGetValue((x,z),out var bucket)) buildingIndex[(x,z)]=bucket=new List<Face>();
+                if(!target.TryGetValue((x,z),out var bucket)) target[(x,z)]=bucket=new List<Face>();
                 bucket.Add(face);
+                changed?.Add((x,z));
             }
+        }
+        // Appended faces change only the cells they overlap: those are clipped
+        // again; everything else keeps its completed geometry.
+        private void FinishAppend()
+        {
+            appending=false;
+            if(touchedAll){generation++;publishedEvictions.Clear();return;}
+            foreach(var key in touched)
+            {
+                if(complete.TryGetValue(key,out var chunk)) chunk.Generation=-1;
+                publishedEvictions.Remove(key);
+                if(staging!=null && activeKey.Equals(key)) activeGeneration=-1;
+                // Queue now, so no build starts before the next Request.
+                if(requested.Contains(key) && queued.Add(key)) pending.Enqueue(key);
+            }
+            touched.Clear();
         }
         public void Request(IEnumerable<(int X,int Z)> cells)
         {
@@ -106,7 +138,13 @@ namespace SecondChance
                     if(indexSource>=sources.Count)
                     {index=buildingIndex;largeFaces=buildingLargeFaces;buildingIndex=null;buildingLargeFaces=null;continue;}
                     if(indexFace>=sources[indexSource].Count) {indexSource++;indexFace=0;continue;}
-                    IndexOneFace(sources[indexSource][indexFace++]);continue;
+                    IndexOneFace(sources[indexSource][indexFace++],buildingIndex,buildingLargeFaces,null);continue;
+                }
+                if(appending)
+                {
+                    if(indexSource>=sources.Count){FinishAppend();continue;}
+                    if(indexFace>=sources[indexSource].Count) {indexSource++;indexFace=0;continue;}
+                    IndexOneFace(sources[indexSource][indexFace++],index,largeFaces,touched);continue;
                 }
                 if(staging==null)
                 {
