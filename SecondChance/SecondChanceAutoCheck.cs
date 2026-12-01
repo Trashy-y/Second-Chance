@@ -204,6 +204,11 @@ namespace SecondChance
                     Submit(string.Join(" ", step, 1, step.Length - 1));
                     yield return null;
                     break;
+                case "roof":
+                    // HideRoofsAbove for this test (run-autocheck.ps1 restores the config).
+                    _minimapRoofHeight.Value = F(1);
+                    _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridOutlineKey = (-1, 0f);
+                    break;
                 case "fetch":
                 {
                     // Copy a file the game wrote under BepInEx into the results.

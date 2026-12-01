@@ -1,0 +1,23 @@
+# Titanic Plains arch: is the tilted black the 20m roof cut hiding the arch top?
+window 1280 720
+mute
+start
+god
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+expanded 0
+flat 0
+wait 2
+capture tilted-roof20
+flat 1
+wait 3
+capture flat-roof20
+roof 0
+flat 0
+wait 8
+capture tilted-roof-off
+flat 1
+wait 3
+capture flat-roof-off
+quit
