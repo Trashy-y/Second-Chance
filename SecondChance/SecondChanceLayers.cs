@@ -141,9 +141,16 @@ namespace SecondChance
                     float ex = q.X - p.X, ez = q.Z - p.Z, length = Mathf.Sqrt(ex * ex + ez * ez);
                     if (length < 1e-3f) continue;
                     float nx = -ez / length, nz = ex / length, top = Mathf.Min(p.Y, q.Y);
-                    float below = _floorGrid.DrawnBelow(mx + nx, mz + nz, top, WallMinDrop, roof);
-                    float other = _floorGrid.DrawnBelow(mx - nx, mz - nz, top, WallMinDrop, roof);
-                    if (float.IsNaN(below) || !float.IsNaN(other) && other > below) below = other;
+                    // Look 1m out first, then further (v0.7.85): steep rock faces are
+                    // not floor, so on Titanic Plains the ground lay several metres
+                    // from a 25m ledge edge and the tilted view showed black gaps.
+                    float below = float.NaN;
+                    for (int reach = 1; reach <= WallReach && float.IsNaN(below); reach++)
+                    {
+                        below = _floorGrid.DrawnBelow(mx + nx * reach, mz + nz * reach, top, WallMinDrop, roof);
+                        float other = _floorGrid.DrawnBelow(mx - nx * reach, mz - nz * reach, top, WallMinDrop, roof);
+                        if (float.IsNaN(below) || !float.IsNaN(other) && other > below) below = other;
+                    }
                     if (float.IsNaN(below)) continue;
                     var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
                     var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
@@ -158,6 +165,7 @@ namespace SecondChance
         }
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;
+        private const int WallReach = 6;
         private int _gridWallQuads;
         private const float GridOutlineMinLength = 6f;
         private readonly List<List<TerrainContours.Point>> _gridOutlineLines = new List<List<TerrainContours.Point>>();
