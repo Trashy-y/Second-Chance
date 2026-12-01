@@ -204,6 +204,14 @@ namespace SecondChance
                     Submit(string.Join(" ", step, 1, step.Length - 1));
                     yield return null;
                     break;
+                case "fetch":
+                {
+                    // Copy a file the game wrote under BepInEx into the results.
+                    string source = Path.Combine(BepInEx.Paths.BepInExRootPath, step[1]);
+                    if (File.Exists(source) && _autoCheckOut != null) { File.Copy(source, Path.Combine(_autoCheckOut, step[1]), true); AutoLog("fetched " + step[1]); }
+                    else AutoLog("fetch: missing " + step[1]);
+                    break;
+                }
                 case "quit":
                     break;
                 default:
@@ -293,7 +301,12 @@ namespace SecondChance
                 File.WriteAllBytes(path, capture.EncodeToPNG());
                 var body = LocalBody();
                 AutoLog("captured " + Path.GetFileName(path) + (body ? " at " + body.footPosition.ToString("F2") : "") +
-                    " flat " + _minimapFlatView.Value + " expanded " + _minimapExpanded);
+                    " flat " + _minimapFlatView.Value + " expanded " + _minimapExpanded +
+                    // Camera framing in world metres, to overlay world data on captures.
+                    " | camera pos " + (_minimapCamera.transform.position / MinimapWorldScale).ToString("F2") +
+                    " euler " + _minimapCamera.transform.eulerAngles.ToString("F2") +
+                    " halfheight_m " + (_minimapCamera.orthographicSize / MinimapWorldScale).ToString("F2", CultureInfo.InvariantCulture) +
+                    " ortho " + _minimapCamera.orthographic + " scene_root " + (_minimapSceneRoot ? _minimapSceneRoot.transform.position.ToString("F3") + " rot " + _minimapSceneRoot.transform.eulerAngles.ToString("F1") : "none"));
             }
             finally
             {

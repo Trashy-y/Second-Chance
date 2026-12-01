@@ -92,6 +92,7 @@ namespace SecondChance
             int drawn = 0;
             float r2 = visibleRadius * visibleRadius;
             _gridWallQuads = 0;
+            _gridWallLog.Clear();
             _minimapBuildStage = "grid ribbons+walls";
             foreach (var line in _gridOutlineLines)
             {
@@ -151,6 +152,8 @@ namespace SecondChance
                         float other = _floorGrid.DrawnBelow(mx - nx * reach, mz - nz * reach, top, WallMinDrop, roof);
                         if (float.IsNaN(below) || !float.IsNaN(other) && other > below) below = other;
                     }
+                    // Every edge considered, for sc_dump_floor (v0.7.89 diagnostics).
+                    if (_gridWallLog.Count < 20000) _gridWallLog.Add(new Vector4(mx, mz, top, below));
                     if (float.IsNaN(below)) continue;
                     var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
                     var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
@@ -168,6 +171,7 @@ namespace SecondChance
         private const float WallMinDrop = 1.5f;
         private const int WallReach = 6;
         private int _gridWallQuads;
+        private readonly List<Vector4> _gridWallLog = new List<Vector4>();
         private const float GridOutlineMinLength = 6f;
         private readonly List<List<TerrainContours.Point>> _gridOutlineLines = new List<List<TerrainContours.Point>>();
         // Per-point ribbon sides: the horizontal normal of the neighbouring segments.

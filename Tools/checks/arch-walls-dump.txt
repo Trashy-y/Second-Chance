@@ -1,0 +1,20 @@
+# Titanic Plains arch: dump the walls the game built plus the camera framing.
+window 1280 720
+mute
+start
+god
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+expanded 0
+flat 1
+wait 3
+capture flat
+flat 0
+wait 3
+capture tilted
+console sc_dump_floor 80
+wait 1
+fetch sc_floor_dump.txt
+fetch sc_walls_dump.txt
+quit

@@ -61,6 +61,13 @@ namespace SecondChance
                 string path = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_floor_dump.txt");
                 System.IO.File.WriteAllText(path, text.ToString());
                 Debug.Log("[FLOOR DUMP] " + cellsWritten + " cells, " + faces + " faces -> " + path);
+                // The walls the last build considered: x z top below (NaN = none).
+                var walls = new StringBuilder();
+                foreach (var w in _instance._gridWallLog)
+                    walls.Append(w.x.ToString("F2", inv)).Append(' ').Append(w.y.ToString("F2", inv)).Append(' ')
+                        .Append(w.z.ToString("F2", inv)).Append(' ').Append(w.w.ToString("F2", inv)).Append('\n');
+                System.IO.File.WriteAllText(System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_walls_dump.txt"), walls.ToString());
+                Debug.Log("[FLOOR DUMP] " + _instance._gridWallLog.Count + " wall edges -> sc_walls_dump.txt");
             }
             catch (Exception ex) { Debug.LogWarning("[FLOOR DUMP] failed: " + ex); }
         }
