@@ -14,6 +14,12 @@ namespace SecondChance
             public bool[] OffLayer; // Per face: on a stacked level other than the survivor's.
             public ulong Stamp;
             public float PlayerY,Scale,VerticalScale;
+            // Band-clipped, scaled triangles (v0.7.115): A,B,C,normal per triangle
+            // plus its band. A page rebuild for one changed cell no longer
+            // re-clips the other 15 cells. A changed cell is a new Cell object,
+            // so this cache never outlives the faces it came from.
+            public Vector3[] Tri;
+            public byte[] TriBand;
         }
         private sealed class Page {public GameObject Object;public Mesh Mesh;public MeshRenderer Renderer;}
         private readonly Dictionary<(int,int),Cell> cells=new Dictionary<(int,int),Cell>();
@@ -154,26 +160,36 @@ namespace SecondChance
             for(int x=0;x<PageSide;x++) for(int z=0;z<PageSide;z++)
             {
                 if(!cells.TryGetValue((key.X*PageSide+x,key.Z*PageSide+z),out var cell)) continue;
-                for(int index=0;index<cell.Faces.Length;index++)
+                if(cell.Tri==null)
                 {
-                    var face=cell.Faces[index];
-                    if((work++ & 63)==0) yield return 0;
-                    int layer=cell.OffLayer!=null && cell.OffLayer[index]?MapElevation.Bands:0;
-                    int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-cell.PlayerY);
-                    int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-cell.PlayerY);
-                    if(low==high){AppendFace(face.A,face.B,face.C,low+layer,cell);continue;}
-                    // Color follows real elevation planes, not the source mesh's
-                    // arbitrary diagonal. Splitting preserves every bit of floor.
-                    var a=Point(face.A);var b=Point(face.B);var c=Point(face.C);
-                    for(int band=low;band<=high;band++)
+                    cellTri.Clear();cellBand.Clear();
+                    for(int index=0;index<cell.Faces.Length;index++)
                     {
-                        var polygon=bandClipper.Clip(a,b,c,
-                            Math.Min(a.X,Math.Min(b.X,c.X)),Math.Max(a.X,Math.Max(b.X,c.X)),
-                            Math.Min(a.Z,Math.Min(b.Z,c.Z)),Math.Max(a.Z,Math.Max(b.Z,c.Z)),
-                            MapElevation.LowerBoundary(band)+cell.PlayerY,MapElevation.LowerBoundary(band+1)+cell.PlayerY);
-                        for(int i=1;i+1<polygon.Count;i++)
-                            AppendFace(Vector(polygon[0]),Vector(polygon[i]),Vector(polygon[i+1]),band+layer,cell);
+                        var face=cell.Faces[index];
+                        if((work++ & 63)==0) yield return 0;
+                        int layer=cell.OffLayer!=null && cell.OffLayer[index]?MapElevation.Bands:0;
+                        int low=MapElevation.Band(Math.Min(face.A.y,Math.Min(face.B.y,face.C.y))-cell.PlayerY);
+                        int high=MapElevation.Band(Math.Max(face.A.y,Math.Max(face.B.y,face.C.y))-cell.PlayerY);
+                        if(low==high){CacheFace(face.A,face.B,face.C,low+layer,cell);continue;}
+                        // Color follows real elevation planes, not the source mesh's
+                        // arbitrary diagonal. Splitting preserves every bit of floor.
+                        var a=Point(face.A);var b=Point(face.B);var c=Point(face.C);
+                        for(int band=low;band<=high;band++)
+                        {
+                            var polygon=bandClipper.Clip(a,b,c,
+                                Math.Min(a.X,Math.Min(b.X,c.X)),Math.Max(a.X,Math.Max(b.X,c.X)),
+                                Math.Min(a.Z,Math.Min(b.Z,c.Z)),Math.Max(a.Z,Math.Max(b.Z,c.Z)),
+                                MapElevation.LowerBoundary(band)+cell.PlayerY,MapElevation.LowerBoundary(band+1)+cell.PlayerY);
+                            for(int i=1;i+1<polygon.Count;i++)
+                                CacheFace(Vector(polygon[0]),Vector(polygon[i]),Vector(polygon[i+1]),band+layer,cell);
+                        }
                     }
+                    cell.Tri=cellTri.ToArray();cell.TriBand=cellBand.ToArray();
+                }
+                for(int t=0;t<cell.TriBand.Length;t++)
+                {
+                    if((work++ & 255)==0) yield return 0;
+                    AppendFace(cell.Tri,t*4,cell.TriBand[t]);
                 }
             }
             if(vertices.Count==0)
@@ -205,12 +221,19 @@ namespace SecondChance
         }
         private static TerrainContours.Point Point(Vector3 p)=>new TerrainContours.Point(p.x,p.y,p.z);
         private static Vector3 Vector(TerrainContours.Point p)=>new Vector3(p.X,p.Y,p.Z);
-        private void AppendFace(Vector3 a,Vector3 b,Vector3 c,int band,Cell cell)
+        private readonly List<Vector3> cellTri=new List<Vector3>();
+        private readonly List<byte> cellBand=new List<byte>();
+        private void CacheFace(Vector3 a,Vector3 b,Vector3 c,int band,Cell cell)
         {
             Vector3 cross=Vector3.Cross(b-a,c-a);
             if(cross.x*cross.x+cross.y*cross.y+cross.z*cross.z<1e-12f)return;
-            Vector3 normal=cross.normalized;int first=vertices.Count;
-            Vector3 sa=Scale(a,cell.Scale,cell.VerticalScale),sb=Scale(b,cell.Scale,cell.VerticalScale),sc=Scale(c,cell.Scale,cell.VerticalScale);
+            cellTri.Add(Scale(a,cell.Scale,cell.VerticalScale));cellTri.Add(Scale(b,cell.Scale,cell.VerticalScale));
+            cellTri.Add(Scale(c,cell.Scale,cell.VerticalScale));cellTri.Add(cross.normalized);
+            cellBand.Add((byte)band);
+        }
+        private void AppendFace(Vector3[] tri,int at,int band)
+        {
+            Vector3 sa=tri[at],sb=tri[at+1],sc=tri[at+2],normal=tri[at+3];int first=vertices.Count;
             vertices.Add(sa);vertices.Add(sb);vertices.Add(sc);
             // Facing is decided in page space (after the positive axis scale).
             Vector3 scaled=Vector3.Cross(sb-sa,sc-sa);

@@ -187,6 +187,23 @@ class Program {
   Check(layered.DimmedFaces==1,"a stacked level inside the dimming range is still dimmed");
   layered.DimWithin=float.PositiveInfinity;
   layered.Clear();
+  // v0.7.115: per-cell clipped triangles are cached; a page rebuilt for one
+  // changed cell must match a page built from scratch.
+  {
+   var cachedSlope=new[]{new NativeTerrainContours.Face{A=new(0,0,0),B=new(12,30,0),C=new(0,15,12)},new NativeTerrainContours.Face{A=new(12,30,0),B=new(12,-20,12),C=new(0,15,12)}};
+   NativeTerrainContours.Face[] Flat(float h)=>new[]{new NativeTerrainContours.Face{A=new(12,h,0),B=new(24,h,0),C=new(12,h,12)}};
+   var cachedR=new MinimapSurfaceRenderer(new Transform(),palette);
+   cachedR.Begin();cachedR.Submit(0,0,cachedSlope,0,0.05f,MapElevation.VerticalScale);cachedR.Submit(1,0,Flat(0),0,0.05f,MapElevation.VerticalScale);cachedR.End();
+   cachedR.Begin();cachedR.Submit(0,0,cachedSlope,0,0.05f,MapElevation.VerticalScale);cachedR.Submit(1,0,Flat(9),0,0.05f,MapElevation.VerticalScale);cachedR.End();
+   var cachedMesh=Mesh.All.Last(m=>!m.destroyed);
+   var freshR=new MinimapSurfaceRenderer(new Transform(),palette);
+   freshR.Begin();freshR.Submit(0,0,cachedSlope,0,0.05f,MapElevation.VerticalScale);freshR.Submit(1,0,Flat(9),0,0.05f,MapElevation.VerticalScale);freshR.End();
+   var freshMesh=Mesh.All.Last(m=>!m.destroyed);
+   bool same=cachedMesh!=freshMesh && cachedMesh.Vertices.Length>9 && cachedMesh.Vertices.SequenceEqual(freshMesh.Vertices) && cachedMesh.subMeshCount==freshMesh.subMeshCount;
+   for(int i=0;same && i<cachedMesh.subMeshCount;i++) same=cachedMesh.Triangles[i].SequenceEqual(freshMesh.Triangles[i]);
+   Check(same,"a page rebuilt from cached cell triangles matches one built from scratch");
+   cachedR.Clear();freshR.Clear();
+  }
   Console.WriteLine(checks+" cached renderer checks passed (engine doubles).");
  }
 }
