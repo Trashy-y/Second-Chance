@@ -956,7 +956,9 @@ namespace SecondChance
                                 // Skirt (v0.7.96): at the edge of the loaded area the
                                 // tilted view showed black under raised ground (Distant
                                 // Roost, Rallypoint). Drop to 30m under the survivor.
-                                if(!unknown || !skirts) continue;
+                                // Not from ground far overhead (v0.7.97): on Siren's Call
+                                // those skirts hung as tall curtains in front of the view.
+                                if(!unknown || !skirts || !float.IsNaN(PlayerY) && h>PlayerY+SkirtMaxRise) continue;
                                 below=Math.Min(h-SkirtMin,(float.IsNaN(PlayerY)?h:PlayerY)-SkirtDepth);
                                 AddStep(output,x,z,d,h,below);
                                 continue;
@@ -978,7 +980,7 @@ namespace SecondChance
             float sx=StepDZ[d]*0.5f,sz=StepDX[d]*0.5f;
             output.Add((new P(ex-sx,h,ez-sz),new P(ex+sx,h,ez+sz),below));
         }
-        public const float SkirtMin=4f,SkirtDepth=30f;
+        public const float SkirtMin=4f,SkirtDepth=30f,SkirtMaxRise=15f;
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
         private const int StepReach=6;
         public const float OtherSheetMaxDrop=40f;

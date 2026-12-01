@@ -1,0 +1,25 @@
+# Fixed spots (v0.7.96 tour spawns) so builds compare like for like.
+window 1280 720
+mute
+start
+god
+stage blackbeach
+tp -219.41 -160.97 -198.21
+wait 12
+expanded 0
+flat 0
+capture blackbeach-tilted
+stage frozenwall
+tp -56.02 22.26 122.97
+wait 12
+capture frozenwall-tilted
+stage shipgraveyard
+tp 105.76 75.85 -109.01
+wait 16
+capture shipgraveyard-tilted
+flat 1
+wait 3
+capture shipgraveyard-flat
+flat 0
+console sc_map_style
+quit
