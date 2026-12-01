@@ -136,7 +136,9 @@ namespace SecondChance
             // Call to 4 fps and no map built in 45s; back to 2048 / 2ms. The time
             // check now also covers mesh loads, which skipped the old check.
             scanWatch.Restart();
-            const int scanCap = 2048; const double scanMs = 2.0;
+            // v0.7.110: a milder catch-up (8192 / 4ms) now that every mesh load
+            // is timed; Siren's Call spent its first 3s on this scan.
+            int scanCap = CatchUp ? 8192 : 2048; double scanMs = CatchUp ? 4.0 : 2.0;
             for (int budget = 0; budget < scanCap; budget++)
             {
                 if (indices == null)
