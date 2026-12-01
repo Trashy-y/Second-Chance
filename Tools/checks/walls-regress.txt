@@ -1,0 +1,25 @@
+# Wall regressions: Distant Roost plateau stripes, Titanic Plains arch, Siren's Call curtains.
+window 1280 720
+mute
+start
+god
+stage blackbeach
+tp -219.41 -160.97 -198.21
+wait 12
+expanded 0
+flat 0
+capture blackbeach-tilted
+console sc_map_walls 2
+wait 4
+capture blackbeach-bright
+console sc_map_walls 1
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+capture arch-tilted
+stage shipgraveyard
+tp 105.76 75.85 -109.01
+wait 20
+capture shipgraveyard-tilted
+console sc_map_style
+quit

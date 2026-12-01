@@ -1,0 +1,25 @@
+# Distant Roost stripes under raised rock: normal, highlighted and hidden walls, plus a floor dump.
+window 1280 720
+mute
+start
+god
+stage blackbeach
+tp -219.41 -160.97 -198.21
+wait 12
+expanded 0
+flat 0
+capture tilted
+console sc_map_walls 2
+wait 4
+capture walls-bright
+console sc_map_walls 0
+wait 4
+capture walls-hidden
+console sc_map_walls 1
+flat 1
+wait 3
+capture flat
+console sc_dump_floor 100
+wait 1
+fetch sc_floor_dump.txt
+quit

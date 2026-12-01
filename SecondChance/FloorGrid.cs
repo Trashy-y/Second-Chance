@@ -982,8 +982,8 @@ namespace SecondChance
         }
         public const float SkirtMin=4f,SkirtDepth=30f,SkirtMaxRise=15f;
         private static readonly int[] StepDX={1,-1,0,0},StepDZ={0,0,1,-1};
-        private const int StepReach=6;
-        public const float OtherSheetMaxDrop=40f;
+        private const int StepReach=20;
+        public const float OtherSheetMaxDrop=80f;
         private bool Drawn(int x,int z,FloorLevels levels,int l,float roofAbove)=>Kept(x,z,l) && !Hidden(x,z,levels,l,roofAbove);
         // Survivor height for cave roofs (NaN: off). Set by the caller per build.
         public float PlayerY=float.NaN;

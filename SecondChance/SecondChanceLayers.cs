@@ -194,7 +194,7 @@ namespace SecondChance
         private const float StepWallMinDrop = 3f;
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;
-        private const int WallReach = 6;
+        private const int WallReach = 20;
         private int _gridWallQuads;
         private readonly List<Vector4> _gridWallLog = new List<Vector4>();
         private const float GridOutlineMinLength = 6f;
