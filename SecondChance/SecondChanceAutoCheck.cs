@@ -217,6 +217,36 @@ namespace SecondChance
                     else AutoLog("fetch: missing " + step[1]);
                     break;
                 }
+                case "mark":
+                    // Start timing the map from here (v0.7.101).
+                    _autoMarkTime = Time.realtimeSinceStartup; _autoMarkFrame = Time.frameCount;
+                    _minimapStageCpu.Clear();
+                    break;
+                case "mapready":
+                {
+                    // Ready: two completed builds in a row leave the map's contents
+                    // unchanged. Reports seconds since "mark" and CPU per stage.
+                    float until = Time.realtimeSinceStartup + (step.Length > 1 ? F(1) : 60f);
+                    string last = null; int seenBuild = _minimapBuildsCompleted, stable = 0;
+                    while (Time.realtimeSinceStartup < until && stable < 2)
+                    {
+                        yield return null;
+                        if (_minimapBuildsCompleted == seenBuild) continue;
+                        seenBuild = _minimapBuildsCompleted;
+                        string now = _floorGrid.CellCount + "/" + _nativeTerrainContours.VisibleSurfaceCount + "/" + _gridStepWalls.Count + "/" + _gridWallQuads;
+                        stable = now == last ? stable + 1 : 0; last = now;
+                    }
+                    float seconds = Time.realtimeSinceStartup - _autoMarkTime;
+                    int frames = Time.frameCount - _autoMarkFrame;
+                    double total = 0; foreach (var v in _minimapStageCpu.Values) total += v;
+                    var top = new List<KeyValuePair<string, double>>(_minimapStageCpu);
+                    top.Sort((a, b) => b.Value.CompareTo(a.Value));
+                    var text = new System.Text.StringBuilder();
+                    for (int i = 0; i < top.Count && i < 10; i++) text.Append(" | ").Append(top[i].Key).Append(' ').Append(top[i].Value.ToString("F0", inv)).Append("ms");
+                    AutoLog((stable >= 2 ? "map ready " : "map NOT stable ") + seconds.ToString("F1", inv) + "s after mark, " + frames + " frames (" + (frames / Mathf.Max(0.01f, seconds)).ToString("F0", inv) + " fps), builds " + _minimapBuildsCompleted +
+                        ", build CPU " + total.ToString("F0", inv) + "ms (" + last + " cells/faces/steps/walls)" + text);
+                    break;
+                }
                 case "quit":
                     break;
                 default:
@@ -232,6 +262,7 @@ namespace SecondChance
             if (body) RebuildMinimapMesh(body.footPosition);
         }
 
+        private float _autoMarkTime; private int _autoMarkFrame;
         private bool _autoCheckGod;
         private void HoldGod()
         {

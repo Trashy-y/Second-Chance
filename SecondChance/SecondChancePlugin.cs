@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.100";
+        public const string PluginVersion = "0.7.101";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3201,6 +3201,8 @@ namespace SecondChance
         private readonly System.Diagnostics.Stopwatch _minimapSliceWatch = new System.Diagnostics.Stopwatch();
         private string _minimapBuildStage = "idle", _minimapWorstStepStage = "none";
         private double _minimapWorstStepMs;
+        private readonly Dictionary<string, double> _minimapStageCpu = new Dictionary<string, double>();
+        private int _minimapBuildsCompleted;
         private void AdvanceMinimapBuild()
         {
             if (_minimapBuild == null) return;
@@ -3217,6 +3219,9 @@ namespace SecondChance
                 more = _minimapBuild.MoveNext();
                 double stepMs = (_minimapSliceWatch.ElapsedTicks - before) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 if (stepMs > _minimapWorstStepMs) { _minimapWorstStepMs = stepMs; _minimapWorstStepStage = from == _minimapBuildStage ? from : from + ">" + _minimapBuildStage; }
+                // CPU per build stage (v0.7.101), for the auto-check's mapready report.
+                _minimapStageCpu.TryGetValue(from ?? "?", out double spent);
+                _minimapStageCpu[from ?? "?"] = spent + stepMs;
             }
             while (more && _minimapSliceWatch.Elapsed.TotalMilliseconds < 1.5);
             float elapsed = (float)_minimapSliceWatch.Elapsed.TotalMilliseconds;
@@ -3224,6 +3229,7 @@ namespace SecondChance
             _minimapWorstSliceMs = Mathf.Max(_minimapWorstSliceMs, elapsed);
             if (more) return;
             _minimapBuild.Dispose(); _minimapBuild = null;
+            _minimapBuildsCompleted++;
             if(_minimapRadarPulse) _minimapRadarPulse.Trigger();
             _minimapLastMeshBuildMs = _minimapBuildCpuMs;
             _minimapWorstMeshBuildMs = Mathf.Max(_minimapWorstMeshBuildMs,_minimapBuildCpuMs);
