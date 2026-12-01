@@ -104,7 +104,8 @@ namespace SecondChance
             Debug.Log("[MINIMAP] Style " + _instance._minimapStyle.Value + " | grid cells " + g.CellCount + " resampled total " + g.ResampledCells +
                 " patches " + g.Components + " dropped islands " + g.DroppedIslands + " filled holes " + g.FilledHoles + " hidden roof samples " + g.HiddenRoofSamples + " analysis v" + g.Version + " retained cells " + _instance._gridRetainedCells + " outline reused " + g.OutlineReused + " walls " + _instance._gridWallQuads + " publications retained " + _instance._nativeTerrainContours.RetainedPublications +
                 " | map build CPU last " + _instance._minimapLastMeshBuildMs.ToString("F1") + "ms worst " + _instance._minimapWorstMeshBuildMs.ToString("F1") +
-                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms (6th: outline chain) | longest slice per phase " + _instance.PhaseText(_instance._gridStepWorstMs) + " ms | worst slice with a GC " + _instance._gridGcWorstMs.ToString("F2") + "ms | longest single step " + _instance._minimapWorstStepMs.ToString("F2") + "ms in " + _instance._minimapWorstStepStage);
+                "ms worst slice " + _instance._minimapWorstSliceMs.ToString("F2") + "ms | phases publish/sample/analyse/faces/outline last " + _instance.PhaseText(_instance._gridPhaseMs) + " worst " + _instance.PhaseText(_instance._gridPhaseWorstMs) + " ms (6th: outline chain) | longest slice per phase " + _instance.PhaseText(_instance._gridStepWorstMs) + " ms | worst slice with a GC " + _instance._gridGcWorstMs.ToString("F2") + "ms | longest single step " + _instance._minimapWorstStepMs.ToString("F2") + "ms in " + _instance._minimapWorstStepStage +
+                " | faces: resubmit " + _instance._facesResubmits + " cells " + _instance._facesResubmitMs.ToString("F0") + "ms, build " + _instance._facesBuilds + " cells " + _instance._facesBuildMs.ToString("F0") + "ms, submit " + _instance._facesSubmits + " cells " + _instance._facesSubmitMs.ToString("F0") + "ms");
         }
 
         private IEnumerable<int> BuildGridSurfaces(Vector3 playerPosition, float visibleRadius)
@@ -230,13 +231,15 @@ namespace SecondChance
                 if (_gridSignatures.TryGetValue(key, out ulong lastSignature) && lastSignature == signature && _gridSubmitted.ContainsKey(key) && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
                 {
                     if (sameContext) _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, null, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
-                    else _minimapSurfaceRenderer.Resubmit(key.Item1, key.Item2, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+                    else { _facesWatch.Restart(); _minimapSurfaceRenderer.Resubmit(key.Item1, key.Item2, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale); _facesResubmitMs += _facesWatch.Elapsed.TotalMilliseconds; _facesResubmits++; }
                     if ((++retained & 31) == 0) yield return 0;
                     continue;
                 }
                 _gridSignatures[key] = signature;
                 yield return 0;
+                _facesWatch.Restart();
                 _floorGrid.CellFaces(key.Item1, key.Item2, _gridFaces, roofAbove);
+                _facesBuildMs += _facesWatch.Elapsed.TotalMilliseconds; _facesBuilds++;
                 ulong quadHash = QuadHash(_gridFaces);
                 if (sameContext && _gridSubmitted.TryGetValue(key, out ulong previous) && previous == quadHash && _minimapSurfaceRenderer.Holds(key.Item1, key.Item2))
                 {
@@ -248,12 +251,17 @@ namespace SecondChance
                 foreach (var f in _gridFaces)
                     _gridSubmit.Add(new NativeTerrainContours.Face {
                         A = new Vector3(f.A.X, f.A.Y, f.A.Z), B = new Vector3(f.B.X, f.B.Y, f.B.Z), C = new Vector3(f.C.X, f.C.Y, f.C.Z) });
+                _facesWatch.Restart();
                 _minimapSurfaceRenderer.Submit(key.Item1, key.Item2, _gridSubmit, playerPosition.y, MinimapWorldScale, MapElevation.VerticalScale);
+                _facesSubmitMs += _facesWatch.Elapsed.TotalMilliseconds; _facesSubmits++;
                 _gridSubmitted[key] = quadHash;
             }
             _gridRetainedCells = retained;
             _gridSubmitVersion = _floorGrid.Version;
         }
+        // Where "grid faces" time goes (v0.7.103 diagnostics, reported by sc_map_style).
+        private readonly System.Diagnostics.Stopwatch _facesWatch = new System.Diagnostics.Stopwatch();
+        private double _facesResubmitMs, _facesBuildMs, _facesSubmitMs; private int _facesResubmits, _facesBuilds, _facesSubmits;
         private static ulong QuadHash(List<(P A, P B, P C)> faces)
         {
             ulong hash = 14695981039346656037UL ^ (ulong)faces.Count;

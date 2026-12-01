@@ -78,8 +78,13 @@ namespace SecondChance
         private readonly Dictionary<Vector2Int,float> ceilingCache=new Dictionary<Vector2Int,float>();
         private readonly TerrainCutaway cutaway = new TerrainCutaway {AllElevations=true};
         private readonly TerrainContours slicer = new TerrainContours();
-        private Vector3[] vertices;
-        private int[] indices;
+        private List<Vector3> vertices;
+        private List<int> indices;
+        private readonly List<Vector3> vertexBuffer=new List<Vector3>();
+        private readonly List<int> indexBuffer=new List<int>(),submeshBuffer=new List<int>();
+        private readonly System.Diagnostics.Stopwatch scanWatch=new System.Diagnostics.Stopwatch();
+        // Set by the plugin while the map catches up after a stage load or teleport.
+        public bool CatchUp;
         private Matrix4x4 matrix;
         private int cursor;
         private float interval, nextQuery;
@@ -126,8 +131,11 @@ namespace SecondChance
                 nextRadarDiscovery=Time.time+0.1f;
             }
             // Hard cap plus elapsed-time cap limits optional work per frame.
-            float start = Time.realtimeSinceStartup;
-            for (int budget = 0; budget < 2048; budget++)
+            // CatchUp (v0.7.103): after a stage load the first map waited ~9s on
+            // this scan at 2048 triangles/frame; it may then use more time.
+            scanWatch.Restart();
+            int scanCap = CatchUp ? 32768 : 2048; double scanMs = CatchUp ? 4.0 : 2.0;
+            for (int budget = 0; budget < scanCap; budget++)
             {
                 if (indices == null)
                 {
@@ -137,7 +145,11 @@ namespace SecondChance
                     try
                     {
                         Mesh mesh = collider.sharedMesh;
-                        vertices = mesh.vertices; indices = mesh.triangles;
+                        // Reused buffers (v0.7.103): mesh.vertices/.triangles made
+                        // fresh arrays per collider, feeding the GC.
+                        mesh.GetVertices(vertexBuffer); indexBuffer.Clear();
+                        for (int s = 0; s < mesh.subMeshCount; s++) { mesh.GetTriangles(submeshBuffer, s); indexBuffer.AddRange(submeshBuffer); }
+                        vertices = vertexBuffer; indices = indexBuffer;
                         matrix = collider.transform.localToWorldMatrix;
                         activeBounds=collider.bounds;
                         activeDiagnostic=new SourceDiagnostic {id=collider.GetInstanceID(),name=collider.name+"/"+mesh.name,determinant=matrix.determinant};
@@ -145,7 +157,7 @@ namespace SecondChance
                     }
                     catch (Exception) { vertices = null; indices = null; continue; }
                 }
-                if (cursor + 2 >= indices.Length)
+                if (cursor + 2 >= indices.Count)
                 {
                     CachedMesh complete = new CachedMesh { Id=activeId,Bounds=activeBounds,Diagnostic=activeDiagnostic };
                     slicer.VisitSegments((a,b,level) => complete.Segments.Add(new Segment { A=a, B=b, Level=level }));
@@ -196,7 +208,7 @@ namespace SecondChance
                 else activeDiagnostic.skippedEdgeFaces++;
                 if (normal.y>0.01f && activeFaces.Count<100000)
                     activeFaces.Add(new SurfaceChunkCache.Face(Point(a0),Point(b0),Point(c0)));
-                if ((budget & 63) == 63 && Time.realtimeSinceStartup - start > 0.002f) break;
+                if ((budget & 63) == 63 && scanWatch.Elapsed.TotalMilliseconds > scanMs) break;
             }
             // Publish a completed scan batch. Restarting the spatial index for
             // every small collider can starve all floor cells during rescans.
@@ -211,11 +223,12 @@ namespace SecondChance
                 VisibleCells(player,viewRadius);
                 surfaceChunks.Request(visibleCells);nextSurfaceRequest=Time.time+0.15f;
             }
-            start=Time.realtimeSinceStartup;
-            for(int i=0;i<32 && surfaceChunks.HasPending;i++)
+            scanWatch.Restart();
+            double chunkMs = CatchUp ? 3.0 : 2.0;
+            for(int i=0;i<(CatchUp?96:32) && surfaceChunks.HasPending;i++)
             {
                 changed |= surfaceChunks.Advance(64);
-                if(surfaceChunks.WaitingForPublication || Time.realtimeSinceStartup-start>0.002f) break;
+                if(surfaceChunks.WaitingForPublication || scanWatch.Elapsed.TotalMilliseconds>chunkMs) break;
             }
             return changed;
         }

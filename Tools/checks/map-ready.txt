@@ -19,4 +19,7 @@ mark
 tp 172 -150 -133
 mapready 45
 console sc_map_style
+walk 1 0 15
+walk 0 1 15
+console sc_map_style
 quit
