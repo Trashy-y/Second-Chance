@@ -51,7 +51,8 @@ namespace SecondChance
     {
         private string _autoCheckOut;
         private StreamWriter _autoCheckLog;
-        private const float AutoCheckTimeout = 600f;
+        // 10 minutes unless the script says "timeout <minutes>" (survey-all needs more).
+        private float AutoCheckTimeout = 600f;
 
         private void StartAutoCheck()
         {
@@ -175,6 +176,9 @@ namespace SecondChance
                     Directory.CreateDirectory(_autoCheckOut);
                     _autoCheckLog = new StreamWriter(Path.Combine(_autoCheckOut, "results.txt"), false);
                     AutoLog("version " + Info.Metadata.Version);
+                    break;
+                case "timeout":
+                    AutoCheckTimeout = F(1) * 60f;
                     break;
                 case "window":
                     Screen.SetResolution((int)F(1), (int)F(2), FullScreenMode.Windowed);
@@ -348,7 +352,29 @@ namespace SecondChance
                     // toward the cap of 150, since backdrop colliders make the bounds
                     // mostly empty (live v0.7.140: Rallypoint spacing grew to 332m).
                     var spots = new List<Vector3>(); int skipped = 0;
-                    for (int attempt = 0; attempt < 12; attempt++)
+                    // Preferred (v0.7.142): the stage's ground nodes, the walkable
+                    // navigation points monsters use, so spots cover exactly the
+                    // playable area. One node per spacing square, the one nearest
+                    // its centre; rows in serpentine order.
+                    var graph = SceneInfo.instance ? SceneInfo.instance.groundNodes : null;
+                    int nodeCount = graph ? graph.GetNodeCount() : 0;
+                    if (nodeCount > 0)
+                    {
+                        var best = new Dictionary<(int, int), Vector3>();
+                        for (int i = 0; i < nodeCount; i++)
+                        {
+                            if (!graph.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex { nodeIndex = i }, out Vector3 p)) continue;
+                            var key = (Mathf.FloorToInt(p.x / spacing), Mathf.FloorToInt(p.z / spacing));
+                            Vector2 centre = new Vector2((key.Item1 + 0.5f) * spacing, (key.Item2 + 0.5f) * spacing);
+                            if (!best.TryGetValue(key, out var had) || (new Vector2(p.x, p.z) - centre).sqrMagnitude < (new Vector2(had.x, had.z) - centre).sqrMagnitude) best[key] = p;
+                        }
+                        var keys = new List<(int, int)>(best.Keys);
+                        keys.Sort((a, b) => a.Item2 != b.Item2 ? a.Item2.CompareTo(b.Item2) : (a.Item2 % 2 == 0 ? a.Item1.CompareTo(b.Item1) : b.Item1.CompareTo(a.Item1)));
+                        foreach (var key in keys) spots.Add(best[key] + Vector3.up);
+                        AutoLog("survey: " + spots.Count + " spots from " + nodeCount + " ground nodes");
+                    }
+                    bool fromNodes = spots.Count > 0;
+                    for (int attempt = 0; !fromNodes && attempt < 12; attempt++)
                     {
                         spots.Clear(); skipped = 0;
                         int nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)), nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing));

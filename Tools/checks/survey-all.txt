@@ -1,5 +1,6 @@
 # Map every stage into the disk map cache (v0.7.141). Stages that are not
 # owned or do not load are skipped. Run with -TimeoutMinutes 120.
+timeout 110
 window 1280 720
 mute
 start
