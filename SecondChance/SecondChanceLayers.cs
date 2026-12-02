@@ -147,7 +147,7 @@ namespace SecondChance
                 }
                 // Walls from this edge down to the floor below it, so the tilted
                 // view shows a cliff instead of the black background.
-                for (int i = 1; i < line.Count && _gridWallMode != 0; i++)
+                for (int i = 1; i < line.Count && _gridWallMode != 0 && _gridWallMode != 4; i++)
                 {
                     var p = line[i - 1]; var q = line[i];
                     float mx = (p.X + q.X) * 0.5f, mz = (p.Z + q.Z) * 0.5f;
@@ -175,7 +175,7 @@ namespace SecondChance
                     var a = new Vector3(p.X, p.Y, p.Z); var b = new Vector3(q.X, q.Y, q.Z);
                     var c = new Vector3(q.X, below, q.Z); var d = new Vector3(p.X, below, p.Z);
                     int wallBand = MapElevation.Band((top + below) * 0.5f - playerPosition.y);
-                    int wallMaterial = (_gridWallMode == 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
+                    int wallMaterial = (_gridWallMode >= 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
                     AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
                     AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
                     // Staged: live v0.7.72 drew 3337 walls in one go (21.6ms slice).
@@ -189,7 +189,7 @@ namespace SecondChance
             // Floors are published a little past the visible radius; the skirts
             // at their rim must draw too.
             float stepR = visibleRadius + 12f, stepR2 = stepR * stepR;
-            for (int i = 0; i < _gridStepWalls.Count && _gridWallMode != 0; i++)
+            for (int i = 0; i < _gridStepWalls.Count && _gridWallMode != 0 && _gridWallMode != 3; i++)
             {
                 var s = _gridStepWalls[i];
                 float dx = (s.A.X + s.B.X) * 0.5f - playerPosition.x, dz = (s.A.Z + s.B.Z) * 0.5f - playerPosition.z;
@@ -197,7 +197,7 @@ namespace SecondChance
                 var a = new Vector3(s.A.X, s.A.Y, s.A.Z); var b = new Vector3(s.B.X, s.B.Y, s.B.Z);
                 var c = new Vector3(s.B.X, s.Below, s.B.Z); var d = new Vector3(s.A.X, s.Below, s.A.Z);
                 int wallBand = MapElevation.Band((s.A.Y + s.Below) * 0.5f - playerPosition.y);
-                int wallMaterial = (_gridWallMode == 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
+                int wallMaterial = (_gridWallMode >= 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
                 AppendMinimapSurface(a, b, c, wallMaterial, 0.02f, true);
                 AppendMinimapSurface(a, c, d, wallMaterial, 0.02f, true);
                 ++stepWalls;

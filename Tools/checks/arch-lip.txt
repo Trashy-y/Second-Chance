@@ -1,0 +1,22 @@
+# Titanic Plains arch lip line: which wall type leaves the black zigzag at the rock top edge.
+window 1280 720
+mute
+start
+god
+stage golemplains
+tp 22.22 -155 -133.38
+wait 12
+flat 0
+expanded 0
+wait 2
+capture lip-normal
+console sc_map_walls 3
+wait 4
+capture lip-outline-only
+console sc_map_walls 4
+wait 4
+capture lip-step-only
+console sc_map_walls 1
+console sc_dump_floor 60
+wait 3
+quit

@@ -78,10 +78,11 @@ namespace SecondChance
         }
         // Diagnostics (v0.7.88): tells "walls drawn but dark" from "no walls" in
         // the tilted view's black patches. 0 hides walls, 1 normal, 2 draws them
-        // in the bright outline colour of their band.
+        // in the bright outline colour of their band. 3 draws only the outline walls and
+        // 4 only the step walls, both bright (v0.7.116, arch lip line).
         private static int _gridWallMode = 1;
         [ConCommand(commandName = "sc_map_walls", flags = ConVarFlags.SenderMustBeServer,
-            helpText = "Diagnostics: sc_map_walls 0|1|2 hides, draws or highlights the ledge walls.")]
+            helpText = "Diagnostics: sc_map_walls 0|1|2|3|4 hides, draws, highlights all, highlights outline walls only, or step walls only.")]
         private static void CCMapWalls(ConCommandArgs args)
         {
             if (_instance == null) return;
