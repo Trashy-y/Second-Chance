@@ -14,6 +14,7 @@ namespace SecondChance
         private sealed class CachedMesh
         {
             public int Id;
+            public bool Tile; public (int X,int Z) TileKey;
             public Bounds Bounds;
             public SourceDiagnostic Diagnostic;
             public List<Segment> Segments = new List<Segment>();
@@ -36,7 +37,176 @@ namespace SecondChance
         private SourceDiagnostic activeDiagnostic;
         public int SourceFaces=>faceCount;
         public int Evictions {get;private set;}
-        public int PendingMeshes=>pending.Count+(indices==null?0:1);
+        public int PendingMeshes=>pending.Count+pendingTiles.Count+(probing?1:0)+(indices==null?0:1);
+
+        // Probe tiles (v0.7.147). Ground the mesh scan cannot read (meshes the
+        // game ships unreadable, as on Sundered Grove, Sulfur Pools, Siphoned
+        // Forest and Void Fields, and box colliders, all of Bulwark's Ambry) is
+        // sampled with downward physics rays on a 1m grid, in 48m tiles around
+        // the player, and the hits become upward triangles for the same pipeline.
+        public const int TileSize=48, ProbeLevels=6;
+        private const int TilePoints=TileSize+1;
+        private readonly Dictionary<int,Collider> probeSources=new Dictionary<int,Collider>();
+        private readonly List<(int X,int Z)> pendingTiles=new List<(int,int)>();
+        private readonly HashSet<(int,int)> seenTiles=new HashSet<(int,int)>(),deferredTiles=new HashSet<(int,int)>(),queuedTiles=new HashSet<(int,int)>();
+        private readonly List<Collider> tileSources=new List<Collider>();
+        private readonly float[] probeHeights=new float[TilePoints*TilePoints*ProbeLevels];
+        private readonly byte[] probeCounts=new byte[TilePoints*TilePoints];
+        private bool probing,activeIsTile;
+        private (int X,int Z) probeTile,activeTile;
+        private int probeRow;
+        private float probeTop,probeBottom;
+        public int ProbedTiles {get;private set;}
+        public int ProbeSourceCount=>probeSources.Count;
+        private static bool IsProbeSource(Collider collider)
+        {
+            if(collider is MeshCollider mesh) return mesh.sharedMesh && !mesh.sharedMesh.isReadable;
+            if(collider is BoxCollider)
+            {
+                // Big invisible boxes are out-of-bounds blockers (Siphoned Forest
+                // has two near 1km wide); their tops are not ground.
+                var size=collider.bounds.size;
+                var renderer=collider.GetComponent<Renderer>();
+                return (renderer && renderer.enabled) || Mathf.Max(size.x,size.z)<=120f;
+            }
+            return false;
+        }
+        private void QueueTiles(Bounds b,Vector3 player,float radius)
+        {
+            int x0=Mathf.FloorToInt(Mathf.Max(b.min.x,player.x-radius)/TileSize),x1=Mathf.FloorToInt(Mathf.Min(b.max.x,player.x+radius)/TileSize);
+            int z0=Mathf.FloorToInt(Mathf.Max(b.min.z,player.z-radius)/TileSize),z1=Mathf.FloorToInt(Mathf.Min(b.max.z,player.z+radius)/TileSize);
+            for(int x=x0;x<=x1;x++) for(int z=z0;z<=z1;z++)
+            {
+                var key=(x,z);
+                if(seenTiles.Contains(key)||deferredTiles.Contains(key)||!queuedTiles.Add(key)) continue;
+                pendingTiles.Add(key);
+            }
+        }
+        private void StartProbe(Vector3 player)
+        {
+            // Nearest tile first, so the map around the survivor fills first.
+            int best=0; float bestDistance=float.MaxValue;
+            for(int i=0;i<pendingTiles.Count;i++)
+            {
+                float dx=(pendingTiles[i].X+0.5f)*TileSize-player.x,dz=(pendingTiles[i].Z+0.5f)*TileSize-player.z;
+                float d=dx*dx+dz*dz; if(d<bestDistance){bestDistance=d;best=i;}
+            }
+            probeTile=pendingTiles[best]; pendingTiles.RemoveAt(best); queuedTiles.Remove(probeTile);
+            seenTiles.Add(probeTile);
+            float minX=probeTile.X*TileSize,minZ=probeTile.Z*TileSize;
+            tileSources.Clear(); probeTop=float.MinValue; probeBottom=float.MaxValue;
+            var dead=new List<int>();
+            foreach(var pair in probeSources)
+            {
+                var c=pair.Value; if(!c||!c.enabled){dead.Add(pair.Key);continue;}
+                var b=c.bounds;
+                if(b.max.x<minX||b.min.x>minX+TileSize||b.max.z<minZ||b.min.z>minZ+TileSize) continue;
+                tileSources.Add(c); probeTop=Mathf.Max(probeTop,b.max.y); probeBottom=Mathf.Min(probeBottom,b.min.y);
+            }
+            foreach(int id in dead) probeSources.Remove(id);
+            probing=tileSources.Count>0; probeRow=0;
+            Array.Clear(probeCounts,0,probeCounts.Length);
+        }
+        private bool IsTileSource(Collider c){foreach(var s in tileSources) if(s==c) return true; return false;}
+        // One row of columns: every upward hit on a probe source, top down.
+        private void ProbeRow()
+        {
+            int mask=LayerMask.GetMask("World");
+            float z=probeTile.Z*TileSize+probeRow;
+            for(int i=0;i<TilePoints;i++)
+            {
+                float x=probeTile.X*TileSize+i, y=probeTop+1f;
+                int column=probeRow*TilePoints+i, found=0;
+                for(int guard=0;guard<16 && found<ProbeLevels && y>probeBottom-1f;guard++)
+                {
+                    if(!Physics.Raycast(new Vector3(x,y,z),Vector3.down,out RaycastHit hit,y-probeBottom+2f,mask,QueryTriggerInteraction.Ignore)) break;
+                    if(hit.normal.y>0.01f && IsTileSource(hit.collider)) probeHeights[column*ProbeLevels+found++]=hit.point.y;
+                    y=hit.point.y-0.05f;
+                }
+                probeCounts[column]=(byte)found;
+            }
+            if(++probeRow<TilePoints) return;
+            probing=false;
+            BuildProbeMesh();
+        }
+        private int MatchLevel(int column,float y)
+        {
+            int best=-1; float bestDy=2f;
+            for(int k=0;k<probeCounts[column];k++){float dy=Mathf.Abs(probeHeights[column*ProbeLevels+k]-y);if(dy<bestDy){bestDy=dy;best=k;}}
+            return best;
+        }
+        private float H(int column,int level)=>probeHeights[column*ProbeLevels+level];
+        private void AddTriangle(Vector3 a,Vector3 b,Vector3 c)
+        {
+            if(Vector3.Cross(b-a,c-a).y<0){var t=b;b=c;c=t;}
+            int n=vertexBuffer.Count; vertexBuffer.Add(a);vertexBuffer.Add(b);vertexBuffer.Add(c);
+            indexBuffer.Add(n);indexBuffer.Add(n+1);indexBuffer.Add(n+2);
+        }
+        // Runs of quads in one plane along a row are merged into one quad, so
+        // flat floors cost two triangles per row instead of two per metre.
+        private struct Run{public int Start,End;public float Y00,Y01,Sx,LastY10,LastY11;}
+        private readonly List<Run> openRuns=new List<Run>(),nextRuns=new List<Run>();
+        private void CloseRun(Run r,float ox,float oz,int j)
+        {
+            float x0=ox+r.Start,x1=ox+r.End+1,z0=oz+j,z1=oz+j+1;
+            Vector3 p00=new Vector3(x0,r.Y00,z0),p01=new Vector3(x0,r.Y01,z1),p10=new Vector3(x1,r.LastY10,z0),p11=new Vector3(x1,r.LastY11,z1);
+            AddTriangle(p00,p11,p10);AddTriangle(p00,p01,p11);
+        }
+        private void BuildProbeMesh()
+        {
+            vertexBuffer.Clear(); indexBuffer.Clear();
+            float ox=probeTile.X*TileSize,oz=probeTile.Z*TileSize;
+            Vector3 P(int i,int j,float y)=>new Vector3(ox+i,y,oz+j);
+            for(int j=0;j<TileSize;j++)
+            {
+                openRuns.Clear();
+                for(int i=0;i<TileSize;i++)
+                {
+                    int c00=j*TilePoints+i,c10=c00+1,c01=c00+TilePoints,c11=c01+1;
+                    nextRuns.Clear();
+                    var used11=0;
+                    for(int a=0;a<probeCounts[c00];a++)
+                    {
+                        float y00=H(c00,a);
+                        int b=MatchLevel(c10,y00),c=MatchLevel(c11,y00),d=MatchLevel(c01,y00);
+                        if(c>=0) used11|=1<<c;
+                        if(b>=0&&c>=0&&d>=0)
+                        {
+                            float y10=H(c10,b),y11=H(c11,c),y01=H(c01,d);
+                            bool extended=false;
+                            for(int r=0;r<openRuns.Count;r++)
+                            {
+                                var run=openRuns[r];
+                                if(run.End!=i-1||run.LastY10!=y00||run.LastY11!=y01) continue;
+                                int span=i+1-run.Start;
+                                if(Mathf.Abs(run.Y00+run.Sx*span-y10)>0.03f||Mathf.Abs(run.Y01+run.Sx*span-y11)>0.03f) continue;
+                                run.End=i;run.LastY10=y10;run.LastY11=y11;nextRuns.Add(run);openRuns.RemoveAt(r);extended=true;break;
+                            }
+                            if(!extended) nextRuns.Add(new Run{Start=i,End=i,Y00=y00,Y01=y01,Sx=y10-y00,LastY10=y10,LastY11=y11});
+                        }
+                        else if(b>=0&&c>=0) AddTriangle(P(i,j,y00),P(i+1,j,H(c10,b)),P(i+1,j+1,H(c11,c)));
+                        else if(c>=0&&d>=0) AddTriangle(P(i,j,y00),P(i+1,j+1,H(c11,c)),P(i,j+1,H(c01,d)));
+                        else if(b>=0&&d>=0) AddTriangle(P(i,j,y00),P(i+1,j,H(c10,b)),P(i,j+1,H(c01,d)));
+                    }
+                    // A corner floor the 00 sample does not reach.
+                    for(int c=0;c<probeCounts[c11];c++)
+                    {
+                        if((used11&(1<<c))!=0) continue;
+                        float y11=H(c11,c); int b=MatchLevel(c10,y11),d=MatchLevel(c01,y11);
+                        if(b>=0&&d>=0) AddTriangle(P(i+1,j,H(c10,b)),P(i+1,j+1,y11),P(i,j+1,H(c01,d)));
+                    }
+                    foreach(var run in openRuns) CloseRun(run,ox,oz,j);
+                    openRuns.Clear(); openRuns.AddRange(nextRuns);
+                }
+                foreach(var run in openRuns) CloseRun(run,ox,oz,j);
+            }
+            vertices=vertexBuffer; indices=indexBuffer; matrix=Matrix4x4.identity; cursor=0;
+            activeIsTile=true; activeTile=probeTile; activeId=0;
+            activeBounds=new Bounds(new Vector3(ox+TileSize*0.5f,(probeTop+probeBottom)*0.5f,oz+TileSize*0.5f),new Vector3(TileSize,Mathf.Max(1f,probeTop-probeBottom),TileSize));
+            activeDiagnostic=new SourceDiagnostic{id=0,name="probe tile "+probeTile.X+","+probeTile.Z+" ("+tileSources.Count+" sources)",determinant=1f};
+            activeFaces.Clear(); slicer.Clear(interval); structureEdges.Clear();
+            ProbedTiles++;
+        }
         public SourceDiagnostic[] Diagnostics()
         {
             var result=new List<SourceDiagnostic>();
@@ -98,6 +268,7 @@ namespace SecondChance
         {
             cached.Clear(); deferred.Clear(); queryOrigin=Vector3.zero; segmentCount=0; featureCount=0; faceCount=0; Evictions=0; activeFaces.Clear(); visibleFloors.Clear(); VisibleSurfaceCount=0; structureEdges.Clear(); seen.Clear(); pending.Clear(); discovered.Clear();
             vertices = null; indices = null; cursor = 0; interval = step;
+            probeSources.Clear(); pendingTiles.Clear(); seenTiles.Clear(); deferredTiles.Clear(); queuedTiles.Clear(); tileSources.Clear(); probing=false; activeIsTile=false; ProbedTiles=0;
             radarDiscovery.Clear();radarCandidates.Clear();sweepDiscoveryEnabled=false;nextRadarDiscovery=0;
             ceilingCache.Clear();cutaway.Clear(); nextQuery = 0; nextSurfaceRequest=0; hasPublicationHeight=false;sourcesDirty=false; exploration.Clear();surfaceChunks.Clear(); slicer.Clear(step);
         }
@@ -111,7 +282,7 @@ namespace SecondChance
                 // Reconsider budget-rejected sources after meaningful travel,
                 // never repeatedly rescan the same over-capacity stationary set.
                 if ((player-queryOrigin).sqrMagnitude>=48f*48f)
-                { deferred.Clear(); queryOrigin=player; }
+                { deferred.Clear(); deferredTiles.Clear(); queryOrigin=player; }
                 // Query the horizontal map footprint through the stage's height;
                 // a sphere can miss the lower landing when standing on a cliff.
                 float queryRadius=Mathf.Max(180f,viewRadius+24f);
@@ -122,6 +293,11 @@ namespace SecondChance
                     MeshCollider mesh = collider as MeshCollider;
                     if (mesh && mesh.sharedMesh && mesh.sharedMesh.isReadable &&
                         !deferred.Contains(mesh.GetInstanceID()) && seen.Add(mesh.GetInstanceID())) pending.Enqueue(mesh);
+                    else if (!(mesh && mesh.sharedMesh && mesh.sharedMesh.isReadable) && IsProbeSource(collider))
+                    {
+                        probeSources[collider.GetInstanceID()] = collider;
+                        QueueTiles(collider.bounds, player, queryRadius);
+                    }
                 }
             }
             exploration.RevealRadius=revealRadius;
@@ -146,7 +322,12 @@ namespace SecondChance
                 if (indices == null)
                 {
                     if (budget > 0 && scanWatch.Elapsed.TotalMilliseconds > scanMs) break;
-                    if (pending.Count == 0) break;
+                    if (probing) { ProbeRow(); continue; }
+                    if (pending.Count == 0)
+                    {
+                        if (pendingTiles.Count == 0) break;
+                        StartProbe(player); continue;
+                    }
                     MeshCollider collider = pending.Dequeue();
                     if (!collider || !collider.enabled || !collider.sharedMesh) continue;
                     try
@@ -160,13 +341,13 @@ namespace SecondChance
                         matrix = collider.transform.localToWorldMatrix;
                         activeBounds=collider.bounds;
                         activeDiagnostic=new SourceDiagnostic {id=collider.GetInstanceID(),name=collider.name+"/"+mesh.name,determinant=matrix.determinant};
-                        cursor = 0; activeFaces.Clear(); activeId=collider.GetInstanceID(); slicer.Clear(step); structureEdges.Clear();
+                        cursor = 0; activeFaces.Clear(); activeId=collider.GetInstanceID(); activeIsTile=false; slicer.Clear(step); structureEdges.Clear();
                     }
                     catch (Exception) { vertices = null; indices = null; continue; }
                 }
                 if (cursor + 2 >= indices.Count)
                 {
-                    CachedMesh complete = new CachedMesh { Id=activeId,Bounds=activeBounds,Diagnostic=activeDiagnostic };
+                    CachedMesh complete = new CachedMesh { Id=activeId,Tile=activeIsTile,TileKey=activeTile,Bounds=activeBounds,Diagnostic=activeDiagnostic };
                     slicer.VisitSegments((a,b,level) => complete.Segments.Add(new Segment { A=a, B=b, Level=level }));
                     structureEdges.Visit((a,b) => complete.Features.Add(new Feature {
                         A=new Vector3(a.X,a.Y,a.Z), B=new Vector3(b.X,b.Y,b.Z) }));
@@ -191,7 +372,8 @@ namespace SecondChance
                             if(score>=distance) {distance=score;farthest=i;}
                         }
                         CachedMesh old=cached[farthest]; cached.RemoveAt(farthest);
-                        seen.Remove(old.Id); deferred.Add(old.Id);
+                        if (old.Tile) { seenTiles.Remove(old.TileKey); deferredTiles.Add(old.TileKey); }
+                        else { seen.Remove(old.Id); deferred.Add(old.Id); }
                         Evictions++;
                         segmentCount-=old.Segments.Count; featureCount-=old.Features.Count; faceCount-=old.Faces.Count;
                     }

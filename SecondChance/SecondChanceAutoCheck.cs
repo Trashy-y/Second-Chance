@@ -478,7 +478,7 @@ namespace SecondChance
                     SaveMapCache(true);
                     AutoLog("survey " + (_mapCells.Scene ?? "?") + ": " + visited + " spots (" + timedOut + " timed out, " + skipped + " without ground), spacing " + spacing.ToString("F0", inv) +
                         "m, area " + bounds.size.x.ToString("F0", inv) + "x" + bounds.size.z.ToString("F0", inv) + "m, cells " + cellsBefore + " -> " + _mapCells.Count +
-                        ", confirmed " + _mapCells.Verified + ", sampled " + _floorGrid.ResampledCells + ", " + (Time.realtimeSinceStartup - started).ToString("F0", inv) + "s" + (reasons.Length > 0 ? " | timeouts (builds, meshes/index/cells, queued):" + reasons : ""));
+                        ", confirmed " + _mapCells.Verified + ", sampled " + _floorGrid.ResampledCells + ", probe tiles " + _nativeTerrainContours.ProbedTiles + " (" + _nativeTerrainContours.ProbeSourceCount + " sources), " + (Time.realtimeSinceStartup - started).ToString("F0", inv) + "s" + (reasons.Length > 0 ? " | timeouts (builds, meshes/index/cells, queued):" + reasons : ""));
                     break;
                 }
                 case "quit":
