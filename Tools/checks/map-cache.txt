@@ -1,0 +1,29 @@
+# Map cache on disk: run twice. The first run saves each stage; the second should draw at once.
+window 1280 720
+mute
+start
+god
+stage shipgraveyard
+mark
+tp 105.76 75.85 -109.01
+mapready 45
+console sc_map_cache
+stage blackbeach
+mark
+tp -219.41 -160.97 -198.21
+mapready 45
+console sc_map_cache
+stage golemplains
+mark
+tp 22.22 -155 -133.38
+mapready 45
+console sc_map_cache
+mark
+tp 172 -150 -133
+mapready 45
+console sc_map_cache
+console sc_map_style
+walk 1 0 15
+walk 0 1 15
+console sc_map_style
+quit

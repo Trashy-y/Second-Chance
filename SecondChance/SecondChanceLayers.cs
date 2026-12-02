@@ -27,6 +27,7 @@ namespace SecondChance
                     new AcceptableValueRange<float>(0.3f, 1f)));
             BindOutlineConfig();
             BindGridConfig();
+            BindMapCacheConfig();
         }
         private ConfigEntry<float> _minimapOpacity;
         private ConfigEntry<bool> _minimapHeightContours;

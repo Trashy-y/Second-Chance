@@ -231,10 +231,14 @@ namespace SecondChance
                     float secondBuild = float.NaN; var builds = new System.Text.StringBuilder();
                     // What ReadyForTerrain waits on, once a second until the first
                     // build: meshes/index pending/surface cells/waiting (v0.7.105).
-                    var waits = new System.Text.StringBuilder(); float nextWait = 0f;
+                    var waits = new System.Text.StringBuilder(); float nextWait = 0f, lastBuildAt = Time.realtimeSinceStartup;
                     while (Time.realtimeSinceStartup < until && stable < 2)
                     {
                         yield return null;
+                        // Idle also counts as settled (v0.7.124): since v0.7.123 the map
+                        // often stops rebuilding after two builds, so no third came.
+                        if (_minimapBuildsCompleted >= _autoMarkBuilds + 2 && _minimapBuild == null && !_minimapMeshDirty &&
+                            Time.realtimeSinceStartup - lastBuildAt >= 4f) { stable = 2; break; }
                         if (_minimapBuildsCompleted == _autoMarkBuilds && Time.realtimeSinceStartup >= nextWait)
                         {
                             nextWait = Time.realtimeSinceStartup + 1f;
@@ -245,7 +249,7 @@ namespace SecondChance
                                 .Append(_minimapBuild != null ? "b" : "").Append(_minimapMeshDirty ? "d" : "");
                         }
                         if (_minimapBuildsCompleted == seenBuild) continue;
-                        seenBuild = _minimapBuildsCompleted;
+                        seenBuild = _minimapBuildsCompleted; lastBuildAt = Time.realtimeSinceStartup;
                         if (_minimapBuildsCompleted >= _autoMarkBuilds + 2 && float.IsNaN(secondBuild)) secondBuild = Time.realtimeSinceStartup - _autoMarkTime;
                         // Grid cells and step walls; surface face counts jitter with the
                         // survivor's height, so they are reported but not compared.

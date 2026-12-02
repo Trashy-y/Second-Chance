@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.123";
+        public const string PluginVersion = "0.7.124";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -604,6 +604,7 @@ namespace SecondChance
                 ClearStageState();
                 _currentStage = Stage.instance;
                 _stageFirstObservedTime = Time.time;
+                LoadMapCache(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
                 Logger.LogInfo("New stage detected. Waiting for a safe starting position.");
             }
 
@@ -868,9 +869,12 @@ namespace SecondChance
                     }
 
                     if (_minimapBuild == null && _minimapMeshDirty &&
-                        (!_minimapHolographicStyle || MapPresentation.ReadyForTerrain(_nativeTerrainContours.PendingMeshes,_nativeTerrainContours.SurfaceIndexPending,_nativeTerrainContours.PendingSurfaceCells,_nativeTerrainContours.SurfaceCacheWaiting)) &&
+                        (!_minimapHolographicStyle || MapPresentation.ReadyForTerrain(_nativeTerrainContours.PendingMeshes,_nativeTerrainContours.SurfaceIndexPending,_nativeTerrainContours.PendingSurfaceCells,_nativeTerrainContours.SurfaceCacheWaiting) ||
+                            // A saved map of this stage draws before the scan is done (v0.7.124).
+                            (_mapCacheEarlyBuild && GridStyle)) &&
                         Time.time >= _nextMinimapVisualRefreshTime && !scanThisFrame)
                     {
+                        _mapCacheEarlyBuild = false;
                         _minimapMeshDirty = false;
                         _minimapBuildPosition = body.footPosition;
                         _minimapBuildCpuMs = 0;
@@ -1147,6 +1151,7 @@ namespace SecondChance
         private void ClearStageState()
         {
             HideOptionalVisuals();
+            if (_mapCells.Scene != null) { SaveMapCache(); _mapCells.Clear(); _mapCacheEarlyBuild = false; }
             _currentStage = null;
             _currentBody = null;
             _hasSafeStageSpawn = false;
@@ -2980,6 +2985,10 @@ namespace SecondChance
         {
             CancelMinimapBuild();
             _minimapSurfaceRenderer?.Clear();
+            // The grid starts empty on each stage (v0.7.124): before, cells of the
+            // last stage could stay where the new scan had not published yet, and
+            // the disk cache now fills exactly those cells.
+            _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridSourceFaces.Clear(); _gridOutlineKey = (-1, 0f); _gridStepWallVersion = -1;
             ClearWalkableLayers();
             _minimapInteractables.Clear();
             _minimapRouteWindow.Clear();
@@ -4661,6 +4670,7 @@ namespace SecondChance
 
         private void OnDestroy()
         {
+            SaveMapCache(true);
             CancelMinimapBuild();
             _minimapRouteWindow.Clear();
             _minimapSurfaceRenderer?.Clear();

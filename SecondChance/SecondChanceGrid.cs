@@ -126,17 +126,22 @@ namespace SecondChance
             foreach (int step in Timed(_nativeTerrainContours.BuildVisibleSurfaces(playerPosition, cellReach, (x, z, faces) =>
             {
                 _gridCellsSeen.Add((x, z));
-                if (faces == null) return;
-                if (faces.Count == 0) { _floorGrid.RemoveCell(x, z); return; }
+                // No faces yet (the stage scan has not reached this cell): draw
+                // the samples remembered from an earlier visit until it does.
+                if (faces == null) { if (!_floorGrid.HasCell(x, z)) ImportStoredCell(x, z, 0); return; }
+                if (faces.Count == 0) { _floorGrid.RemoveCell(x, z); _mapCells.Remove(x, z); return; }
                 // Every build re-publishes every visible cell; re-sample only
                 // cells whose faces actually changed.
                 ulong hash = FaceHash(faces);
                 if (_floorGrid.Unchanged(x, z, hash)) return;
+                _gridSourceFaces[(x, z)] = faces; // For sc_dump_floor.
+                // Same faces as a cell sampled before (on screen earlier, or saved
+                // on disk from a previous visit): reuse its samples.
+                if (ImportStoredCell(x, z, hash)) return;
                 // The published list is never changed after publication, so it
                 // is kept as is (v0.7.86: a teleport copied ~1200 cells here, and
                 // the live GC pause kept landing in this phase).
                 changed.Add((x, z, hash, faces));
-                _gridSourceFaces[(x, z)] = faces; // For sc_dump_floor.
             }), 0))
                 yield return step;
             foreach (int step in Timed(SampleCells(changed), 1)) yield return step;
@@ -152,7 +157,19 @@ namespace SecondChance
         private IEnumerable<int> SampleCells(List<(int X, int Z, ulong Hash, IReadOnlyList<NativeTerrainContours.Face> Faces)> changed)
         {
             foreach (var cell in changed)
+            {
                 foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, Faces(cell.Faces), cell.Hash)) yield return step;
+                if (_floorGrid.TryGetSamples(cell.X, cell.Z, out ulong hash, out float[] heights, out int[] start))
+                    _mapCells.Put(cell.X, cell.Z, hash, heights, start);
+            }
+        }
+        // Restores a remembered cell; hash 0 accepts any (no faces to compare yet).
+        private bool ImportStoredCell(int x, int z, ulong hash)
+        {
+            if (!MapCacheEnabled || !_mapCells.TryGet(x, z, out var e) || (hash != 0 && e.Hash != hash)) return false;
+            _floorGrid.ImportCell(x, z, e.Heights, e.Start, e.Hash);
+            if (hash != 0) _mapCells.Hits++; else _mapCells.Imports++;
+            return true;
         }
         private readonly List<(int X, int Z, ulong Hash, IReadOnlyList<NativeTerrainContours.Face> Faces)> _gridChanged = new List<(int, int, ulong, IReadOnlyList<NativeTerrainContours.Face>)>();
         private readonly List<(int, int)> _gridStale = new List<(int, int)>();
@@ -290,14 +307,22 @@ namespace SecondChance
 
         private static ulong FaceHash(IReadOnlyList<NativeTerrainContours.Face> faces)
         {
+            // Order-independent (v0.7.124): a sum of mixed per-face hashes, as the
+            // disk cache compares faces across game sessions, where colliders may
+            // be scanned in another order. Sampling ignores face order anyway.
+            // Each coordinate's own bits, not Vector3's xor-shifted hash.
             ulong hash = 14695981039346656037UL ^ (ulong)faces.Count;
             unchecked
             {
                 foreach (var f in faces)
                 {
-                    hash = (hash ^ (uint)f.A.GetHashCode()) * 1099511628211UL;
-                    hash = (hash ^ (uint)f.B.GetHashCode()) * 1099511628211UL;
-                    hash = (hash ^ (uint)f.C.GetHashCode()) * 1099511628211UL;
+                    ulong h = 14695981039346656037UL;
+                    h = (h ^ (uint)f.A.x.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.A.y.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.A.z.GetHashCode()) * 1099511628211UL;
+                    h = (h ^ (uint)f.B.x.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.B.y.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.B.z.GetHashCode()) * 1099511628211UL;
+                    h = (h ^ (uint)f.C.x.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.C.y.GetHashCode()) * 1099511628211UL; h = (h ^ (uint)f.C.z.GetHashCode()) * 1099511628211UL;
+                    // splitmix64 finaliser, so summed faces do not cancel.
+                    h ^= h >> 30; h *= 0xBF58476D1CE4E5B9UL; h ^= h >> 27; h *= 0x94D049BB133111EBUL; h ^= h >> 31;
+                    hash += h;
                 }
             }
             return hash == 0 ? 1 : hash; // 0 means "no input hash" in FloorGrid.

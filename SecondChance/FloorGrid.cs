@@ -90,6 +90,26 @@ namespace SecondChance
         // True when this cell was already sampled from identical faces.
         public bool Unchanged(int cellX,int cellZ,ulong hash)=>hash!=0 && cells.TryGetValue((cellX,cellZ),out var c) && c.Hash==hash;
 
+        // Bump whenever SetCellSteps samples differently (spacing, LevelGap,
+        // AppendLevels): saved map caches of an older format are then ignored.
+        public const int SampleFormat=1;
+        public int ImportedCells {get;private set;}
+        // A cell's samples for the disk cache. The arrays are never changed
+        // after sampling (analysis writes Fill/Base/Mark only), so they are shared.
+        public bool TryGetSamples(int cellX,int cellZ,out ulong hash,out float[] heights,out int[] start)
+        {
+            if(cells.TryGetValue((cellX,cellZ),out var c)){hash=c.Hash;heights=c.Heights;start=c.Start;return true;}
+            hash=0;heights=null;start=null;return false;
+        }
+        // Restore a cell sampled earlier (same hash = same faces) without resampling.
+        public void ImportCell(int cellX,int cellZ,float[] heights,int[] start,ulong hash)
+        {
+            if(heights==null||start==null||start.Length!=Count+1||start[Count]!=heights.Length) throw new ArgumentException("bad cell samples");
+            var cell=new Cell{Heights=heights,Start=start,Fill=new float[Count],Base=new int[Count],Hash=hash};
+            cell.ClearFill();
+            cells[(cellX,cellZ)]=cell;ImportedCells++;changed=true;lastCell=null;
+        }
+
         // Replace one cell's samples from its faces (already clipped to the cell).
         public void SetCell(int cellX,int cellZ,IEnumerable<(P A,P B,P C)> faces,ulong hash=0){foreach(int step in SetCellSteps(cellX,cellZ,faces,hash)){}}
         // Staged: yields every 256 faces so a dense cell cannot stall a frame.
