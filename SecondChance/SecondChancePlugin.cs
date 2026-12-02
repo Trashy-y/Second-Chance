@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.132";
+        public const string PluginVersion = "0.7.133";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3294,7 +3294,8 @@ namespace SecondChance
             if (_mapCacheBuildTimed)
             {
                 Logger.LogInfo("[MINIMAP] Map cache build done +" + (Time.realtimeSinceStartup - _mapCacheJumpAt).ToString("F2") + "s cpu " + _minimapBuildCpuMs.ToString("F0") +
-                    "ms imports=" + _mapCells.Imports + " cells=" + _floorGrid.CellCount);
+                    "ms imports=" + _mapCells.Imports + " hits=" + _mapCells.Hits + " cells=" + _floorGrid.CellCount + " seen=" + _gridCellsSeen.Count +
+                    " radar=" + _nativeTerrainContours.RadarRevealedCells + " stage=" + _minimapBuildStage);
                 _mapCacheBuildTimed = false;
                 if (++_mapCacheTimedBuilds >= 3) { _mapCacheJumpAt = 0f; _mapCacheTimedBuilds = 0; }
             }
