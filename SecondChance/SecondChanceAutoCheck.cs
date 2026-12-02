@@ -222,6 +222,34 @@ namespace SecondChance
                     _autoStageSkipped = false;
                     break;
                 }
+                case "modelscan":
+                {
+                    // High quality stage model (v0.7.149): modelscan [spacing m = 0.5] [obj]
+                    if (_autoStageSkipped) break;
+                    float spacing = step.Length > 1 && step[1] != "obj" ? F(1) : 0.5f;
+                    bool obj = Array.IndexOf(step, "obj") > 0;
+                    yield return ScanStageModel(spacing, obj);
+                    AutoLog(_modelScanReport);
+                    break;
+                }
+                case "modelscanall":
+                {
+                    // Every stage except developer test scenes: modelscanall [spacing] [obj]
+                    var devScenes = new HashSet<string> { "artreview", "soul_perftest", "testotherbrother" };
+                    var names = new List<string>();
+                    foreach (var def in SceneCatalog.allSceneDefs)
+                        if (def && (def.sceneType == SceneType.Stage || def.sceneType == SceneType.Intermission) && !devScenes.Contains(def.cachedName)) names.Add(def.cachedName);
+                    names.Sort();
+                    AutoLog("model scan of " + names.Count + " stages");
+                    var args = new List<string> { "modelscan" }; for (int i = 1; i < step.Length; i++) args.Add(step[i]);
+                    foreach (var name in names)
+                    {
+                        AutoLog("> trystage " + name);
+                        yield return AutoCheckStep(new[] { "trystage", name });
+                        yield return AutoCheckStep(args.ToArray());
+                    }
+                    break;
+                }
                 case "colliders":
                 {
                     // What the stage's solid colliders are made of (v0.7.146): per

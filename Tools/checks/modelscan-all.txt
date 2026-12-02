@@ -1,0 +1,10 @@
+# High quality model of every stage (v0.7.149): exact collision meshes and
+# shapes, ray-rebuilt surfaces where the game's mesh cannot be read.
+# Run with -TimeoutMinutes 130.
+timeout 120
+window 1280 720
+mute
+start
+god
+modelscanall 0.5
+quit
