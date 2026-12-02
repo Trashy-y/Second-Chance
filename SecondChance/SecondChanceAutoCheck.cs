@@ -344,19 +344,30 @@ namespace SecondChance
                         if (!any) { bounds = c.bounds; any = true; } else bounds.Encapsulate(c.bounds);
                     }
                     if (!any) { AutoLog("survey: no world colliders"); break; }
-                    int nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)), nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing));
-                    // Huge backdrop colliders would make thousands of spots; cap at 120.
-                    while (nx * nz > 120) { spacing *= 1.15f; nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)); nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing)); }
-                    int visited = 0, skipped = 0, timedOut = 0, cellsBefore = _mapCells.Count;
+                    // Ground spots first (rays are cheap); only spots with ground count
+                    // toward the cap of 150, since backdrop colliders make the bounds
+                    // mostly empty (live v0.7.140: Rallypoint spacing grew to 332m).
+                    var spots = new List<Vector3>(); int skipped = 0;
+                    for (int attempt = 0; attempt < 12; attempt++)
+                    {
+                        spots.Clear(); skipped = 0;
+                        int nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)), nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing));
+                        for (int iz = 0; iz < nz; iz++)
+                            for (int k = 0; k < nx; k++)
+                            {
+                                int ix = iz % 2 == 0 ? k : nx - 1 - k; // Serpentine: short jumps.
+                                float x = bounds.min.x + (ix + 0.5f) * bounds.size.x / nx, z = bounds.min.z + (iz + 0.5f) * bounds.size.z / nz;
+                                if (Physics.Raycast(new Vector3(x, bounds.max.y + 10f, z), Vector3.down, out var hit, bounds.size.y + 20f, world, QueryTriggerInteraction.Ignore))
+                                    spots.Add(hit.point + Vector3.up);
+                                else skipped++;
+                            }
+                        if (spots.Count <= 150) break;
+                        spacing *= 1.15f;
+                    }
+                    int visited = 0, timedOut = 0, cellsBefore = _mapCells.Count;
                     var reasons = new System.Text.StringBuilder();
-                    for (int iz = 0; iz < nz; iz++)
-                        for (int k = 0; k < nx; k++)
+                    foreach (var spot in spots)
                         {
-                            int ix = iz % 2 == 0 ? k : nx - 1 - k; // Serpentine: short jumps.
-                            float x = bounds.min.x + (ix + 0.5f) * bounds.size.x / nx, z = bounds.min.z + (iz + 0.5f) * bounds.size.z / nz;
-                            if (!Physics.Raycast(new Vector3(x, bounds.max.y + 10f, z), Vector3.down, out var hit, bounds.size.y + 20f, world, QueryTriggerInteraction.Ignore))
-                            { skipped++; continue; }
-                            Vector3 spot = hit.point + Vector3.up;
                             Submit("sc_test_position " + spot.x.ToString("F2", inv) + " " + spot.y.ToString("F2", inv) + " " + spot.z.ToString("F2", inv));
                             yield return null; yield return null;
                             int builds = _minimapBuildsCompleted;

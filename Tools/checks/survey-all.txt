@@ -1,0 +1,63 @@
+# Map every stage into the disk map cache (v0.7.141). Stages that are not
+# owned or do not load are skipped. Run with -TimeoutMinutes 120.
+window 1280 720
+mute
+start
+god
+trystage blackbeach
+survey
+trystage blackbeach2
+survey
+trystage golemplains
+survey
+trystage golemplains2
+survey
+trystage snowyforest
+survey
+trystage lakes
+survey
+trystage lakesnight
+survey
+trystage village
+survey
+trystage villagenight
+survey
+trystage foggyswamp
+survey
+trystage goolake
+survey
+trystage ancientloft
+survey
+trystage frozenwall
+survey
+trystage wispgraveyard
+survey
+trystage sulfurpools
+survey
+trystage habitat
+survey
+trystage habitatfall
+survey
+trystage dampcavesimple
+survey
+trystage shipgraveyard
+survey
+trystage rootjungle
+survey
+trystage helminthroost
+survey
+trystage skymeadow
+survey
+trystage meridian
+survey
+trystage goldshores
+survey
+trystage arena
+survey
+trystage voidstage
+survey
+trystage artifactworld
+survey
+trystage moon2
+survey
+quit
