@@ -331,6 +331,7 @@ namespace SecondChance
                     // Huge backdrop colliders would make thousands of spots; cap at 120.
                     while (nx * nz > 120) { spacing *= 1.15f; nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)); nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing)); }
                     int visited = 0, skipped = 0, timedOut = 0, cellsBefore = _mapCells.Count;
+                    var reasons = new System.Text.StringBuilder();
                     for (int iz = 0; iz < nz; iz++)
                         for (int k = 0; k < nx; k++)
                         {
@@ -350,12 +351,20 @@ namespace SecondChance
                                 if (Time.realtimeSinceStartup - from >= 1f && _minimapBuildsCompleted > builds && !_nativeTerrainContours.ScanPending &&
                                     _minimapBuild == null && !_minimapMeshDirty && _mapCacheDeferred.Count == 0) { done = true; break; }
                             }
-                            visited++; if (!done) timedOut++;
+                            visited++;
+                            if (!done)
+                            {
+                                timedOut++;
+                                var n = _nativeTerrainContours;
+                                reasons.Append(' ').Append(visited).Append(':').Append(_minimapBuildsCompleted - builds).Append("b ")
+                                    .Append(n.PendingMeshes).Append('/').Append(n.SurfaceIndexPending ? 1 : 0).Append('/').Append(n.PendingSurfaceCells)
+                                    .Append(" q").Append(_mapCacheDeferred.Count).Append(_minimapBuild != null ? " building" : "").Append(_minimapMeshDirty ? " dirty" : "");
+                            }
                         }
                     SaveMapCache(true);
                     AutoLog("survey " + (_mapCells.Scene ?? "?") + ": " + visited + " spots (" + timedOut + " timed out, " + skipped + " without ground), spacing " + spacing.ToString("F0", inv) +
                         "m, area " + bounds.size.x.ToString("F0", inv) + "x" + bounds.size.z.ToString("F0", inv) + "m, cells " + cellsBefore + " -> " + _mapCells.Count +
-                        ", confirmed " + _mapCells.Verified + ", sampled " + _floorGrid.ResampledCells + ", " + (Time.realtimeSinceStartup - started).ToString("F0", inv) + "s");
+                        ", confirmed " + _mapCells.Verified + ", sampled " + _floorGrid.ResampledCells + ", " + (Time.realtimeSinceStartup - started).ToString("F0", inv) + "s" + (reasons.Length > 0 ? " | timeouts (builds, meshes/index/cells, queued):" + reasons : ""));
                     break;
                 }
                 case "quit":
