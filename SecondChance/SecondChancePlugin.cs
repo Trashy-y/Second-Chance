@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.136";
+        public const string PluginVersion = "0.7.137";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -796,7 +796,10 @@ namespace SecondChance
                         Logger.LogInfo("[MINIMAP] Map cache jump at " + _mapCacheJumpAt.ToString("F2") + "s; cells stored " + _mapCells.Count);
                     }
                     _mapCacheFootPosition = body.footPosition; _hasMapCacheFootPosition = true;
-                    _nativeTerrainContours.CatchUp = _minimapCatchUpBuilds > 0;
+                    // The scan stays at catch-up pace while the cache stands in for it:
+                    // repeated early builds used up the catch-up count and left the
+                    // Siren's scan loading 10s+ (live v0.7.136).
+                    _nativeTerrainContours.CatchUp = _minimapCatchUpBuilds > 0 || (_mapCacheEarlyBuild && _nativeTerrainContours.ScanPending);
                     if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
                         body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
                         // Same half-cell margin as BuildGridSurfaces, so rim cells have source faces.
