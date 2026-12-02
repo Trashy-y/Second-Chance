@@ -123,17 +123,24 @@ class Program
 namespace UnityEngine
 {
     public class Object {public static implicit operator bool(Object value)=>value!=null;}
-    public class Collider:Object {public string name;public int id;public bool enabled=true;public Transform transform=new();public int GetInstanceID()=>id;public virtual Bounds bounds=>new();}
-    public struct Bounds {public Vector3 min,max;}
+    public class Collider:Object {public string name;public int id;public bool enabled=true;public Transform transform=new();public int GetInstanceID()=>id;public virtual Bounds bounds=>new();public T GetComponent<T>() where T:class=>null;}
+    public class BoxCollider:Collider {}
+    public class Renderer:Object {public bool enabled=true;}
+    public struct RaycastHit {public Vector3 point,normal;public Collider collider;}
+    public struct Bounds {public Vector3 min,max;public Bounds(Vector3 c,Vector3 s){min=c-s*0.5f;max=c+s*0.5f;}public Vector3 size=>max-min;}
     public class MeshCollider:Collider {public Mesh sharedMesh;public override Bounds bounds=>new Bounds {
         min=new Vector3(sharedMesh.vertices.Min(v=>v.x),0,sharedMesh.vertices.Min(v=>v.z)),
         max=new Vector3(sharedMesh.vertices.Max(v=>v.x),0,sharedMesh.vertices.Max(v=>v.z))};}
-    public class Mesh:Object {public string name;public bool isReadable=true;public Vector3[] vertices;public int[] triangles;}
+    public class Mesh:Object {public string name;public bool isReadable=true;public Vector3[] vertices;public int[] triangles;
+        public int subMeshCount=>1;
+        public void GetVertices(System.Collections.Generic.List<Vector3> list){list.Clear();list.AddRange(vertices);}
+        public void GetTriangles(System.Collections.Generic.List<int> list,int submesh){list.Clear();list.AddRange(triangles);}}
     public class Transform {public Matrix4x4 localToWorldMatrix=new();}
-    public struct Matrix4x4 {public float determinant=>1;public Vector3 MultiplyPoint3x4(Vector3 p)=>p;}
+    public struct Matrix4x4 {public static Matrix4x4 identity=>new();public float determinant=>1;public Vector3 MultiplyPoint3x4(Vector3 p)=>p;}
     public struct Quaternion {public static Quaternion identity=>new();}
     public enum QueryTriggerInteraction {Ignore}
-    public static class Physics {public static Collider[] colliders=Array.Empty<Collider>();public static Collider[] OverlapBox(Vector3 p,Vector3 size,Quaternion rotation,int mask,QueryTriggerInteraction trigger)=>colliders;}
+    public static class Physics {public static Collider[] colliders=Array.Empty<Collider>();public static Collider[] OverlapBox(Vector3 p,Vector3 size,Quaternion rotation,int mask,QueryTriggerInteraction trigger)=>colliders;
+        public static bool Raycast(Vector3 o,Vector3 d,out RaycastHit hit,float dist,int mask,QueryTriggerInteraction q){hit=default;return false;}}
     public static class LayerMask {public static int GetMask(string value)=>1;}
     public static class Time {public static float time;public static float realtimeSinceStartup=>0;}
     public struct Vector2Int:IEquatable<Vector2Int>
@@ -141,7 +148,7 @@ namespace UnityEngine
     public struct Vector3
     {
         public float x,y,z;public Vector3(float a,float b,float c){x=a;y=b;z=c;}
-        public static Vector3 zero=>new();
+        public static Vector3 zero=>new();public static Vector3 down=>new(0,-1,0);
         public static Vector3 operator +(Vector3 a,Vector3 b)=>new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator -(Vector3 a,Vector3 b)=>new(a.x-b.x,a.y-b.y,a.z-b.z);
         public static Vector3 operator *(Vector3 a,float s)=>new(a.x*s,a.y*s,a.z*s);
