@@ -191,7 +191,10 @@ namespace SecondChance
                     break;
                 case "start":
                 {
-                    // Never play a check on the user's own profile (2026-12-02).
+                    // Never play a check on the user's own profile (2026-12-02). The
+                    // profile signs in a moment after the title screen appears.
+                    float signIn = Time.realtimeSinceStartup + 30f;
+                    while (LocalUserManager.GetFirstLocalUser()?.userProfile == null && Time.realtimeSinceStartup < signIn) yield return null;
                     string profile = LocalUserManager.GetFirstLocalUser()?.userProfile?.name;
                     AutoLog("profile " + (profile ?? "-"));
                     if (profile != "SecondChanceContourTest") throw new InvalidOperationException("not the test profile (" + profile + "); refusing to start a run");
