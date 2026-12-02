@@ -1,0 +1,25 @@
+# Collider census on stages whose map cache came out sparse (v0.7.146).
+timeout 20
+window 1280 720
+mute
+start
+god
+trystage golemplains
+colliders
+trystage rootjungle
+colliders
+trystage sulfurpools
+colliders
+trystage artifactworld
+colliders
+trystage mysteryspace
+colliders
+trystage solusweb
+colliders
+trystage snowyforest
+colliders
+trystage voidstage
+colliders
+trystage sanctum
+colliders
+quit

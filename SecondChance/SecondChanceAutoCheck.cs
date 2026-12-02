@@ -222,6 +222,31 @@ namespace SecondChance
                     _autoStageSkipped = false;
                     break;
                 }
+                case "colliders":
+                {
+                    // What the stage's solid colliders are made of (v0.7.146): per
+                    // layer and type, readable or not, with the footprint each covers,
+                    // to find ground the mesh scan cannot read.
+                    if (_autoStageSkipped) break;
+                    var tally = new Dictionary<string, (int n, double area)>();
+                    var big = new List<(double area, string text)>();
+                    foreach (var c in UnityEngine.Object.FindObjectsOfType<Collider>())
+                    {
+                        if (!c || !c.enabled || c.isTrigger) continue;
+                        string kind = c.GetType().Name;
+                        if (c is MeshCollider mc) kind += !mc.sharedMesh ? "(none)" : mc.sharedMesh.isReadable ? "(readable)" : "(UNREADABLE)";
+                        if (c is MeshCollider mc2 && mc2.convex) kind += "convex";
+                        string key = LayerMask.LayerToName(c.gameObject.layer) + " " + kind;
+                        double area = (double)c.bounds.size.x * c.bounds.size.z;
+                        tally.TryGetValue(key, out var t); tally[key] = (t.n + 1, t.area + area);
+                        if (!(c is MeshCollider m3 && m3.sharedMesh && m3.sharedMesh.isReadable && !m3.convex)) big.Add((area, key + " " + c.name + " " + c.bounds.size.ToString("F0")));
+                    }
+                    var keys = new List<string>(tally.Keys); keys.Sort((a, b) => tally[b].area.CompareTo(tally[a].area));
+                    foreach (var k in keys) AutoLog("colliders " + SceneCatalog.mostRecentSceneDef?.cachedName + ": " + k + " x" + tally[k].n + " area " + (tally[k].area / 1000).ToString("F0", inv) + "k m2");
+                    big.Sort((a, b) => b.area.CompareTo(a.area));
+                    for (int i = 0; i < big.Count && i < 8; i++) AutoLog("  big unscanned: " + big[i].text);
+                    break;
+                }
                 case "surveymissing":
                 {
                     // Every stage and intermission in the game's own scene list that
