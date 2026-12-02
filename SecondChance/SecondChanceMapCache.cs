@@ -26,6 +26,10 @@ namespace SecondChance
         private readonly System.Collections.Generic.HashSet<(int, int)> _mapCacheDeferred = new System.Collections.Generic.HashSet<(int, int)>();
         private Vector3 _mapCacheFootPosition;
         private bool _hasMapCacheFootPosition;
+        // Timing log for the builds after a long jump (diagnostics, v0.7.131).
+        private float _mapCacheJumpAt;
+        private bool _mapCacheBuildTimed;
+        private int _mapCacheTimedBuilds;
         private string _mapCacheStatus = "none";
         private static string MapCacheFolder => Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "Maps");
 

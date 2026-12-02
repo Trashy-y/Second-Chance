@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.130";
+        public const string PluginVersion = "0.7.131";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -790,6 +790,8 @@ namespace SecondChance
                         if (_minimapBuild != null) CancelMinimapBuild();
                         _minimapMeshDirty = true; _nextMinimapVisualRefreshTime = 0f;
                         _minimapCatchUpBuilds = MinimapCatchUpBuildCount; // 5ms slices, as after a stage load.
+                        _mapCacheJumpAt = Time.realtimeSinceStartup;
+                        Logger.LogInfo("[MINIMAP] Map cache jump at " + _mapCacheJumpAt.ToString("F2") + "s; cells stored " + _mapCells.Count);
                     }
                     _mapCacheFootPosition = body.footPosition; _hasMapCacheFootPosition = true;
                     _nativeTerrainContours.CatchUp = _minimapCatchUpBuilds > 0;
@@ -886,6 +888,12 @@ namespace SecondChance
                             (_mapCacheEarlyBuild && GridStyle)) &&
                         Time.time >= _nextMinimapVisualRefreshTime && !scanThisFrame)
                     {
+                        if (_mapCacheJumpAt > 0f)
+                        {
+                            Logger.LogInfo("[MINIMAP] Map cache build start +" + (Time.realtimeSinceStartup - _mapCacheJumpAt).ToString("F2") + "s early=" + _mapCacheEarlyBuild +
+                                " pending=" + _nativeTerrainContours.ScanPending + " imports=" + _mapCells.Imports);
+                            _mapCacheBuildTimed = true;
+                        }
                         _mapCacheEarlyBuild = false;
                         _minimapMeshDirty = false;
                         _minimapBuildPosition = body.footPosition;
@@ -3279,6 +3287,13 @@ namespace SecondChance
             if (more) return;
             _minimapBuild.Dispose(); _minimapBuild = null;
             _minimapBuildsCompleted++;
+            if (_mapCacheBuildTimed)
+            {
+                Logger.LogInfo("[MINIMAP] Map cache build done +" + (Time.realtimeSinceStartup - _mapCacheJumpAt).ToString("F2") + "s cpu " + _minimapBuildCpuMs.ToString("F0") +
+                    "ms imports=" + _mapCells.Imports + " cells=" + _floorGrid.CellCount);
+                _mapCacheBuildTimed = false;
+                if (++_mapCacheTimedBuilds >= 3) { _mapCacheJumpAt = 0f; _mapCacheTimedBuilds = 0; }
+            }
             if (_minimapCatchUpBuilds > 0) _minimapCatchUpBuilds--;
             if(_minimapRadarPulse) _minimapRadarPulse.Trigger();
             _minimapLastMeshBuildMs = _minimapBuildCpuMs;
