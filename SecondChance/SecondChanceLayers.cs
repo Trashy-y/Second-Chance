@@ -201,7 +201,11 @@ namespace SecondChance
                 // The base stays on the sample boundary to meet the lower floor.
                 // A->B is a unit edge; its outward (downhill) side is (AB.z, AB.x).
                 float ox = (s.B.Z - s.A.Z) * StepWallTopInset, oz = (s.B.X - s.A.X) * StepWallTopInset;
-                var a = new Vector3(s.A.X - ox, s.A.Y, s.A.Z - oz); var b = new Vector3(s.B.X - ox, s.B.Y, s.B.Z - oz);
+                // Tucked tops no longer meet at the staircase's corners (v0.7.119:
+                // dark dots remained there), so the top edge also reaches the
+                // same distance past each end and overlaps its neighbours.
+                float lx = (s.B.X - s.A.X) * StepWallTopInset, lz = (s.B.Z - s.A.Z) * StepWallTopInset;
+                var a = new Vector3(s.A.X - ox - lx, s.A.Y, s.A.Z - oz - lz); var b = new Vector3(s.B.X - ox + lx, s.B.Y, s.B.Z - oz + lz);
                 var c = new Vector3(s.B.X, s.Below, s.B.Z); var d = new Vector3(s.A.X, s.Below, s.A.Z);
                 int wallBand = MapElevation.Band((s.A.Y + s.Below) * 0.5f - playerPosition.y);
                 int wallMaterial = (_gridWallMode >= 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
