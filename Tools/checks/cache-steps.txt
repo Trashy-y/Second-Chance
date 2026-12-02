@@ -1,0 +1,17 @@
+# Siren's Call with the map cache: what the map shows 1, 2 and 3 s after arriving, then settled.
+window 1280 720
+mute
+start
+god
+stage shipgraveyard
+mark
+tp 105.76 75.85 -109.01
+wait 1
+capture sirens-1s
+wait 1
+capture sirens-2s
+wait 1
+capture sirens-3s
+mapready 45
+capture sirens-ready
+quit

@@ -64,13 +64,13 @@ while (-not $proc.HasExited) {
         [Win]::SetWindowPos($running.MainWindowHandle, [IntPtr]::Zero, $x, $y, $Width, $Height, 0x0010 -bor 0x0040) | Out-Null
         $placed++
     }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 1
     $proc.Refresh()
 }
 "game exited after $([int]((Get-Date) - $started).TotalSeconds)s (window placed $placed times)"
 
 # 4) Restore and verify.
-Start-Sleep -Seconds 2
+Start-Sleep -Seconds 1
 foreach ($name in $before.Keys) { Copy-Item (Join-Path $backup $name) $saves -Force }
 Get-ChildItem $saves -File | Where-Object { -not $before.ContainsKey($_.Name) } | ForEach-Object {
     Move-Item $_.FullName (Join-Path $Out ("new-save-" + $_.Name)) -Force }

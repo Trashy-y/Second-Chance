@@ -90,10 +90,14 @@ namespace SecondChance
             while (SceneCatalog.mostRecentSceneDef == null || SceneCatalog.mostRecentSceneDef.cachedName != "title")
             {
                 Application.runInBackground = true;
+                // Test launches skip the splash, intro cutscene and early-access
+                // message (v0.7.128); the old values are put back before quitting.
+                SkipIntroForSession();
                 yield return null;
-                if (Time.realtimeSinceStartup - started > 180f) { Logger.LogWarning("[AUTOCHECK] title screen never loaded"); yield break; }
+                if (Time.realtimeSinceStartup - started > 180f) { Logger.LogWarning("[AUTOCHECK] title screen never loaded"); RestoreIntroSettings(); yield break; }
             }
-            yield return new WaitForSecondsRealtime(3f);
+            AutoLog("title screen after " + Time.realtimeSinceStartup.ToString("F1", CultureInfo.InvariantCulture) + "s since launch");
+            yield return new WaitForSecondsRealtime(1f);
             Application.logMessageReceived += OnAutoCheckLogMessage;
             bool failed = false;
             foreach (var step in steps)
@@ -124,8 +128,40 @@ namespace SecondChance
             try { _autoCheckLog?.Dispose(); } catch { }
             _autoCheckLog = null;
             // A failed script still quits, so an unattended launch never lingers.
-            yield return new WaitForSecondsRealtime(1f);
+            RestoreIntroSettings();
+            yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
+        }
+
+        private static readonly string[] IntroSkipVars = { "splash_skip", "intro_skip", "ea_message_skip" };
+        private Dictionary<string, string> _introSettingsBefore;
+        private void SkipIntroForSession()
+        {
+            try
+            {
+                var console = RoR2.Console.instance;
+                if (!console) return;
+                foreach (string name in IntroSkipVars)
+                {
+                    var cv = console.FindConVar(name);
+                    if (cv == null) continue;
+                    if (_introSettingsBefore == null) _introSettingsBefore = new Dictionary<string, string>();
+                    if (!_introSettingsBefore.ContainsKey(name)) _introSettingsBefore[name] = cv.GetString();
+                    if (cv.GetString() != "1") cv.SetString("1");
+                }
+            }
+            catch (Exception e) { Logger.LogWarning("[AUTOCHECK] intro skip: " + e.Message); }
+        }
+        private void RestoreIntroSettings()
+        {
+            if (_introSettingsBefore == null) return;
+            try
+            {
+                var console = RoR2.Console.instance;
+                if (console) foreach (var pair in _introSettingsBefore) console.FindConVar(pair.Key)?.SetString(pair.Value);
+                AutoLog("intro settings restored");
+            }
+            catch (Exception e) { Logger.LogWarning("[AUTOCHECK] intro restore: " + e.Message); }
         }
 
         private IEnumerator AutoCheckStep(string[] step)
@@ -152,7 +188,7 @@ namespace SecondChance
                 case "start":
                     Submit("transition_command \"gamemode ClassicRun; host 0;\"");
                     yield return Until(() => PreGameController.instance, 60f, "pregame");
-                    yield return new WaitForSecondsRealtime(2f);
+                    yield return new WaitForSecondsRealtime(1f);
                     Submit("pregame_start_run");
                     yield return Until(() => Run.instance && LocalBody(), 120f, "run start");
                     yield return LeavePod();
@@ -333,7 +369,7 @@ namespace SecondChance
                 if (seat) { try { seat.EjectPassenger(body.gameObject); } catch { } }
                 yield return new WaitForSecondsRealtime(0.5f);
             }
-            yield return new WaitForSecondsRealtime(2f);
+            yield return new WaitForSecondsRealtime(1f);
         }
 
         // Session-only mute: sets Wwise's master volume parameter directly and
