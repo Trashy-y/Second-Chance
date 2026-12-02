@@ -218,7 +218,8 @@ namespace SecondChance
         private int _gridStepWallVersion = -1;
         private float _gridStepWallRoof = float.NaN;
         private const float StepWallMinDrop = 3f;
-        private const float StepWallTopInset = 0.5f;
+        // 0.5m (v0.7.117) left faint dots; 1m reaches the next sample's centre line.
+        private const float StepWallTopInset = 1f;
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;
         private const int WallReach = 20;
