@@ -190,6 +190,12 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(F(1));
                     break;
                 case "start":
+                {
+                    // Never play a check on the user's own profile (2026-12-02).
+                    string profile = LocalUserManager.GetFirstLocalUser()?.userProfile?.name;
+                    AutoLog("profile " + (profile ?? "-"));
+                    if (profile != "SecondChanceContourTest") throw new InvalidOperationException("not the test profile (" + profile + "); refusing to start a run");
+                }
                     Submit("transition_command \"gamemode ClassicRun; host 0;\"");
                     yield return Until(() => PreGameController.instance, 60f, "pregame");
                     yield return new WaitForSecondsRealtime(1f);

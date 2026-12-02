@@ -31,6 +31,22 @@ Copy-Item $cfg (Join-Path $backup 'com.secondchance.ror2.cfg') -Force
 $regFile = Join-Path $backup 'screen-settings.reg'
 reg export $screenKey $regFile /y | Out-Null
 
+# 1b) Play on the test profile, never the user's own (2026-12-02: the user has
+# DLC stages they have not visited yet). The game opens the profile named in
+# UserProfiles\config.cfg; switch it to SecondChanceContourTest for this run.
+$profiles = 'C:\Program Files (x86)\Steam\userdata\323620366\632360\remote\UserProfiles'
+$profileCfg = Join-Path $profiles 'config.cfg'
+$testProfile = '2d31bcad-2122-47f9-9930-1d79dfcfc370'
+$profileCfgBefore = [IO.File]::ReadAllText($profileCfg)
+if ($profileCfgBefore -notmatch 'user_profile_main ([0-9a-f-]+)') { throw 'no user_profile_main in UserProfiles\config.cfg' }
+$mainProfile = $Matches[1]
+if (-not (Test-Path (Join-Path $profiles "$testProfile.xml"))) { throw 'test profile missing' }
+$mainXml = Join-Path $profiles "$mainProfile.xml"
+$mainHash = if ($mainProfile -ne $testProfile) { (Get-FileHash $mainXml).Hash } else { $null }
+Copy-Item $profileCfg (Join-Path $backup 'UserProfiles-config.cfg') -Force
+if ($mainProfile -ne $testProfile) { Copy-Item $mainXml (Join-Path $backup "main-profile-$mainProfile.xml") -Force }
+[IO.File]::WriteAllText($profileCfg, ($profileCfgBefore -replace 'user_profile_main [0-9a-f-]+', "user_profile_main $testProfile"))
+
 # 2) Hand the script to the mod (it renames the file once read).
 $lines = @("out $Out") + (Get-Content $Script)
 Set-Content -Path (Join-Path $profile 'sc_autocheck.txt') -Value $lines -Encoding UTF8
@@ -80,6 +96,13 @@ foreach ($name in $before.Keys) {
     if ($hash -ne $before[$name]) { $ok = $false; "SAVE MISMATCH $name" }
 }
 [IO.File]::WriteAllText($cfg, $cfgBefore)
+[IO.File]::WriteAllText($profileCfg, $profileCfgBefore)
+if ($mainHash) {
+    if ((Get-FileHash $mainXml).Hash -ne $mainHash) {
+        Copy-Item (Join-Path $backup "main-profile-$mainProfile.xml") $mainXml -Force
+        "MAIN PROFILE CHANGED during the run: restored from backup"
+    } else { "main profile untouched (run used the test profile)" }
+}
 reg import $regFile 2>$null
 "saves restored: $ok; config and screen settings restored"
 Remove-Item (Join-Path $profile 'sc_autocheck.txt') -ErrorAction SilentlyContinue
