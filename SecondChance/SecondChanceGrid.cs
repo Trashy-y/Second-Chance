@@ -118,6 +118,11 @@ namespace SecondChance
             _floorGrid.PlayerY = playerPosition.y;
             _floorGrid.PlayerZ = playerPosition.z;
             var changed = _gridChanged; changed.Clear();
+            if (_mapCacheDeferred.Count > 0 && !_nativeTerrainContours.ScanPending)
+            {
+                foreach (var key in _mapCacheDeferred) _nativeTerrainContours.Republish(key.Item1, key.Item2);
+                _mapCacheDeferred.Clear();
+            }
             // Cells are chosen by centre distance, which left a 12m stair-step
             // edge at the rim (expanded view: radius 240m = the disc edge). Add
             // half a cell diagonal so every cell touching the circle is drawn and
@@ -129,7 +134,11 @@ namespace SecondChance
                 // No faces yet (the stage scan has not reached this cell): draw
                 // the samples remembered from an earlier visit until it does.
                 if (faces == null) { if (!_floorGrid.HasCell(x, z)) ImportStoredCell(x, z, 0); return; }
-                if (faces.Count == 0) { _floorGrid.RemoveCell(x, z); _mapCells.Remove(x, z); return; }
+                if (faces.Count == 0)
+                {
+                    if (_mapCacheImported.Contains((x, z)) && _nativeTerrainContours.ScanPending) { _mapCacheDeferred.Add((x, z)); return; }
+                    _floorGrid.RemoveCell(x, z); _mapCells.Remove(x, z); _mapCacheImported.Remove((x, z)); return;
+                }
                 // Every build re-publishes every visible cell; re-sample only
                 // cells whose faces actually changed.
                 ulong hash = FaceHash(faces);
@@ -138,6 +147,10 @@ namespace SecondChance
                 // Same faces as a cell sampled before (on screen earlier, or saved
                 // on disk from a previous visit): reuse its samples.
                 if (ImportStoredCell(x, z, hash)) return;
+                // A cell drawn from the cache keeps it while the stage scan is still
+                // loading: its faces may be partial (a collider not read yet). It is
+                // published again once the scan is done (v0.7.126).
+                if (_mapCacheImported.Contains((x, z)) && _nativeTerrainContours.ScanPending) { _mapCacheDeferred.Add((x, z)); return; }
                 // The published list is never changed after publication, so it
                 // is kept as is (v0.7.86: a teleport copied ~1200 cells here, and
                 // the live GC pause kept landing in this phase).
@@ -159,6 +172,7 @@ namespace SecondChance
             foreach (var cell in changed)
             {
                 foreach (int step in _floorGrid.SetCellSteps(cell.X, cell.Z, Faces(cell.Faces), cell.Hash)) yield return step;
+                _mapCacheImported.Remove((cell.X, cell.Z));
                 if (_floorGrid.TryGetSamples(cell.X, cell.Z, out ulong hash, out float[] heights, out int[] start))
                     _mapCells.Put(cell.X, cell.Z, hash, heights, start);
             }
@@ -168,6 +182,7 @@ namespace SecondChance
         {
             if (!MapCacheEnabled || !_mapCells.TryGet(x, z, out var e) || (hash != 0 && e.Hash != hash)) return false;
             _floorGrid.ImportCell(x, z, e.Heights, e.Start, e.Hash);
+            if (hash == 0) _mapCacheImported.Add((x, z)); else _mapCacheImported.Remove((x, z));
             if (hash != 0) _mapCells.Hits++; else _mapCells.Imports++;
             return true;
         }

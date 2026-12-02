@@ -1,0 +1,30 @@
+# Map cache look: what the map shows 1s after arriving (cache) and once settled. Run after a run that saved these stages.
+window 1280 720
+mute
+start
+god
+stage golemplains
+mark
+tp 22.22 -155 -133.38
+wait 1
+capture plains-1s
+mapready 45
+console sc_map_cache
+capture plains-ready
+expanded 1
+wait 3
+capture plains-expanded
+expanded 0
+stage shipgraveyard
+mark
+tp 105.76 75.85 -109.01
+wait 1
+capture sirens-1s
+mapready 45
+console sc_map_cache
+capture sirens-ready
+expanded 1
+wait 3
+capture sirens-expanded
+expanded 0
+quit

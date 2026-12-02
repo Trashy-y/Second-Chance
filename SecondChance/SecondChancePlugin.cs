@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.125";
+        public const string PluginVersion = "0.7.126";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -2994,7 +2994,7 @@ namespace SecondChance
             // The grid starts empty on each stage (v0.7.124): before, cells of the
             // last stage could stay where the new scan had not published yet, and
             // the disk cache now fills exactly those cells.
-            _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridSourceFaces.Clear(); _gridOutlineKey = (-1, 0f); _gridStepWallVersion = -1;
+            _floorGrid.Clear(); _gridSubmitted.Clear(); _gridSignatures.Clear(); _gridSourceFaces.Clear(); _mapCacheImported.Clear(); _mapCacheDeferred.Clear(); _gridOutlineKey = (-1, 0f); _gridStepWallVersion = -1;
             ClearWalkableLayers();
             _minimapInteractables.Clear();
             _minimapRouteWindow.Clear();

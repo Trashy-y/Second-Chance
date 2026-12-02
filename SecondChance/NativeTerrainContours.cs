@@ -407,6 +407,10 @@ namespace SecondChance
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
             foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);publishedCeiling.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
+        // Colliders or surface cells still loading (v0.7.126).
+        public bool ScanPending=>PendingMeshes>0||surfaceChunks.IndexPending||surfaceChunks.PendingCells>0;
+        // Publish this cell again at the next build, even if its faces did not change.
+        public void Republish(int x,int z)=>surfaceChunks.ForgetPublication((x,z));
         // Diagnostics for the map cache (v0.7.125): a cell's unclipped source
         // faces (count, order-independent hash) and the roof ceiling it was
         // last published with (NaN = not published).

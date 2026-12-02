@@ -20,6 +20,10 @@ namespace SecondChance
         private bool MapCacheEnabled => _minimapDiskCache == null || _minimapDiskCache.Value;
         // One build may run before the stage scan finishes, to draw the cache.
         private bool _mapCacheEarlyBuild;
+        // Cells drawn from the cache before their faces arrived, and those whose
+        // first faces came while the scan was still loading (published again later).
+        private readonly System.Collections.Generic.HashSet<(int, int)> _mapCacheImported = new System.Collections.Generic.HashSet<(int, int)>();
+        private readonly System.Collections.Generic.HashSet<(int, int)> _mapCacheDeferred = new System.Collections.Generic.HashSet<(int, int)>();
         private Vector3 _mapCacheFootPosition;
         private bool _hasMapCacheFootPosition;
         private string _mapCacheStatus = "none";
