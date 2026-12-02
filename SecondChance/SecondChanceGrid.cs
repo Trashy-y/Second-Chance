@@ -134,9 +134,16 @@ namespace SecondChance
                 // No faces yet (the stage scan has not reached this cell): draw
                 // the samples remembered from an earlier visit until it does.
                 if (faces == null) { if (!_floorGrid.HasCell(x, z)) ImportStoredCell(x, z, 0); return; }
+                // While the scan loads, a cell's faces may be partial: draw its saved
+                // samples instead and check them once the scan is done (v0.7.134;
+                // live v0.7.133 drew 108 of 516 cells after a teleport).
+                bool loading = _nativeTerrainContours.ScanPending;
+                if (loading && !_floorGrid.HasCell(x, z) && _mapCells.TryGet(x, z, out var saved) &&
+                    (faces.Count == 0 || saved.Hash != FaceHash(faces)) && ImportStoredCell(x, z, 0))
+                { _mapCacheDeferred.Add((x, z)); return; }
                 if (faces.Count == 0)
                 {
-                    if (_mapCacheImported.Contains((x, z)) && _nativeTerrainContours.ScanPending) { _mapCacheDeferred.Add((x, z)); return; }
+                    if (_mapCacheImported.Contains((x, z)) && loading) { _mapCacheDeferred.Add((x, z)); return; }
                     // While the scan loads, an empty cell may only be unread so far:
                     // keep its saved samples (live v0.7.131: 593 saved cells fell to 302).
                     _floorGrid.RemoveCell(x, z); _mapCacheImported.Remove((x, z));
