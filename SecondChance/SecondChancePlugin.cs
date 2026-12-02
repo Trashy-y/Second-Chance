@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.124";
+        public const string PluginVersion = "0.7.125";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -780,6 +780,11 @@ namespace SecondChance
                     // this frame, on timers independent of the nearby ground scan.
                     // This spreads out physics work instead of executing all three
                     // scans and a large mesh build together every 1.25 seconds.
+                    // A long jump (teleport, stage start) lets the disk cache draw
+                    // the new spot before its scan finishes, like at stage load (v0.7.125).
+                    if (_hasMapCacheFootPosition && (body.footPosition - _mapCacheFootPosition).sqrMagnitude >= 60f * 60f && _mapCells.Count > 0 && MapCacheEnabled)
+                        _mapCacheEarlyBuild = true;
+                    _mapCacheFootPosition = body.footPosition; _hasMapCacheFootPosition = true;
                     _nativeTerrainContours.CatchUp = _minimapCatchUpBuilds > 0;
                     if (_minimapBuild == null && _minimapHolographicStyle && _nativeTerrainContours.Update(
                         body.footPosition, _minimapContourInterval.Value, _minimapRevealRadius.Value,
@@ -1152,6 +1157,7 @@ namespace SecondChance
         {
             HideOptionalVisuals();
             if (_mapCells.Scene != null) { SaveMapCache(); _mapCells.Clear(); _mapCacheEarlyBuild = false; }
+            _hasMapCacheFootPosition = false;
             _currentStage = null;
             _currentBody = null;
             _hasSafeStageSpawn = false;

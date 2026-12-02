@@ -20,6 +20,8 @@ namespace SecondChance
         private bool MapCacheEnabled => _minimapDiskCache == null || _minimapDiskCache.Value;
         // One build may run before the stage scan finishes, to draw the cache.
         private bool _mapCacheEarlyBuild;
+        private Vector3 _mapCacheFootPosition;
+        private bool _hasMapCacheFootPosition;
         private string _mapCacheStatus = "none";
         private static string MapCacheFolder => Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "Maps");
 
@@ -78,6 +80,24 @@ namespace SecondChance
             var p = _instance;
             string action = args.Count >= 1 ? args[0].ToLowerInvariant() : "";
             if (action == "save") p.SaveMapCache();
+            else if (action == "hashes")
+            {
+                // x z published-hash published-faces source-hash source-faces ceiling stored-hash
+                var keys = new System.Collections.Generic.List<(int, int)>(p._floorGrid.CellKeys);
+                keys.Sort();
+                var text = new System.Text.StringBuilder();
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                foreach (var k in keys)
+                {
+                    p._gridSourceFaces.TryGetValue(k, out var pub);
+                    p._nativeTerrainContours.CellSource(k.Item1, k.Item2, out int sc, out ulong sh, out float ceiling);
+                    p._mapCells.TryGet(k.Item1, k.Item2, out var e);
+                    text.Append(k.Item1).Append(' ').Append(k.Item2).Append(' ').Append(pub != null ? FaceHash(pub).ToString("X16") : "-").Append(' ').Append(pub?.Count ?? -1)
+                        .Append(' ').Append(sh.ToString("X16")).Append(' ').Append(sc).Append(' ').Append(ceiling.ToString("R", inv)).Append(' ').Append(e.Hash.ToString("X16")).Append('\n');
+                }
+                File.WriteAllText(Path.Combine(BepInEx.Paths.BepInExRootPath, "sc_cell_hashes.txt"), text.ToString());
+                Debug.Log("[MINIMAP] Wrote sc_cell_hashes.txt: " + keys.Count + " cells");
+            }
             else if (action == "forget" && !string.IsNullOrEmpty(p._mapCells.Scene))
             {
                 string path = Path.Combine(MapCacheFolder, MapCellStore.FileName(p._mapCells.Scene));

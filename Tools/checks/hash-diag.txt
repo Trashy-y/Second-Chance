@@ -1,0 +1,12 @@
+# Map cache: dump each grid cell's published and source face hashes. Run twice and compare.
+window 1280 720
+mute
+start
+god
+stage golemplains
+mark
+tp 22.22 -155 -133.38
+mapready 45
+console sc_map_cache hashes
+fetch sc_cell_hashes.txt
+quit

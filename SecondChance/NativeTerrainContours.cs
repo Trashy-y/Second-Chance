@@ -407,6 +407,29 @@ namespace SecondChance
             foreach(var pair in visibleFloors) if(!publishedCells.Contains(pair.Key)) removedCells.Add(pair.Key);
             foreach(var cell in removedCells) {VisibleSurfaceCount-=visibleFloors[cell].Count;visibleFloors.Remove(cell);publishedCeiling.Remove(cell);surfaceChunks.ForgetPublication((cell.x,cell.y));}
         }
+        // Diagnostics for the map cache (v0.7.125): a cell's unclipped source
+        // faces (count, order-independent hash) and the roof ceiling it was
+        // last published with (NaN = not published).
+        public bool CellSource(int x,int z,out int count,out ulong hash,out float ceiling)
+        {
+            ceiling=publishedCeiling.TryGetValue(new Vector2Int(x,z),out float c)?c:float.NaN;
+            count=0;hash=0;
+            var faces=surfaceChunks.Get((x,z));
+            if(faces==null) return false;
+            unchecked
+            {
+                foreach(var f in faces)
+                {
+                    ulong h=14695981039346656037UL;
+                    h=(h^(uint)f.A.X.GetHashCode())*1099511628211UL;h=(h^(uint)f.A.Y.GetHashCode())*1099511628211UL;h=(h^(uint)f.A.Z.GetHashCode())*1099511628211UL;
+                    h=(h^(uint)f.B.X.GetHashCode())*1099511628211UL;h=(h^(uint)f.B.Y.GetHashCode())*1099511628211UL;h=(h^(uint)f.B.Z.GetHashCode())*1099511628211UL;
+                    h=(h^(uint)f.C.X.GetHashCode())*1099511628211UL;h=(h^(uint)f.C.Y.GetHashCode())*1099511628211UL;h=(h^(uint)f.C.Z.GetHashCode())*1099511628211UL;
+                    h^=h>>30;h*=0xBF58476D1CE4E5B9UL;h^=h>>27;h*=0x94D049BB133111EBUL;h^=h>>31;
+                    hash+=h;count++;
+                }
+            }
+            return true;
+        }
         // Set by the plugin in Grid style: FloorGrid hides roofs itself and keeps
         // retained cells, so unchanged publications need not be re-clipped.
         public bool RetainUnchanged;
