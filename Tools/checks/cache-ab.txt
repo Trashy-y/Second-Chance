@@ -1,0 +1,27 @@
+# Map cache A/B on Siren's Call: cache off first, then on (same spot, same captures).
+window 1280 720
+mute
+start
+god
+console sc_map_cache off
+stage shipgraveyard
+mark
+tp 105.76 75.85 -109.01
+wait 1
+capture off-1s
+mapready 45
+console sc_map_style
+capture off-ready
+console sc_map_cache on
+stage blackbeach
+wait 2
+stage shipgraveyard
+mark
+tp 105.76 75.85 -109.01
+wait 1
+capture on-1s
+mapready 45
+console sc_map_style
+console sc_map_cache
+capture on-ready
+quit

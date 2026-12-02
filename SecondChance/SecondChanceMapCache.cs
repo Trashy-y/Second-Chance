@@ -83,7 +83,8 @@ namespace SecondChance
             if (_instance == null) return;
             var p = _instance;
             string action = args.Count >= 1 ? args[0].ToLowerInvariant() : "";
-            if (action == "save") p.SaveMapCache();
+            if (action == "on" || action == "off") { if (p._minimapDiskCache != null) p._minimapDiskCache.Value = action == "on"; }
+            else if (action == "save") p.SaveMapCache();
             else if (action == "hashes")
             {
                 // x z published-hash published-faces source-hash source-faces ceiling stored-hash
