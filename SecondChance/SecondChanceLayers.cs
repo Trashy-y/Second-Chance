@@ -194,7 +194,14 @@ namespace SecondChance
                 var s = _gridStepWalls[i];
                 float dx = (s.A.X + s.B.X) * 0.5f - playerPosition.x, dz = (s.A.Z + s.B.Z) * 0.5f - playerPosition.z;
                 if (dx * dx + dz * dz > stepR2) continue;
-                var a = new Vector3(s.A.X, s.A.Y, s.A.Z); var b = new Vector3(s.B.X, s.B.Y, s.B.Z);
+                // Top edge tucked half a metre in, to the higher sample's centre
+                // (v0.7.117): on a diagonal edge the 1m staircase of step walls
+                // stood outside the floor's smooth edge, and the background
+                // showed through as a black zigzag (Titanic Plains arch rock).
+                // The base stays on the sample boundary to meet the lower floor.
+                // A->B is a unit edge; its outward (downhill) side is (AB.z, AB.x).
+                float ox = (s.B.Z - s.A.Z) * StepWallTopInset, oz = (s.B.X - s.A.X) * StepWallTopInset;
+                var a = new Vector3(s.A.X - ox, s.A.Y, s.A.Z - oz); var b = new Vector3(s.B.X - ox, s.B.Y, s.B.Z - oz);
                 var c = new Vector3(s.B.X, s.Below, s.B.Z); var d = new Vector3(s.A.X, s.Below, s.A.Z);
                 int wallBand = MapElevation.Band((s.A.Y + s.Below) * 0.5f - playerPosition.y);
                 int wallMaterial = (_gridWallMode >= 2 ? MapElevation.ContourMaterial : MapElevation.FillMaterial) + wallBand;
@@ -211,6 +218,7 @@ namespace SecondChance
         private int _gridStepWallVersion = -1;
         private float _gridStepWallRoof = float.NaN;
         private const float StepWallMinDrop = 3f;
+        private const float StepWallTopInset = 0.5f;
         private const int GridOutlineMinPatch = 40;
         private const float WallMinDrop = 1.5f;
         private const int WallReach = 20;
