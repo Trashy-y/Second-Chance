@@ -137,7 +137,11 @@ namespace SecondChance
                 if (faces.Count == 0)
                 {
                     if (_mapCacheImported.Contains((x, z)) && _nativeTerrainContours.ScanPending) { _mapCacheDeferred.Add((x, z)); return; }
-                    _floorGrid.RemoveCell(x, z); _mapCells.Remove(x, z); _mapCacheImported.Remove((x, z)); return;
+                    // While the scan loads, an empty cell may only be unread so far:
+                    // keep its saved samples (live v0.7.131: 593 saved cells fell to 302).
+                    _floorGrid.RemoveCell(x, z); _mapCacheImported.Remove((x, z));
+                    if (!_nativeTerrainContours.ScanPending) _mapCells.Remove(x, z);
+                    return;
                 }
                 // Every build re-publishes every visible cell; re-sample only
                 // cells whose faces actually changed.

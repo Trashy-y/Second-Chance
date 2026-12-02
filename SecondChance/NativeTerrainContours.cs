@@ -68,6 +68,8 @@ namespace SecondChance
         private bool Known(int x,int z)=>sweepDiscoveryEnabled?radarDiscovery.Contains(x,z):exploration.Contains(x,z);
         public bool IsExplored(Vector3 p)=>Known(Mathf.FloorToInt(p.x/12f),Mathf.FloorToInt(p.z/12f));
         public int RadarRevealedCells=>radarDiscovery.Count;
+        // A long jump queries the new spot's colliders now, not up to 2s later.
+        public void QueryNow(){nextQuery=0;}
         public void PauseDiscovery(){radarDiscovery.Pause();nextRadarDiscovery=0;}
         private void VisibleCells(Vector3 player,float radius)
         {exploration.Visible(player.x,player.z,radius,visibleCells);if(sweepDiscoveryEnabled)visibleCells.RemoveAll(c=>!Known(c.X,c.Z));}

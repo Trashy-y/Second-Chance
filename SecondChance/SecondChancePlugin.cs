@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.131";
+        public const string PluginVersion = "0.7.132";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -790,6 +790,7 @@ namespace SecondChance
                         if (_minimapBuild != null) CancelMinimapBuild();
                         _minimapMeshDirty = true; _nextMinimapVisualRefreshTime = 0f;
                         _minimapCatchUpBuilds = MinimapCatchUpBuildCount; // 5ms slices, as after a stage load.
+                        _nativeTerrainContours.QueryNow();
                         _mapCacheJumpAt = Time.realtimeSinceStartup;
                         Logger.LogInfo("[MINIMAP] Map cache jump at " + _mapCacheJumpAt.ToString("F2") + "s; cells stored " + _mapCells.Count);
                     }
@@ -894,7 +895,9 @@ namespace SecondChance
                                 " pending=" + _nativeTerrainContours.ScanPending + " imports=" + _mapCells.Imports);
                             _mapCacheBuildTimed = true;
                         }
-                        _mapCacheEarlyBuild = false;
+                        // Early builds go on, at the normal refresh pace, until the
+                        // scan is done: the radar reveal opens the cached cells over
+                        // a second or so, and the first build saw none (live v0.7.131).
                         _minimapMeshDirty = false;
                         _minimapBuildPosition = body.footPosition;
                         _minimapBuildCpuMs = 0;
@@ -3287,6 +3290,7 @@ namespace SecondChance
             if (more) return;
             _minimapBuild.Dispose(); _minimapBuild = null;
             _minimapBuildsCompleted++;
+            if (_mapCacheEarlyBuild && !_nativeTerrainContours.ScanPending) _mapCacheEarlyBuild = false;
             if (_mapCacheBuildTimed)
             {
                 Logger.LogInfo("[MINIMAP] Map cache build done +" + (Time.realtimeSinceStartup - _mapCacheJumpAt).ToString("F2") + "s cpu " + _minimapBuildCpuMs.ToString("F0") +
