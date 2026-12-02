@@ -153,7 +153,12 @@ namespace SecondChance
                 // Every build re-publishes every visible cell; re-sample only
                 // cells whose faces actually changed.
                 ulong hash = FaceHash(faces);
-                if (_floorGrid.Unchanged(x, z, hash)) return;
+                if (_floorGrid.Unchanged(x, z, hash))
+                {
+                    // A saved cell whose real faces arrived and match: confirmed.
+                    if (!loading && _mapCacheImported.Remove((x, z))) _mapCells.Verified++;
+                    return;
+                }
                 _gridSourceFaces[(x, z)] = faces; // For sc_dump_floor.
                 // Same faces as a cell sampled before (on screen earlier, or saved
                 // on disk from a previous visit): reuse its samples.

@@ -30,6 +30,9 @@ namespace SecondChance
         private float _mapCacheJumpAt;
         private bool _mapCacheBuildTimed;
         private int _mapCacheTimedBuilds;
+        // First build after a load or jump covers only this radius (metres).
+        private const float MapCacheQuickRadius = 70f;
+        private bool _mapCacheQuickBuild, _mapCacheQuickFollow;
         private string _mapCacheStatus = "none";
         private static string MapCacheFolder => Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "Maps");
 
@@ -51,6 +54,7 @@ namespace SecondChance
             try { using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536)) ok = _mapCells.Read(stream, scene); }
             catch (Exception ex) { ok = false; Logger.LogWarning("[MINIMAP] Map cache read failed: " + ex.Message); _mapCells.Clear(); _mapCells.Scene = scene; }
             _mapCacheEarlyBuild = ok && _mapCells.Count > 0;
+            _mapCacheQuickBuild = _mapCacheEarlyBuild;
             _mapCacheStatus = scene + ": " + (ok ? "loaded " + _mapCells.Count + " cells" : "ignored (other version or unreadable)") + " in " + watch.Elapsed.TotalMilliseconds.ToString("F0") + "ms";
             Logger.LogInfo("[MINIMAP] Map cache " + _mapCacheStatus);
         }
@@ -114,7 +118,7 @@ namespace SecondChance
                 string scene = p._mapCells.Scene; p._mapCells.Clear(); p._mapCells.Scene = scene;
             }
             Debug.Log("[MINIMAP] Map cache " + (p.MapCacheEnabled ? "on" : "off") + " | " + p._mapCacheStatus + " | scene " + (p._mapCells.Scene ?? "-") +
-                " cells " + p._mapCells.Count + (p._mapCells.Dirty ? " (unsaved)" : "") + " | restored before scan " + p._mapCells.Imports + ", reused for same faces " + p._mapCells.Hits +
+                " cells " + p._mapCells.Count + (p._mapCells.Dirty ? " (unsaved)" : "") + " | restored before scan " + p._mapCells.Imports + ", reused for same faces " + p._mapCells.Hits + ", confirmed after scan " + p._mapCells.Verified + ", awaiting check " + p._mapCacheImported.Count +
                 ", sampled " + p._floorGrid.ResampledCells + " | " + MapCacheFolder);
         }
     }

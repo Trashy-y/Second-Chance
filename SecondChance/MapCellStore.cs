@@ -18,8 +18,8 @@ namespace SecondChance
         public string Scene;
         public bool Dirty {get;private set;}
         public int Count=>cells.Count;
-        public int Hits,Imports;
-        public void Clear(){cells.Clear();Dirty=false;Scene=null;Hits=0;Imports=0;}
+        public int Hits,Imports,Verified;
+        public void Clear(){cells.Clear();Dirty=false;Scene=null;Hits=0;Imports=0;Verified=0;}
         public bool TryGet(int x,int z,out Entry entry)=>cells.TryGetValue((x,z),out entry);
         public void Put(int x,int z,ulong hash,float[] heights,int[] start)
         {

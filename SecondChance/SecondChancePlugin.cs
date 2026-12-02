@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.134";
+        public const string PluginVersion = "0.7.135";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -791,6 +791,7 @@ namespace SecondChance
                         _minimapMeshDirty = true; _nextMinimapVisualRefreshTime = 0f;
                         _minimapCatchUpBuilds = MinimapCatchUpBuildCount; // 5ms slices, as after a stage load.
                         _nativeTerrainContours.QueryNow();
+                        _mapCacheQuickBuild = true;
                         _mapCacheJumpAt = Time.realtimeSinceStartup;
                         Logger.LogInfo("[MINIMAP] Map cache jump at " + _mapCacheJumpAt.ToString("F2") + "s; cells stored " + _mapCells.Count);
                     }
@@ -869,6 +870,10 @@ namespace SecondChance
                     // ray hits cannot change the picture, so they don't trigger a
                     // full rebuild (v0.7.52 power saving).
                     if (meshNeedsRefresh && !LegacyScansIdle)
+                        _minimapMeshDirty = true;
+                    // Saved cells drawn during the scan are checked by one more
+                    // build once it is done, even if nothing else changed.
+                    if (_mapCacheDeferred.Count > 0 && _minimapBuild == null && !_nativeTerrainContours.ScanPending)
                         _minimapMeshDirty = true;
 
                     if (!_minimapMeshDirty &&
@@ -3306,6 +3311,7 @@ namespace SecondChance
             _lastMinimapMeshPosition = _minimapBuildPosition;
             _hasMinimapMeshPosition = true;
             _nextMinimapVisualRefreshTime = Time.time + MinimapVisualRefreshInterval;
+            if (_mapCacheQuickFollow) { _mapCacheQuickFollow = false; _minimapMeshDirty = true; _nextMinimapVisualRefreshTime = 0f; }
         }
 
         // Explicit debug/view changes can still request an immediate rebuild.
@@ -3335,6 +3341,15 @@ namespace SecondChance
             // Preserve detail near the player in close-up mode; the larger
             // radius is for overview, not a reason to crowd out close points.
             float visibleRadius = overview ? MinimapRenderRadius : 145f;
+            // After a stage load or long jump with a saved map, the first build
+            // draws only the ground around the survivor, then the full view follows
+            // at once (v0.7.135): the centre shows in about a third of the time.
+            if (_mapCacheQuickBuild && GridStyle && _mapCells.Count > 0)
+            {
+                visibleRadius = Mathf.Min(visibleRadius, MapCacheQuickRadius);
+                _mapCacheQuickFollow = true;
+            }
+            _mapCacheQuickBuild = false;
             float radiusSquared = visibleRadius * visibleRadius;
 
             // Spatial sampling prevents recent dense scans from hiding
