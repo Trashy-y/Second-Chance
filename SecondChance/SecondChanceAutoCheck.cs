@@ -222,6 +222,28 @@ namespace SecondChance
                     _autoStageSkipped = false;
                     break;
                 }
+                case "surveymissing":
+                {
+                    // Every stage and intermission in the game's own scene list that
+                    // has no map cache file yet: trystage + survey each (v0.7.145), so
+                    // new DLC stages need no hand-written names.
+                    var todo = new List<string>(); var have = new List<string>();
+                    foreach (var def in SceneCatalog.allSceneDefs)
+                    {
+                        if (!def || (def.sceneType != SceneType.Stage && def.sceneType != SceneType.Intermission)) continue;
+                        if (File.Exists(Path.Combine(MapCacheFolder, MapCellStore.FileName(def.cachedName)))) have.Add(def.cachedName);
+                        else todo.Add(def.cachedName);
+                    }
+                    AutoLog("cached already (" + have.Count + "): " + string.Join(" ", have));
+                    AutoLog("to survey (" + todo.Count + "): " + string.Join(" ", todo));
+                    foreach (var name in todo)
+                    {
+                        AutoLog("> trystage " + name);
+                        yield return AutoCheckStep(new[] { "trystage", name });
+                        yield return AutoCheckStep(new[] { "survey" });
+                    }
+                    break;
+                }
                 case "stage":
                     Submit("sc_test_stage " + step[1]);
                     yield return Until(() => SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == step[1] && LocalBody(), 120f, "stage " + step[1]);

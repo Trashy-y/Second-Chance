@@ -1,0 +1,9 @@
+# Map every stage that has no disk map cache yet (v0.7.145): the mod reads
+# the game's scene list itself. Run with -TimeoutMinutes 120.
+timeout 110
+window 1280 720
+mute
+start
+god
+surveymissing
+quit
