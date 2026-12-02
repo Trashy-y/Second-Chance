@@ -1,0 +1,12 @@
+# Survey one stage into the map cache (v0.7.138), with an overview capture.
+window 1280 720
+mute
+start
+god
+stage shipgraveyard
+survey
+expanded 1
+wait 3
+capture survey-shipgraveyard
+console sc_map_cache
+quit

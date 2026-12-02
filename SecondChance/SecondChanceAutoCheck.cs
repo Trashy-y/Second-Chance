@@ -311,6 +311,53 @@ namespace SecondChance
                     AutoLog("build allocations, GCs " + _minimapBuildGcs + allocText);
                     break;
                 }
+                case "survey":
+                {
+                    // Map the whole stage into the disk cache (v0.7.138): teleport over
+                    // a grid of ground points across the stage's world colliders and
+                    // wait at each until its map is built, then save.
+                    //   survey [spacing m = 190] [seconds per spot = 12]
+                    float spacing = step.Length > 1 ? F(1) : 190f, perSpot = step.Length > 2 ? F(2) : 12f;
+                    float started = Time.realtimeSinceStartup;
+                    int world = LayerMask.GetMask("World");
+                    bool any = false; var bounds = new Bounds();
+                    foreach (var c in UnityEngine.Object.FindObjectsOfType<Collider>())
+                    {
+                        if (!c || !c.enabled || c.isTrigger || ((1 << c.gameObject.layer) & world) == 0) continue;
+                        if (!any) { bounds = c.bounds; any = true; } else bounds.Encapsulate(c.bounds);
+                    }
+                    if (!any) { AutoLog("survey: no world colliders"); break; }
+                    int nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)), nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing));
+                    // Huge backdrop colliders would make thousands of spots; cap at 120.
+                    while (nx * nz > 120) { spacing *= 1.15f; nx = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / spacing)); nz = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / spacing)); }
+                    int visited = 0, skipped = 0, timedOut = 0, cellsBefore = _mapCells.Count;
+                    for (int iz = 0; iz < nz; iz++)
+                        for (int k = 0; k < nx; k++)
+                        {
+                            int ix = iz % 2 == 0 ? k : nx - 1 - k; // Serpentine: short jumps.
+                            float x = bounds.min.x + (ix + 0.5f) * bounds.size.x / nx, z = bounds.min.z + (iz + 0.5f) * bounds.size.z / nz;
+                            if (!Physics.Raycast(new Vector3(x, bounds.max.y + 10f, z), Vector3.down, out var hit, bounds.size.y + 20f, world, QueryTriggerInteraction.Ignore))
+                            { skipped++; continue; }
+                            Vector3 spot = hit.point + Vector3.up;
+                            Submit("sc_test_position " + spot.x.ToString("F2", inv) + " " + spot.y.ToString("F2", inv) + " " + spot.z.ToString("F2", inv));
+                            yield return null; yield return null;
+                            int builds = _minimapBuildsCompleted;
+                            float until = Time.realtimeSinceStartup + perSpot, from = Time.realtimeSinceStartup;
+                            bool done = false;
+                            while (Time.realtimeSinceStartup < until)
+                            {
+                                yield return null;
+                                if (Time.realtimeSinceStartup - from >= 1f && _minimapBuildsCompleted > builds && !_nativeTerrainContours.ScanPending &&
+                                    _minimapBuild == null && !_minimapMeshDirty && _mapCacheDeferred.Count == 0) { done = true; break; }
+                            }
+                            visited++; if (!done) timedOut++;
+                        }
+                    SaveMapCache(true);
+                    AutoLog("survey " + (_mapCells.Scene ?? "?") + ": " + visited + " spots (" + timedOut + " timed out, " + skipped + " without ground), spacing " + spacing.ToString("F0", inv) +
+                        "m, area " + bounds.size.x.ToString("F0", inv) + "x" + bounds.size.z.ToString("F0", inv) + "m, cells " + cellsBefore + " -> " + _mapCells.Count +
+                        ", confirmed " + _mapCells.Verified + ", sampled " + _floorGrid.ResampledCells + ", " + (Time.realtimeSinceStartup - started).ToString("F0", inv) + "s");
+                    break;
+                }
                 case "quit":
                     break;
                 default:
