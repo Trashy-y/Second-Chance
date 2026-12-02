@@ -1,0 +1,10 @@
+# Re-survey every stage (except developer test scenes) into the disk map
+# cache, with probe tiles for unreadable/box ground (v0.7.148).
+# Run with -TimeoutMinutes 160.
+timeout 150
+window 1280 720
+mute
+start
+god
+surveymissing all
+quit

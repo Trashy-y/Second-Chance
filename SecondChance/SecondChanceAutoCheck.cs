@@ -251,12 +251,16 @@ namespace SecondChance
                 {
                     // Every stage and intermission in the game's own scene list that
                     // has no map cache file yet: trystage + survey each (v0.7.145), so
-                    // new DLC stages need no hand-written names.
+                    // new DLC stages need no hand-written names. "surveymissing all"
+                    // resurveys every stage except the developer test scenes (v0.7.148).
+                    bool all = step.Length > 1 && step[1] == "all";
+                    var devScenes = new HashSet<string> { "artreview", "soul_perftest", "testotherbrother" };
                     var todo = new List<string>(); var have = new List<string>();
                     foreach (var def in SceneCatalog.allSceneDefs)
                     {
                         if (!def || (def.sceneType != SceneType.Stage && def.sceneType != SceneType.Intermission)) continue;
-                        if (File.Exists(Path.Combine(MapCacheFolder, MapCellStore.FileName(def.cachedName)))) have.Add(def.cachedName);
+                        if (devScenes.Contains(def.cachedName)) continue;
+                        if (!all && File.Exists(Path.Combine(MapCacheFolder, MapCellStore.FileName(def.cachedName)))) have.Add(def.cachedName);
                         else todo.Add(def.cachedName);
                     }
                     AutoLog("cached already (" + have.Count + "): " + string.Join(" ", have));
@@ -394,7 +398,7 @@ namespace SecondChance
                     // wait at each until its map is built, then save.
                     //   survey [spacing m = 190] [seconds per spot = 12]
                     if (_autoStageSkipped) { _autoStageSkipped = false; break; }
-                    float spacing = step.Length > 1 ? F(1) : 190f, perSpot = step.Length > 2 ? F(2) : 12f;
+                    float spacing = step.Length > 1 ? F(1) : 190f, perSpot = step.Length > 2 ? F(2) : 30f;
                     float started = Time.realtimeSinceStartup;
                     int world = LayerMask.GetMask("World");
                     bool any = false; var bounds = new Bounds();
@@ -447,6 +451,7 @@ namespace SecondChance
                         spacing *= 1.15f;
                     }
                     int visited = 0, timedOut = 0, cellsBefore = _mapCells.Count;
+                    _nativeTerrainContours.SurveyBoost = true;
                     var reasons = new System.Text.StringBuilder();
                     foreach (var spot in spots)
                         {
@@ -475,6 +480,7 @@ namespace SecondChance
                                     .Append(" q").Append(_mapCacheDeferred.Count).Append(_minimapBuild != null ? " building" : "").Append(_minimapMeshDirty ? " dirty" : "");
                             }
                         }
+                    _nativeTerrainContours.SurveyBoost = false;
                     SaveMapCache(true);
                     AutoLog("survey " + (_mapCells.Scene ?? "?") + ": " + visited + " spots (" + timedOut + " timed out, " + skipped + " without ground), spacing " + spacing.ToString("F0", inv) +
                         "m, area " + bounds.size.x.ToString("F0", inv) + "x" + bounds.size.z.ToString("F0", inv) + "m, cells " + cellsBefore + " -> " + _mapCells.Count +

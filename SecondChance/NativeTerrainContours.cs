@@ -257,7 +257,7 @@ namespace SecondChance
         private readonly List<int> indexBuffer=new List<int>(),submeshBuffer=new List<int>();
         private readonly System.Diagnostics.Stopwatch scanWatch=new System.Diagnostics.Stopwatch();
         // Set by the plugin while the map catches up after a stage load or teleport.
-        public bool CatchUp;
+        public bool CatchUp, SurveyBoost;
         private Matrix4x4 matrix;
         private int cursor;
         private float interval, nextQuery;
@@ -316,7 +316,9 @@ namespace SecondChance
             scanWatch.Restart();
             // v0.7.110: a milder catch-up (8192 / 4ms) now that every mesh load
             // is timed; Siren's Call spent its first 3s on this scan.
-            int scanCap = CatchUp ? 8192 : 2048; double scanMs = CatchUp ? 4.0 : 2.0;
+            // SurveyBoost (v0.7.148): the unattended stage survey, where nobody
+            // plays, may spend 12ms a frame so ray-probed stages keep up.
+            int scanCap = SurveyBoost ? 65536 : CatchUp ? 8192 : 2048; double scanMs = SurveyBoost ? 12.0 : CatchUp ? 4.0 : 2.0;
             for (int budget = 0; budget < scanCap; budget++)
             {
                 if (indices == null)
