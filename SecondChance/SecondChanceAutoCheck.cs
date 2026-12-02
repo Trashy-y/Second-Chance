@@ -220,7 +220,7 @@ namespace SecondChance
                 case "mark":
                     // Start timing the map from here (v0.7.101).
                     _autoMarkTime = Time.realtimeSinceStartup; _autoMarkFrame = Time.frameCount; _autoMarkBuilds = _minimapBuildsCompleted;
-                    _minimapStageCpu.Clear();
+                    _minimapStageCpu.Clear(); _minimapStageAlloc.Clear(); _minimapBuildGcs = 0;
                     break;
                 case "mapready":
                 {
@@ -264,6 +264,11 @@ namespace SecondChance
                     for (int i = 0; i < top.Count && i < 10; i++) text.Append(" | ").Append(top[i].Key).Append(' ').Append(top[i].Value.ToString("F0", inv)).Append("ms");
                     AutoLog((stable >= 2 ? "map ready " : "map NOT stable ") + seconds.ToString("F1", inv) + "s after mark, " + frames + " frames (" + (frames / Mathf.Max(0.01f, seconds)).ToString("F0", inv) + " fps), builds " + _minimapBuildsCompleted +
                         ", build CPU " + total.ToString("F0", inv) + "ms (" + last + " cells/faces/steps/walls)" + text);
+                    var allocs = new List<KeyValuePair<string, long>>(_minimapStageAlloc);
+                    allocs.Sort((a, b) => b.Value.CompareTo(a.Value));
+                    var allocText = new System.Text.StringBuilder();
+                    for (int i = 0; i < allocs.Count && i < 8; i++) allocText.Append(" | ").Append(allocs[i].Key).Append(' ').Append((allocs[i].Value / 1024).ToString(inv)).Append("KB");
+                    AutoLog("build allocations, GCs " + _minimapBuildGcs + allocText);
                     break;
                 }
                 case "quit":
