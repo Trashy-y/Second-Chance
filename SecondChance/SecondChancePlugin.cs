@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.120";
+        public const string PluginVersion = "0.7.121";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -3229,9 +3229,12 @@ namespace SecondChance
             {
                 string from = _minimapBuildStage;
                 long before = _minimapSliceWatch.ElapsedTicks;
+                int gcBefore = System.GC.CollectionCount(0);
                 more = _minimapBuild.MoveNext();
                 double stepMs = (_minimapSliceWatch.ElapsedTicks - before) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                if (stepMs > _minimapWorstStepMs) { _minimapWorstStepMs = stepMs; _minimapWorstStepStage = from == _minimapBuildStage ? from : from + ">" + _minimapBuildStage; }
+                // "(GC)" marks a step that contained a collection (v0.7.121): the
+                // 23-49ms "grid ribbons+walls" steps came with no slow code in sight.
+                if (stepMs > _minimapWorstStepMs) { _minimapWorstStepMs = stepMs; _minimapWorstStepStage = (from == _minimapBuildStage ? from : from + ">" + _minimapBuildStage) + (System.GC.CollectionCount(0) != gcBefore ? " (GC)" : ""); }
                 // CPU per build stage (v0.7.101), for the auto-check's mapready report.
                 _minimapStageCpu.TryGetValue(from ?? "?", out double spent);
                 _minimapStageCpu[from ?? "?"] = spent + stepMs;
