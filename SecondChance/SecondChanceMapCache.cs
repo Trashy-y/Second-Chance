@@ -118,7 +118,8 @@ namespace SecondChance
                 string scene = p._mapCells.Scene; p._mapCells.Clear(); p._mapCells.Scene = scene;
             }
             Debug.Log("[MINIMAP] Map cache " + (p.MapCacheEnabled ? "on" : "off") + " | " + p._mapCacheStatus + " | scene " + (p._mapCells.Scene ?? "-") +
-                " cells " + p._mapCells.Count + (p._mapCells.Dirty ? " (unsaved)" : "") + " | restored before scan " + p._mapCells.Imports + ", reused for same faces " + p._mapCells.Hits + ", confirmed after scan " + p._mapCells.Verified + ", awaiting check " + p._mapCacheImported.Count +
+                " cells " + p._mapCells.Count + (p._mapCells.Dirty ? " (unsaved)" : "") + " | restored before scan " + p._mapCells.Imports + ", reused for same faces " + p._mapCells.Hits + ", confirmed after scan " + p._mapCells.Verified + ", awaiting check " + p._mapCacheImported.Count + " (queued " + p._mapCacheDeferred.Count + ", scan " +
+                (p._nativeTerrainContours.ScanPending ? "loading " + p._nativeTerrainContours.PendingMeshes + "/" + p._nativeTerrainContours.SurfaceIndexPending + "/" + p._nativeTerrainContours.PendingSurfaceCells : "done") + ")" +
                 ", sampled " + p._floorGrid.ResampledCells + " | " + MapCacheFolder);
         }
     }
