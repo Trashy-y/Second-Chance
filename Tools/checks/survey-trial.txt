@@ -1,0 +1,12 @@
+# Survey trial (v0.7.140): a missing stage is skipped, then two real stages.
+window 1280 720
+mute
+start
+god
+trystage nosuchstage
+survey
+trystage blackbeach
+survey
+trystage frozenwall
+survey
+quit

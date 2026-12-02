@@ -193,6 +193,22 @@ namespace SecondChance
                     yield return Until(() => Run.instance && LocalBody(), 120f, "run start");
                     yield return LeavePod();
                     break;
+                case "trystage":
+                {
+                    // Like stage, but a stage that is missing, not owned, or never
+                    // loads is logged and skipped, and so is the next survey (v0.7.140).
+                    _autoStageSkipped = true;
+                    var def = SceneCatalog.GetSceneDefFromSceneName(step[1]);
+                    if (!def) { AutoLog("stage " + step[1] + " not found, skipped"); break; }
+                    if (def.requiredExpansion && Run.instance && !Run.instance.IsExpansionEnabled(def.requiredExpansion)) { AutoLog("stage " + step[1] + " needs " + def.requiredExpansion.name + ", skipped"); break; }
+                    Submit("sc_test_stage " + step[1]);
+                    float limit = Time.realtimeSinceStartup + 90f;
+                    while (Time.realtimeSinceStartup < limit && !(SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == step[1] && LocalBody())) yield return null;
+                    if (Time.realtimeSinceStartup >= limit) { AutoLog("stage " + step[1] + " did not load, skipped"); break; }
+                    yield return LeavePod();
+                    _autoStageSkipped = false;
+                    break;
+                }
                 case "stage":
                     Submit("sc_test_stage " + step[1]);
                     yield return Until(() => SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == step[1] && LocalBody(), 120f, "stage " + step[1]);
@@ -317,6 +333,7 @@ namespace SecondChance
                     // a grid of ground points across the stage's world colliders and
                     // wait at each until its map is built, then save.
                     //   survey [spacing m = 190] [seconds per spot = 12]
+                    if (_autoStageSkipped) { _autoStageSkipped = false; break; }
                     float spacing = step.Length > 1 ? F(1) : 190f, perSpot = step.Length > 2 ? F(2) : 12f;
                     float started = Time.realtimeSinceStartup;
                     int world = LayerMask.GetMask("World");
@@ -344,12 +361,16 @@ namespace SecondChance
                             yield return null; yield return null;
                             int builds = _minimapBuildsCompleted;
                             float until = Time.realtimeSinceStartup + perSpot, from = Time.realtimeSinceStartup;
-                            bool done = false;
+                            bool done = false; int target = -1;
                             while (Time.realtimeSinceStartup < until)
                             {
                                 yield return null;
-                                if (Time.realtimeSinceStartup - from >= 1f && _minimapBuildsCompleted > builds && !_nativeTerrainContours.ScanPending &&
-                                    _minimapBuild == null && !_minimapMeshDirty && _mapCacheDeferred.Count == 0) { done = true; break; }
+                                if (Time.realtimeSinceStartup - from < 1f || _nativeTerrainContours.ScanPending || _mapCacheDeferred.Count > 0) continue;
+                                // Scan done: one build that starts after it has sampled
+                                // everything (the map may keep rebuilding as the survivor
+                                // settles: live v0.7.139), or there is nothing to build.
+                                if (target < 0) target = _minimapBuildsCompleted + (_minimapBuild != null ? 2 : 1);
+                                if (_minimapBuildsCompleted >= target || (_minimapBuild == null && !_minimapMeshDirty)) { done = true; break; }
                             }
                             visited++;
                             if (!done)
@@ -383,7 +404,7 @@ namespace SecondChance
         }
 
         private float _autoMarkTime; private int _autoMarkFrame, _autoMarkBuilds;
-        private bool _autoCheckGod;
+        private bool _autoCheckGod, _autoStageSkipped;
         private void HoldGod()
         {
             if (!_autoCheckGod || !NetworkServer.active || !Run.instance || Run.instance.participatingPlayerCount != 1) return;
