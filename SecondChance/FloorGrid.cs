@@ -807,16 +807,40 @@ namespace SecondChance
             for(int slot=0;slot<fieldComps.Count;slot++)
             {
                 int c=fieldComps[slot];var occ=fieldOcc[slot];var value=fieldValue[slot];
+                // Flat full squares in a column merge into one quad (v0.7.120):
+                // two triangles per 1m square made every later stage (submit,
+                // band clip, page build, publish) handle ~288 faces per cell.
+                int runX=0,runZ0=0,runZ1=-1;float runH=0;
+                void FlushRun()
+                {
+                    if(runZ1<runZ0) return;
+                    P p0=new P(runX+0.5f,runH,runZ0+0.5f),p1=new P(runX+1.5f,runH,runZ0+0.5f),p2=new P(runX+1.5f,runH,runZ1+1.5f),p3=new P(runX+0.5f,runH,runZ1+1.5f);
+                    output.Add((p0,p2,p1));output.Add((p0,p3,p2));
+                    runZ1=runZ0-1;
+                }
                 for(int i=0;i<Side;i++) for(int j=0;j<Side;j++)
                 {
                     int index=(i+Pad)+(j+Pad)*FieldSide,mask=0;
                     for(int k=0;k<4;k++){cornerValue[k]=value[index+CornerX[k]+CornerZ[k]*FieldSide];if(cornerValue[k]>=Iso) mask|=1<<k;}
-                    if(mask==0) continue;
+                    if(mask==0) {FlushRun();continue;}
                     int x=cellX*Side+i,z=cellZ*Side+j;
                     SquareRefs(x,z,c,occ,index,roofAbove);
+                    if(mask==15 && refs.Count==1)
+                    {
+                        for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,refs[0]);
+                        float h=cornerHeight[0];
+                        if(cornerHeight[1]==h && cornerHeight[2]==h && cornerHeight[3]==h)
+                        {
+                            if(runZ1>=runZ0 && runX==x && runZ1==z-1 && runH==h) runZ1=z;
+                            else {FlushRun();runX=x;runZ0=z;runZ1=z;runH=h;}
+                            continue;
+                        }
+                    }
+                    FlushRun();
+                    bool heightsReady=mask==15 && refs.Count==1; // Sloped full square: heights above.
                     foreach(float reference in refs)
                     {
-                        for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
+                        if(!heightsReady) for(int k=0;k<4;k++) cornerHeight[k]=HeightAt(x+CornerX[k],z+CornerZ[k],c,reference);
                         bool saddle=mask==5||mask==10;
                         if(saddle && (cornerValue[0]+cornerValue[1]+cornerValue[2]+cornerValue[3])*0.25f<Iso)
                         {
@@ -836,6 +860,7 @@ namespace SecondChance
                         for(int p=1;p+1<n;p++) output.Add((polygon[0],polygon[p+1],polygon[p]));
                     }
                 }
+                FlushRun();
                 // A rescued sample (no patch's contour covered it) also draws its
                 // whole 1m square: where four patches meet at a corner, the
                 // contours alone would leave a small diamond open.

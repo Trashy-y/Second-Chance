@@ -5,6 +5,9 @@ using SecondChance;
 using P=SecondChance.TerrainContours.Point;
 static class FloorGridTests
 {
+    // Floor covered in plan (x,z), in m². Coverage checks used to count triangles,
+    // but flat runs merge into long quads since v0.7.120.
+    static double PlanArea(List<(P A,P B,P C)> faces){double s=0;foreach(var f in faces) s+=Math.Abs((f.B.X-f.A.X)*(f.C.Z-f.A.Z)-(f.B.Z-f.A.Z)*(f.C.X-f.A.X))*0.5;return s;}
     // Unit quads, each split into two triangles, clipped to one 12m cell.
     static IEnumerable<(P,P,P)> Tiles(int cellX,int cellZ,Func<int,int,float?> height)
     {
@@ -123,12 +126,12 @@ static class FloorGridTests
         bool onRamp=true;
         foreach(var f in faces) foreach(var p in new[]{f.A,f.B,f.C})
             if(p.X>=1 && p.X<=11) onRamp&=Math.Abs(p.Y-(p.X-0.5f))<0.001f; // Corners average the steps either side.
-        check(faces.Count>=242 && onRamp,"grid quads smooth a 1m staircase into one continuous ramp with shared corners");
+        check(PlanArea(faces)>=121 && onRamp,"grid quads smooth a 1m staircase into one continuous ramp with shared corners");
         grid.Clear();
         grid.SetCell(0,0,Concat(Tiles(0,0,(x,z)=>x==5&&z==5?(float?)null:0f),Strip(3.2f,8.2f,4.8f,9.8f,3)));
         grid.Analyze();grid.CellFaces(0,0,faces);
         bool flat=true;foreach(var f in faces)flat&=f.A.Y==0&&f.B.Y==0&&f.C.Y==0;
-        check(faces.Count>=242 && flat,"the grid draws the filled pinhole and no quads for a dropped rock top");
+        check(PlanArea(faces)>=121 && flat,"the grid draws the filled pinhole and no quads for a dropped rock top");
         check(Math.Abs((faces[0].B.X-faces[0].A.X)*(faces[0].C.Z-faces[0].A.Z)-(faces[0].B.Z-faces[0].A.Z)*(faces[0].C.X-faces[0].A.X))>0.5f,
             "grid quads are full-size triangles, not slivers");
         // v0.7.45: change cache and array-based analysis speed.
