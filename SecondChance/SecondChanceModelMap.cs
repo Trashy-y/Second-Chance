@@ -88,6 +88,34 @@ namespace SecondChance
                     new AcceptableValueRange<float>(5f, 1000f)));
         }
 
+        // RoR2 renders deferred, where every object receives shadows whatever
+        // its renderer says: the stage sun cast shadow acne (stripes, live
+        // v0.7.163 on Commencement and Helminth) over the miniature map. Shadows
+        // are switched off only while the minimap camera draws, then restored.
+        private bool _minimapShadowsOff = true, _minimapShadowHooks;
+        private ShadowQuality _minimapSavedShadows;
+        private bool _minimapShadowsSaved;
+        private void HookMinimapShadows()
+        {
+            if (_minimapShadowHooks) return;
+            _minimapShadowHooks = true;
+            Camera.onPreCull += MinimapPreCull;
+            Camera.onPostRender += MinimapPostRender;
+        }
+        private void MinimapPreCull(Camera cam)
+        {
+            if (!_minimapShadowsOff || cam != _minimapCamera || !cam) return;
+            _minimapSavedShadows = QualitySettings.shadows;
+            _minimapShadowsSaved = true;
+            QualitySettings.shadows = ShadowQuality.Disable;
+        }
+        private void MinimapPostRender(Camera cam)
+        {
+            if (!_minimapShadowsSaved || cam != _minimapCamera) return;
+            _minimapShadowsSaved = false;
+            QualitySettings.shadows = _minimapSavedShadows;
+        }
+
         // The stage survey (auto-check) maps with the grid, so it pauses the model.
         private bool _modelMapSuspended;
         private bool ModelMapActive => _modelMap != null && _minimapStageModels != null && _minimapStageModels.Value && !_modelMapSuspended;
@@ -393,11 +421,11 @@ namespace SecondChance
             return "Stage model map " + (_minimapStageModels == null || _minimapStageModels.Value ? "on" : "off") + (ModelMapActive ? " (drawing)" : "") +
                 " | " + _modelMapStatus + " | pages built " + _modelPagesBuilt + ", held " + _modelPages.Count + ", showing " + active + " (" + shown + " triangles), waiting " + _modelWanted.Count +
                 " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, flatten above " + ModelFlattenAbove + "m (plateau at " + _modelTop.ToString("F0") + ")" +
-                " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off");
+                " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off") + " | shadows " + (_minimapShadowsOff ? "off" : "on");
         }
 
         [ConCommand(commandName = "sc_map_model", flags = ConVarFlags.SenderMustBeServer,
-            helpText = "Stage model map: sc_map_model on|off (saved), reload (load this stage's model again), cut <metres>, sides 1|2, fill 0|1. No argument reports.")]
+            helpText = "Stage model map: sc_map_model on|off (saved), reload (load this stage's model again), cut <metres>, sides 1|2, fill 0|1, shadows 0|1. No argument reports.")]
         private static void CCMapModel(ConCommandArgs args)
         {
             if (_instance == null) return;
@@ -406,6 +434,7 @@ namespace SecondChance
             if (action == "on" || action == "off") { if (p._minimapStageModels != null) p._minimapStageModels.Value = action == "on"; }
             else if (action == "sides" && args.Count >= 2) { p._modelTwoSided = args[1] == "2"; p._modelMaterialsSynced = -1f; }
             else if (action == "fill" && args.Count >= 2) { p._modelFill = args[1] == "1"; foreach (var page in p._modelPages.Values) p.ShowPage(page, page.Renderer.enabled); p._minimapSceneVersion++; }
+            else if (action == "shadows" && args.Count >= 2) { p._minimapShadowsOff = args[1] == "0"; p._minimapSceneVersion++; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
             else if (action == "cut" && args.Count >= 2 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float metres))
             { if (p._minimapModelCutAbove != null) p._minimapModelCutAbove.Value = metres; }
