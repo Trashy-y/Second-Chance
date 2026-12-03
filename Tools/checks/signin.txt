@@ -1,0 +1,4 @@
+# Sign-in only: does the test profile load?
+timeout 4
+start
+quit

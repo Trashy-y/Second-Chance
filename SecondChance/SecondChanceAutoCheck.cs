@@ -77,6 +77,26 @@ namespace SecondChance
             try { _autoCheckLog?.WriteLine(line); _autoCheckLog?.Flush(); } catch { }
         }
 
+        // Nobody signed in: say which profiles the game loaded and which files
+        // it could not read, so a failed start can be diagnosed from results.txt.
+        private void LogProfileLoadState()
+        {
+            try
+            {
+                var save = PlatformSystems.saveSystem;
+                if (save == null) { AutoLog("save system missing"); return; }
+                AutoLog("save system " + save.GetType().Name + " initial load " + save.isInitialLoadFinished
+                    + ", " + (save.loadedUserProfiles?.Count ?? -1) + " profiles, " + (save.badFileResults?.Count ?? -1) + " bad files");
+                if (save.loadedUserProfiles != null)
+                    foreach (var pair in save.loadedUserProfiles)
+                        AutoLog("  profile " + pair.Key + " " + pair.Value?.name + (pair.Value != null && pair.Value.isClaimed ? " (claimed)" : ""));
+                if (save.badFileResults != null)
+                    foreach (var bad in save.badFileResults)
+                        AutoLog("  bad " + bad.fileName + " " + bad.fileLength + " bytes: " + bad.exception?.GetType().Name + " " + bad.exception?.Message);
+            }
+            catch (Exception e) { AutoLog("profile state unreadable: " + e.GetType().Name + " " + e.Message); }
+        }
+
         private void OnAutoCheckLogMessage(string message, string stack, LogType type)
         {
             if (message == null || _autoCheckLog == null) return;
@@ -197,6 +217,7 @@ namespace SecondChance
                     while (LocalUserManager.GetFirstLocalUser()?.userProfile == null && Time.realtimeSinceStartup < signIn) yield return null;
                     string profile = LocalUserManager.GetFirstLocalUser()?.userProfile?.name;
                     AutoLog("profile " + (profile ?? "-"));
+                    if (profile == null) LogProfileLoadState();
                     if (profile != "SecondChanceContourTest") throw new InvalidOperationException("not the test profile (" + profile + "); refusing to start a run");
                 }
                     Submit("transition_command \"gamemode ClassicRun; host 0;\"");
