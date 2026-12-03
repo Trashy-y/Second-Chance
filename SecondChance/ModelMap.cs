@@ -342,6 +342,7 @@ namespace SecondChance
                 }
                 else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing);
             }
+            RemoveHiddenFloors(page);
             int n = page.Pieces.Count / 9;
             if (n == 0) return;
             if (page.Keys.Length < n) { page.Keys = new int[Math.Max(n, page.Keys.Length * 2)]; page.Order = new int[page.Keys.Length]; }
@@ -369,6 +370,87 @@ namespace SecondChance
             }
             SmoothNormals(page);
         }
+        // A floor lying just under another floor (Commencement's ring slab
+        // 0.16m over the bowl) can never be seen from above, yet on the GPU
+        // the two fought for the same pixels: the tilted map showed them as
+        // dark stripes (live v0.7.163-0.7.167, not reproducible offline).
+        // A floor piece whose corners and middle all have another floor
+        // HiddenFloorMin..HiddenFloorMax above them is left out.
+        public const float HiddenFloorMin = 0.02f, HiddenFloorMax = 1.5f, HiddenCell = 2f;
+        public int HiddenFloors { get; private set; }
+        private readonly List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
+        private bool[] hiddenDrop = new bool[0];
+        private void RemoveHiddenFloors(Page page)
+        {
+            var p = page.Pieces;
+            int n = p.Count / 9, side = (int)(PageCells * CellSize / HiddenCell);
+            if (n < 2) return;
+            float x0 = float.MaxValue, z0 = float.MaxValue;
+            for (int i = 0; i < n * 9; i += 3) { x0 = Math.Min(x0, p[i]); z0 = Math.Min(z0, p[i + 2]); }
+            foreach (var l in hiddenCells) l?.Clear();
+            for (int t = 0; t < n; t++)
+            {
+                if (page.PieceFacing[t] <= 0) continue;
+                int o = t * 9;
+                int ax = Math.Max(0, (int)((Math.Min(p[o], Math.Min(p[o + 3], p[o + 6])) - x0) / HiddenCell)), bx = Math.Min(side - 1, (int)((Math.Max(p[o], Math.Max(p[o + 3], p[o + 6])) - x0) / HiddenCell));
+                int az = Math.Max(0, (int)((Math.Min(p[o + 2], Math.Min(p[o + 5], p[o + 8])) - z0) / HiddenCell)), bz = Math.Min(side - 1, (int)((Math.Max(p[o + 2], Math.Max(p[o + 5], p[o + 8])) - z0) / HiddenCell));
+                for (int z = az; z <= bz; z++)
+                    for (int x = ax; x <= bx; x++)
+                        (hiddenCells[z * side + x] ?? (hiddenCells[z * side + x] = new List<int>())).Add(t);
+            }
+            if (hiddenDrop.Length < n) hiddenDrop = new bool[Math.Max(n, hiddenDrop.Length * 2)];
+            int dropped = 0;
+            for (int t = 0; t < n; t++)
+            {
+                hiddenDrop[t] = false;
+                if (page.PieceFacing[t] <= 0) continue;
+                int o = t * 9;
+                float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
+                bool hidden = true;
+                for (int k = -1; k <= 2 && hidden; k++)
+                {
+                    float x = mx, y = my, z = mz;
+                    // Corners a hair inside, so a cover sharing the edge still counts.
+                    if (k >= 0) { x = p[o + k * 3] * 0.98f + mx * 0.02f; y = p[o + k * 3 + 1] * 0.98f + my * 0.02f; z = p[o + k * 3 + 2] * 0.98f + mz * 0.02f; }
+                    hidden = CoveredAbove(p, page.PieceFacing, t, x, y, z, x0, z0, side);
+                }
+                if (hidden) { hiddenDrop[t] = true; dropped++; }
+            }
+            if (dropped == 0) return;
+            HiddenFloors += dropped;
+            int w = 0;
+            for (int t = 0; t < n; t++)
+            {
+                if (hiddenDrop[t]) continue;
+                if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; page.PieceFacing[w] = page.PieceFacing[t]; }
+                w++;
+            }
+            p.RemoveRange(w * 9, p.Count - w * 9);
+            page.PieceFacing.RemoveRange(w, page.PieceFacing.Count - w);
+        }
+        private bool CoveredAbove(List<float> p, List<sbyte> facing, int self, float x, float y, float z, float x0, float z0, int side)
+        {
+            int cx = (int)((x - x0) / HiddenCell), cz = (int)((z - z0) / HiddenCell);
+            if (cx < 0 || cz < 0 || cx >= side || cz >= side) return false;
+            var list = hiddenCells[cz * side + cx];
+            if (list == null) return false;
+            foreach (int u in list)
+            {
+                if (u == self) continue;
+                int o = u * 9;
+                float ax = p[o], az = p[o + 2], bx = p[o + 3], bz = p[o + 5], qx = p[o + 6], qz = p[o + 8];
+                float area = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+                if (Math.Abs(area) < 1e-6f) continue;
+                float w0 = ((bx - x) * (qz - z) - (bz - z) * (qx - x)) / area;
+                float w1 = ((qx - x) * (az - z) - (qz - z) * (ax - x)) / area;
+                float w2 = 1 - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                float gap = w0 * p[o + 1] + w1 * p[o + 4] + w2 * p[o + 7] - y;
+                if (gap >= HiddenFloorMin && gap <= HiddenFloorMax) return true;
+            }
+            return false;
+        }
+
         // Smooth shading: each corner takes the area-weighted mean normal of
         // the faces meeting at that point, unless that mean bends more than
         // 60 degrees from its own face (a real edge stays sharp). The ray-

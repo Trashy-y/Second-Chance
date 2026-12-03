@@ -368,6 +368,18 @@ static class Program
             huge.AddPart(new float[] { -500, 0, -500, -500, 0, 500, 500, 0, -500 }, 3, new[] { 0, 1, 2 }, 3, 0f);
             huge.Finish();
             Check(huge.HasPage(-10, -10) && huge.HasPage(5, -5) && !huge.HasPage(20, 20), "big triangle on every page it overlaps");
+            // A floor 0.16m under a wider floor is hidden and left out; one 3m
+            // under it and one only half covered stay (Commencement stripes).
+            var hid = new ModelMap(0f, 0f);
+            hid.AddPart(new float[] { 0, 3f, 0, 0, 3f, 10, 10, 3f, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);     // cover
+            hid.AddPart(new float[] { 1, 2.84f, 1, 1, 2.84f, 5, 5, 2.84f, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f); // hidden
+            hid.AddPart(new float[] { 1, 0f, 1, 1, 0f, 5, 5, 0f, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);       // well below
+            hid.AddPart(new float[] { 6, 2.9f, 1, 6, 2.9f, 9, 14, 2.9f, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);  // half out
+            hid.Finish();
+            hid.BuildPage(0, 0, null, page);
+            bool at284 = false, at0 = false, at29 = false;
+            for (int i = 1; i < page.Vertices.Count; i += 3) { float y = page.Vertices[i]; at284 |= Math.Abs(y - 2.84f) < 1e-3; at0 |= Math.Abs(y) < 1e-3; at29 |= Math.Abs(y - 2.9f) < 1e-3; }
+            Check(!at284 && at0 && at29 && hid.HiddenFloors >= 1, "hidden floor left out (" + hid.HiddenFloors + " hidden; 2.84 " + at284 + ", 0 " + at0 + ", 2.9 " + at29 + ")");
             // Stacked floors at y=0, 10 and 40 in one cell: page slabs and runs.
             var stack = new ModelMap(0f, 0f);
             foreach (float y in new[] { 40f, 0f, 10f })
