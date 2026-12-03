@@ -371,11 +371,9 @@ namespace SecondChance
             SmoothNormals(page);
         }
         // A floor lying just under another floor (Commencement's ring slab
-        // 0.16m over the bowl) can never be seen from above, yet on the GPU
-        // the two fought for the same pixels: the tilted map showed them as
-        // dark stripes (live v0.7.163-0.7.167, not reproducible offline).
-        // A floor piece whose corners and middle all have another floor
-        // HiddenFloorMin..HiddenFloorMax above them is left out.
+        // 0.16m over the bowl) can never be seen from above: a floor piece
+        // whose corners and middle all have another floor HiddenFloorMin..
+        // HiddenFloorMax above them is left out (fewer triangles to draw).
         public const float HiddenFloorMin = 0.02f, HiddenFloorMax = 1.5f, HiddenCell = 2f;
         public int HiddenFloors { get; private set; }
         private readonly List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];

@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.170";
+        public const string PluginVersion = "0.7.171";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -702,7 +702,10 @@ namespace SecondChance
                     PositionMinimapAboveEquipment();
                     EnsureMinimapScene();
                     ApplyMinimapRuntimeState(true);
-                    _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks);
+                    // Not under the stage model map: the grid's cached terrain
+                    // pages lay at the model's own heights, and the two fought for
+                    // the same pixels as dark stripes (live v0.7.163-0.7.170).
+                    _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks && !_modelMapShown);
 
                     // Always use cutaway: no view-mode switching or F6 handler.
 
