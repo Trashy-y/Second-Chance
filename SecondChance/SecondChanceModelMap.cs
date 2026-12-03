@@ -475,7 +475,7 @@ namespace SecondChance
                 && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
             { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
             else if (action == "dump") p.DumpModelPages();
-            else if (action == "light") { Debug.Log("[MINIMAP] Stage light: " + p.StageLightReport()); return; }
+            else if (action == "light") { Debug.Log("[MINIMAP] Stage light: " + p.StageLightReport() + " | level " + p._minimapStageLight.ToString("F3") + " boost " + p._minimapLightBoost.ToString("F2")); return; }
             else if (action == "path" && args.Count >= 2 && p._minimapCamera)
             { p._minimapCamera.renderingPath = args[1] == "f" ? RenderingPath.Forward : args[1] == "d" ? RenderingPath.DeferredShading : RenderingPath.UsePlayerSettings; p._minimapSceneVersion++; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);

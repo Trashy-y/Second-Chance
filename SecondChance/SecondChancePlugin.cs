@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.174";
+        public const string PluginVersion = "0.7.175";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -706,6 +706,7 @@ namespace SecondChance
                     // pages lay at the model's own heights, and the two fought for
                     // the same pixels as dark stripes (live v0.7.163-0.7.170).
                     _minimapSurfaceRenderer?.Show(_minimapHolographicStyle && _minimapShowFloorLinks && !_modelMapShown);
+                    UpdateMinimapLightBoost();
 
                     // Always use cutaway: no view-mode switching or F6 handler.
 
@@ -1943,6 +1944,32 @@ namespace SecondChance
         // These are ordinary material colors, not shader-dependent alpha.
         // No Shader.Find calls happen when the style is changed at runtime.
         private float _minimapFloorEmission=0.25f;
+        // The map is lit by the stage's own light: on Bazaar (light 0.03) and
+        // Commencement's outer ring (0.05) it sank to near black, against
+        // 0.4-1.05 on other stages. Light below MinimapLightTarget is made up
+        // with emission on every terrain material.
+        private const float MinimapLightTarget = 0.6f;
+        private float _minimapLightBoost, _minimapStageLight = float.NaN, _nextMinimapLightCheck;
+        private void UpdateMinimapLightBoost()
+        {
+            if (Time.unscaledTime < _nextMinimapLightCheck) return;
+            _nextMinimapLightCheck = Time.unscaledTime + 3f;
+            _minimapStageLight = StageLightLevel();
+            float boost = Mathf.Round(Mathf.Max(0f, MinimapLightTarget - _minimapStageLight) * 20f) / 20f;
+            if (Mathf.Abs(boost - _minimapLightBoost) < 0.01f) return;
+            _minimapLightBoost = boost;
+            ApplyMinimapVisualStyle();
+        }
+        // Ambient probe brightness plus each directional light on level ground.
+        private static float StageLightLevel()
+        {
+            var sh = RenderSettings.ambientProbe;
+            float light = Mathf.Max(0f, 0.2126f * sh[0, 0] + 0.7152f * sh[1, 0] + 0.0722f * sh[2, 0]);
+            foreach (var l in UnityEngine.Object.FindObjectsOfType<Light>())
+                if (l && l.isActiveAndEnabled && l.type == LightType.Directional)
+                    light += l.intensity * l.color.grayscale * Mathf.Max(0f, -l.transform.forward.y);
+            return light;
+        }
         private void ApplyMinimapVisualStyle()
         {
             _minimapSceneVersion++;
@@ -1960,14 +1987,15 @@ namespace SecondChance
                     bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || MapElevation.IsContour(i));
                     bool floor = _minimapHolographicStyle && MapElevation.IsFill(i);
                     bool dim = _minimapHolographicStyle && MapElevation.IsDimFill(i);
+                    bool glow = contour || floor || dim || _minimapLightBoost > 0f;
                     if (material.HasProperty("_EmColor"))
-                        material.SetColor("_EmColor", contour || floor || dim ? tint : Color.black);
+                        material.SetColor("_EmColor", glow ? tint : Color.black);
                     // Fills glow most at the survivor's own height so "where am I"
                     // reads at a glance; other levels' fills barely glow.
                     float emphasis = floor || dim ? MapElevation.Emphasis(i - (floor ? MapElevation.FillMaterial : MapElevation.DimFillMaterial)).Emission : 1f;
                     if (material.HasProperty("_EmPower"))
-                        material.SetFloat("_EmPower", contour ? 1f : floor ? _minimapFloorEmission * emphasis :
-                            dim ? _minimapFloorEmission * 0.25f : 0f);
+                        material.SetFloat("_EmPower", contour ? 1f : (floor ? _minimapFloorEmission * emphasis :
+                            dim ? _minimapFloorEmission * 0.25f : 0f) + _minimapLightBoost);
                 }
             }
             if (_minimapRadarObject)
