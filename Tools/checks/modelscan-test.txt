@@ -5,11 +5,11 @@ mute
 start
 god
 trystage golemplains
-modelscan 0.5 obj
+modelscan 0.5
 trystage artifactworld
-modelscan 0.5 obj
+modelscan 0.5
 trystage sulfurpools
-modelscan 0.5 obj
+modelscan 0.5
 trystage rootjungle
-modelscan 0.5 obj
+modelscan 0.5
 quit

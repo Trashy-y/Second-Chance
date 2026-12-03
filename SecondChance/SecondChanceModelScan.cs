@@ -75,7 +75,7 @@ namespace SecondChance
             model.EndPart();
             Directory.CreateDirectory(ModelFolder);
             string path = Path.Combine(ModelFolder, MapCellStore.FileName(scene).Replace(".scmap", ".scmodel"));
-            using (var file = File.Create(path)) model.Write(file);
+            model.Save(path);
             long bytes = new FileInfo(path).Length;
             if (writeObj)
                 using (var text = new StreamWriter(Path.ChangeExtension(path, ".obj"))) model.WriteObj(text);
@@ -202,21 +202,18 @@ namespace SecondChance
                     if (slice.ElapsedMilliseconds > 25) { yield return null; slice.Restart(); }
                 }
                 // (u, v, depth) back to world; depth runs along dir from start.
-                var t = probe.Triangles;
-                if (t.Count == 0) continue;
+                if (probe.TriangleCount == 0) continue;
                 bool flip = Vector3.Dot(Vector3.Cross(eu, ev), dir) < 0;
                 model.BeginPart(StageModel.Kind.Probe, c.name + " " + (sign < 0 ? "-" : "+") + names[pass / 2]);
-                for (int k = 0; k < t.Count; k += 9)
+                var t = probe.Vertices;
+                for (int k = 0; k < t.Count; k += 3)
                 {
-                    for (int p = 0; p < 3; p++)
-                    {
-                        var w = eu * t[k + p * 3] + ev * t[k + p * 3 + 1] + ea * start + dir * t[k + p * 3 + 2];
-                        model.AddVertex(w.x, w.y, w.z);
-                    }
+                    var w = eu * t[k] + ev * t[k + 1] + ea * start + dir * t[k + 2];
+                    model.AddVertex(w.x, w.y, w.z);
                 }
-                int count = t.Count / 9;
-                for (int k = 0; k < count; k++)
-                    if (flip) model.AddTriangle(k * 3, k * 3 + 2, k * 3 + 1); else model.AddTriangle(k * 3, k * 3 + 1, k * 3 + 2);
+                var ix = probe.Indices;
+                for (int k = 0; k < ix.Count; k += 3)
+                    if (flip) model.AddTriangle(ix[k], ix[k + 2], ix[k + 1]); else model.AddTriangle(ix[k], ix[k + 1], ix[k + 2]);
                 model.EndPart();
             }
         }

@@ -12,13 +12,13 @@ namespace SecondChance.Tools {
 public static class ModelView {
   public static string Stats;
   public static void ToObj(string path, string objPath) {
-    var m = SecondChance.StageModel.Read(System.IO.File.OpenRead(path));
+    var m = SecondChance.StageModel.Load(path);
     using (var w = new System.IO.StreamWriter(objPath)) m.WriteObj(w);
   }
   // Orthographic view from the south-west, 40 degrees down; z-buffered, lit.
   public static int[] Render(string path, int size) {
     SecondChance.StageModel m;
-    using (var f = System.IO.File.OpenRead(path)) m = SecondChance.StageModel.Read(f);
+    m = SecondChance.StageModel.Load(path);
     var px = new int[size * size]; for (int i = 0; i < px.Length; i++) px[i] = unchecked((int)0xFF101216);
     if (m == null || m.TriangleCount == 0) { Stats = "unreadable or empty"; return px; }
     double yaw = System.Math.PI / 4, pitch = 40 * System.Math.PI / 180;
@@ -81,7 +81,7 @@ public static class ModelView {
   }
 }}
 '@
-if (-not ('SecondChance.Tools.ModelView' -as [type])) { Add-Type -TypeDefinition $src -Language CSharp -ReferencedAssemblies System.Collections, System.Runtime, System.IO, System.Text.Encoding.Extensions, System.Runtime.Extensions }
+if (-not ('SecondChance.Tools.ModelView' -as [type])) { Add-Type -TypeDefinition $src -Language CSharp -ReferencedAssemblies System.Collections, System.Runtime, System.IO, System.IO.Compression, System.Text.Encoding.Extensions, System.Runtime.Extensions }
 Add-Type -AssemblyName System.Drawing
 $files = Get-ChildItem $Dir -Filter *.scmodel | Where-Object { $Only.Count -eq 0 -or $Only -contains $_.BaseName } | Sort-Object Name
 if (-not $files) { throw "no .scmodel files in $Dir" }

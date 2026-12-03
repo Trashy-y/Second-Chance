@@ -24,7 +24,7 @@ namespace SecondChance
             public int FirstVertex, VertexCount, FirstIndex, IndexCount;
         }
         private const int Magic = 0x444D4353; // "SCMD"
-        public const int FileVersion = 1;
+        public const int FileVersion = 2; // v2 (v0.7.150): files are gzip-compressed
         public string Scene = "";
         public readonly List<float> Vertices = new List<float>(); // x,y,z
         public readonly List<int> Indices = new List<int>();
@@ -98,6 +98,25 @@ namespace SecondChance
             }
             catch (EndOfStreamException) { return null; }
             catch (IOException) { return null; }
+        }
+
+        // The file on disk is the stream above, gzip-compressed.
+        public void Save(string path)
+        {
+            using (var file = File.Create(path))
+            using (var zip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Fastest))
+                Write(zip);
+        }
+        public static StageModel Load(string path)
+        {
+            try
+            {
+                using (var file = File.OpenRead(path))
+                using (var zip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress))
+                using (var buffered = new BufferedStream(zip, 1 << 16))
+                    return Read(buffered);
+            }
+            catch (InvalidDataException) { return null; }
         }
 
         // Wavefront OBJ, one group per part, for Blender or any 3D viewer.
