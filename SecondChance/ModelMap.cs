@@ -343,6 +343,7 @@ namespace SecondChance
                 else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing);
             }
             RemoveHiddenFloors(page);
+            if (SplitFloorsAtSlabs) SplitAtSlabs(page);
             int n = page.Pieces.Count / 9;
             if (n == 0) return;
             if (page.Keys.Length < n) { page.Keys = new int[Math.Max(n, page.Keys.Length * 2)]; page.Order = new int[page.Keys.Length]; }
@@ -447,6 +448,87 @@ namespace SecondChance
                 if (gap >= HiddenFloorMin && gap <= HiddenFloorMax) return true;
             }
             return false;
+        }
+
+        // Colour bands change only at whole slabs (SlabHeight), but each piece
+        // took one band from its middle, so on a gentle slope the band edge
+        // followed the triangles' edges as a sawtooth (Wetland Aspect's
+        // "water line", v0.7.163 tour). Floor pieces are cut along each slab
+        // plane they cross. Crossing points are taken from the original edge
+        // in a fixed vertex order, so neighbours sharing that edge get the
+        // same point and no crack opens. Steep pieces (more than
+        // SplitMaxSlabs slabs tall) stay whole: there a band edge is a wall.
+        public static bool SplitFloorsAtSlabs = true;
+        public const int SplitMaxSlabs = 8;
+        // Pieces narrower than this stay whole: their teeth are a few pixels
+        // (100m half-view on 512px), not worth the extra triangles.
+        public const float SplitMinSpan = 3f;
+        public int SlabSplits { get; private set; }
+        private readonly List<float> splitPieces = new List<float>();
+        private readonly List<sbyte> splitFacing = new List<sbyte>();
+        private readonly float[] band = new float[3 * 3 * 4];
+        private void SplitAtSlabs(Page page)
+        {
+            var p = page.Pieces;
+            int n = p.Count / 9;
+            splitPieces.Clear(); splitFacing.Clear();
+            bool any = false;
+            for (int t = 0; t < n; t++)
+            {
+                int o = t * 9;
+                float y0 = p[o + 1], y1 = p[o + 4], y2 = p[o + 7];
+                int lo = Slab(Math.Min(y0, Math.Min(y1, y2))), hi = Slab(Math.Max(y0, Math.Max(y1, y2)));
+                float span = Math.Max(Math.Max(p[o], Math.Max(p[o + 3], p[o + 6])) - Math.Min(p[o], Math.Min(p[o + 3], p[o + 6])),
+                    Math.Max(p[o + 2], Math.Max(p[o + 5], p[o + 8])) - Math.Min(p[o + 2], Math.Min(p[o + 5], p[o + 8])));
+                if (page.PieceFacing[t] != 1 || lo == hi || hi - lo > SplitMaxSlabs || span < SplitMinSpan)
+                {
+                    for (int k = 0; k < 9; k++) splitPieces.Add(p[o + k]);
+                    splitFacing.Add(page.PieceFacing[t]);
+                    continue;
+                }
+                any = true; SlabSplits++;
+                for (int s = lo; s <= hi; s++)
+                {
+                    float bottom = s * SlabHeight, top = bottom + SlabHeight;
+                    int m = 0;
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int a = o + e * 3, b = o + (e + 1) % 3 * 3;
+                        float ya = p[a + 1], yb = p[b + 1];
+                        if (ya >= bottom && ya <= top) { band[m * 3] = p[a]; band[m * 3 + 1] = ya; band[m * 3 + 2] = p[a + 2]; m++; }
+                        // Planes crossed strictly inside the edge, in order from a to b.
+                        if (ya < yb)
+                        {
+                            if (ya < bottom && yb > bottom) m = Cross(p, a, b, bottom, m);
+                            if (ya < top && yb > top) m = Cross(p, a, b, top, m);
+                        }
+                        else if (ya > yb)
+                        {
+                            if (ya > top && yb < top) m = Cross(p, a, b, top, m);
+                            if (ya > bottom && yb < bottom) m = Cross(p, a, b, bottom, m);
+                        }
+                    }
+                    for (int k = 1; k + 1 < m; k++)
+                    {
+                        splitPieces.Add(band[0]); splitPieces.Add(band[1]); splitPieces.Add(band[2]);
+                        splitPieces.Add(band[k * 3]); splitPieces.Add(band[k * 3 + 1]); splitPieces.Add(band[k * 3 + 2]);
+                        splitPieces.Add(band[k * 3 + 3]); splitPieces.Add(band[k * 3 + 4]); splitPieces.Add(band[k * 3 + 5]);
+                        splitFacing.Add(1);
+                    }
+                }
+            }
+            if (!any) return;
+            p.Clear(); p.AddRange(splitPieces);
+            page.PieceFacing.Clear(); page.PieceFacing.AddRange(splitFacing);
+        }
+        // Where edge (a,b) meets the plane y = h, from the edge's endpoints in a
+        // fixed order (whichever comes first by x, z, y), written to band[m].
+        private int Cross(List<float> p, int a, int b, float h, int m)
+        {
+            if (p[b] < p[a] || p[b] == p[a] && (p[b + 2] < p[a + 2] || p[b + 2] == p[a + 2] && p[b + 1] < p[a + 1])) { int s = a; a = b; b = s; }
+            float t = (h - p[a + 1]) / (p[b + 1] - p[a + 1]);
+            band[m * 3] = p[a] + (p[b] - p[a]) * t; band[m * 3 + 1] = h; band[m * 3 + 2] = p[a + 2] + (p[b + 2] - p[a + 2]) * t;
+            return m + 1;
         }
 
         // Smooth shading: each corner takes the area-weighted mean normal of

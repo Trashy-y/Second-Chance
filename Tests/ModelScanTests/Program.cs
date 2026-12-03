@@ -125,6 +125,7 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOSPLIT") != null) ModelMap.SplitFloorsAtSlabs = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
             // Parts with a large horizontal extent (boundary blockers, kill planes).
@@ -372,6 +373,26 @@ static class Program
             huge.AddPart(new float[] { -500, 0, -500, -500, 0, 500, 500, 0, -500 }, 3, new[] { 0, 1, 2 }, 3, 0f);
             huge.Finish();
             Check(huge.HasPage(-10, -10) && huge.HasPage(5, -5) && !huge.HasPage(20, 20), "big triangle on every page it overlaps");
+            // Two gentle floor triangles sharing an edge, rising 0 -> 3.4m:
+            // cut along each slab plane, area kept, every piece in one slab,
+            // and the shared edge split at the same points from both sides.
+            var ramp = new ModelMap(0f, 0f);
+            ramp.AddPart(new float[] { 1, 0, 1, 1, 0, 11, 11, 3.4f, 1, 11, 3.4f, 11 }, 4, new[] { 0, 1, 2, 2, 1, 3 }, 6, 0f);
+            ramp.Finish();
+            ramp.BuildPage(0, 0, null, page);
+            var mr = Measure(page);
+            bool oneSlab = true; var corners = new Dictionary<(float, float, float), int>();
+            for (int t = 0; t < page.TriangleCount; t++)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (int k = 0; k < 3; k++) { int o = t * 9 + k * 3; lo = Math.Min(lo, page.Vertices[o + 1]); hi = Math.Max(hi, page.Vertices[o + 1]); var key = (page.Vertices[o], page.Vertices[o + 1], page.Vertices[o + 2]); corners[key] = corners.TryGetValue(key, out int c) ? c + 1 : 1; }
+                if (ModelMap.Slab((lo + hi) / 2) != ModelMap.Slab(lo + 1e-4f) || ModelMap.Slab((lo + hi) / 2) != ModelMap.Slab(hi - 1e-4f)) oneSlab = false;
+            }
+            // Corners on the shared diagonal (x + z = 12) are used from both sides.
+            bool shared = true;
+            foreach (var kv in corners) if (Math.Abs(kv.Key.Item1 + kv.Key.Item3 - 12) < 1e-3 && kv.Key.Item1 > 1.001f && kv.Key.Item1 < 10.999f && kv.Value < 2) shared = false;
+            Check(Math.Abs(mr.area - 100) < 1e-2 && oneSlab && shared && page.TriangleCount > 2 && ramp.SlabSplits == 2,
+                "floors cut at slab planes (" + page.TriangleCount + " triangles, area " + mr.area.ToString("F3") + ", one slab " + oneSlab + ", shared " + shared + ", splits " + ramp.SlabSplits + ")");
             // A floor 0.16m under a wider floor is hidden and left out; one 3m
             // under it and one only half covered stay (Commencement stripes).
             var hid = new ModelMap(0f, 0f);
