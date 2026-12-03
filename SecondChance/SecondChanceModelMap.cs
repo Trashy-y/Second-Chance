@@ -393,7 +393,9 @@ namespace SecondChance
             return "Stage model map " + (_minimapStageModels == null || _minimapStageModels.Value ? "on" : "off") + (ModelMapActive ? " (drawing)" : "") +
                 " | " + _modelMapStatus + " | pages built " + _modelPagesBuilt + ", held " + _modelPages.Count + ", showing " + active + " (" + shown + " triangles), waiting " + _modelWanted.Count +
                 " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, flatten above " + ModelFlattenAbove + "m (plateau at " + _modelTop.ToString("F0") + ")" +
-                " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off") + (_minimapSceneRoot ? " | root y " + _minimapSceneRoot.transform.position.y.ToString("F0") : "");
+                " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off") + (_minimapSceneRoot ? " | root y " + _minimapSceneRoot.transform.position.y.ToString("F0") : "")
+                + (_minimapCamera ? " | clip " + _minimapCamera.nearClipPlane + "-" + _minimapCamera.farClipPlane + " path " + _minimapCamera.actualRenderingPath : "")
+                + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "");
         }
 
         [ConCommand(commandName = "sc_map_model", flags = ConVarFlags.SenderMustBeServer,
@@ -408,6 +410,12 @@ namespace SecondChance
             else if (action == "fill" && args.Count >= 2) { p._modelFill = args[1] == "1"; foreach (var page in p._modelPages.Values) p.ShowPage(page, page.Renderer.enabled); p._minimapSceneVersion++; }
             else if (action == "root" && args.Count >= 2 && p._minimapSceneRoot && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rootY))
             { p._minimapSceneRoot.transform.position = new Vector3(0f, rootY, 0f); p._minimapSceneVersion++; }
+            else if (action == "clip" && args.Count >= 3 && p._minimapCamera
+                && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float near)
+                && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
+            { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
+            else if (action == "path" && args.Count >= 2 && p._minimapCamera)
+            { p._minimapCamera.renderingPath = args[1] == "f" ? RenderingPath.Forward : args[1] == "d" ? RenderingPath.DeferredShading : RenderingPath.UsePlayerSettings; p._minimapSceneVersion++; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
             else if (action == "cut" && args.Count >= 2 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float metres))
             { if (p._minimapModelCutAbove != null) p._minimapModelCutAbove.Value = metres; }
