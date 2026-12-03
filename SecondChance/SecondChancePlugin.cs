@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.175";
+        public const string PluginVersion = "0.7.176";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1947,18 +1947,46 @@ namespace SecondChance
         // The map is lit by the stage's own light: on Bazaar (light 0.03) and
         // Commencement's outer ring (0.05) it sank to near black, against
         // 0.4-1.05 on other stages. Light below MinimapLightTarget is made up
-        // with emission on every terrain material.
+        // by a fill light of the minimap's own, switched on only while the
+        // minimap camera draws (lights are gathered after onPreCull), so the
+        // stage itself never sees it. (Material emission had no effect.)
         private const float MinimapLightTarget = 0.6f;
         private float _minimapLightBoost, _minimapStageLight = float.NaN, _nextMinimapLightCheck;
+        private Light _minimapFillLight;
+        private bool _minimapLightHooks;
         private void UpdateMinimapLightBoost()
         {
+            if (!_minimapLightHooks && _minimapCamera)
+            {
+                _minimapLightHooks = true;
+                var go = new GameObject("SecondChanceMinimapFillLight");
+                go.transform.SetParent(_minimapSceneRoot.transform, false);
+                go.transform.rotation = Quaternion.Euler(60f, 30f, 0f);
+                _minimapFillLight = go.AddComponent<Light>();
+                _minimapFillLight.type = LightType.Directional;
+                _minimapFillLight.shadows = LightShadows.None;
+                _minimapFillLight.renderMode = LightRenderMode.ForcePixel;
+                _minimapFillLight.color = Color.white;
+                _minimapFillLight.enabled = false;
+                Camera.onPreCull += MinimapFillLightOn;
+                Camera.onPostRender += MinimapFillLightOff;
+            }
             if (Time.unscaledTime < _nextMinimapLightCheck) return;
             _nextMinimapLightCheck = Time.unscaledTime + 3f;
             _minimapStageLight = StageLightLevel();
             float boost = Mathf.Round(Mathf.Max(0f, MinimapLightTarget - _minimapStageLight) * 20f) / 20f;
             if (Mathf.Abs(boost - _minimapLightBoost) < 0.01f) return;
             _minimapLightBoost = boost;
-            ApplyMinimapVisualStyle();
+            if (_minimapFillLight) _minimapFillLight.intensity = boost / Mathf.Sin(60f * Mathf.Deg2Rad);
+            _minimapSceneVersion++;
+        }
+        private void MinimapFillLightOn(Camera cam)
+        {
+            if (cam && cam == _minimapCamera && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
+        }
+        private void MinimapFillLightOff(Camera cam)
+        {
+            if (cam == _minimapCamera && _minimapFillLight) _minimapFillLight.enabled = false;
         }
         // Ambient probe brightness plus each directional light on level ground.
         private static float StageLightLevel()
@@ -1987,15 +2015,14 @@ namespace SecondChance
                     bool contour = _minimapHolographicStyle && (i >= 15 && i <= 18 || MapElevation.IsContour(i));
                     bool floor = _minimapHolographicStyle && MapElevation.IsFill(i);
                     bool dim = _minimapHolographicStyle && MapElevation.IsDimFill(i);
-                    bool glow = contour || floor || dim || _minimapLightBoost > 0f;
                     if (material.HasProperty("_EmColor"))
-                        material.SetColor("_EmColor", glow ? tint : Color.black);
+                        material.SetColor("_EmColor", contour || floor || dim ? tint : Color.black);
                     // Fills glow most at the survivor's own height so "where am I"
                     // reads at a glance; other levels' fills barely glow.
                     float emphasis = floor || dim ? MapElevation.Emphasis(i - (floor ? MapElevation.FillMaterial : MapElevation.DimFillMaterial)).Emission : 1f;
                     if (material.HasProperty("_EmPower"))
-                        material.SetFloat("_EmPower", contour ? 1f : (floor ? _minimapFloorEmission * emphasis :
-                            dim ? _minimapFloorEmission * 0.25f : 0f) + _minimapLightBoost);
+                        material.SetFloat("_EmPower", contour ? 1f : floor ? _minimapFloorEmission * emphasis :
+                            dim ? _minimapFloorEmission * 0.25f : 0f);
                 }
             }
             if (_minimapRadarObject)
