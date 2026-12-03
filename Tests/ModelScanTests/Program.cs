@@ -393,13 +393,13 @@ static class Program
             roof.Finish();
             Check(roof.RoofBase(2, 2) == 5f && float.IsPositiveInfinity(roof.RoofBase(33, 2)), "roof map (" + roof.RoofBase(2, 2) + ", " + roof.RoofBase(33, 2) + ")");
             roof.BuildPage(0, 0, null, page);
-            Check(page.TriangleCount == 4 && page.RoofTriangles == 2, "canopy found as roof (" + page.RoofTriangles + ")");
+            Check(page.TriangleCount == 3 && page.RoofTriangles == 1, "canopy found as roof, its underside left out (" + page.RoofTriangles + ")");
             ModelMap.Runs(page, 0f, 3f, runs);
             int shown = 0; foreach (var run in runs) shown += run.Count;
             Check(shown == 6 && runs[0].Start == 0, "canopy cut, floor and hilltop kept " + string.Join(",", runs));
             ModelMap.Runs(page, 5.5f, 3f, runs);
             shown = 0; foreach (var run in runs) shown += run.Count;
-            Check(shown == 12, "canopy shown when standing on it " + string.Join(",", runs));
+            Check(shown == 9, "canopy shown when standing on it " + string.Join(",", runs));
             // Ground above the plateau is pressed onto it; ground below is untouched.
             var hill = new List<float> { 0, 0, 0, 0, 30, 10, 10, 30, 0 };
             var flat9 = new float[9];

@@ -1,0 +1,49 @@
+# Overhead slab check (v0.7.162): blackbeach underside, habitat/villagenight slabs; later captures and a reload tell stale pages apart.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage blackbeach
+wait 7
+expanded 0
+flat 1
+capture blackbeach-flat-7s
+console sc_map_model
+wait 8
+capture blackbeach-flat-15s
+console sc_map_model reload
+wait 4
+capture blackbeach-flat-reload
+flat 0
+capture blackbeach-tilted
+console sc_map_model
+trystage habitat
+wait 7
+expanded 0
+flat 1
+capture habitat-flat-7s
+console sc_map_model
+wait 8
+capture habitat-flat-15s
+console sc_map_model reload
+wait 4
+capture habitat-flat-reload
+flat 0
+capture habitat-tilted
+console sc_map_model
+trystage villagenight
+wait 7
+expanded 0
+flat 1
+capture villagenight-flat-7s
+console sc_map_model
+wait 8
+capture villagenight-flat-15s
+console sc_map_model reload
+wait 4
+capture villagenight-flat-reload
+flat 0
+capture villagenight-tilted
+console sc_map_model
+quit

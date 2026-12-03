@@ -322,8 +322,13 @@ namespace SecondChance
                 }
                 corners[i] = c;
             }
+            // Ceilings (facing down) are left out: a top-down map never sees one
+            // from its front, and drawn two-sided the underside of a terrain
+            // mesh far below showed as a slab over everything (Distant Roost,
+            // v0.7.162). The roof grid still uses them.
             foreach (int entry in list)
             {
+                if (facings[entry >= 0 ? entry : ~entry] == -1) continue;
                 if (entry >= 0)
                 {
                     int o = entry * 9;
