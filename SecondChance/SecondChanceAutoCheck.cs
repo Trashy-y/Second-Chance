@@ -95,6 +95,28 @@ namespace SecondChance
                         AutoLog("  bad " + bad.fileName + " " + bad.fileLength + " bytes: " + bad.exception?.GetType().Name + " " + bad.exception?.Message);
             }
             catch (Exception e) { AutoLog("profile state unreadable: " + e.GetType().Name + " " + e.Message); }
+            // What Steam's own storage reports (Facepunch, read by reflection).
+            try
+            {
+                Type steamClient = null, remote = null;
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    steamClient = steamClient ?? asm.GetType("Steamworks.SteamClient");
+                    remote = remote ?? asm.GetType("Steamworks.SteamRemoteStorage");
+                }
+                object Prop(Type t, string name)
+                {
+                    try { return t?.GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null); }
+                    catch (Exception e) { return e.InnerException?.GetType().Name ?? e.GetType().Name; }
+                }
+                AutoLog("steam client valid " + Prop(steamClient, "IsValid") + ", logged on " + Prop(steamClient, "IsLoggedOn") + ", app " + Prop(steamClient, "AppId"));
+                AutoLog("steam storage files " + Prop(remote, "FileCount") + ", cloud account " + Prop(remote, "IsCloudEnabledForAccount") + ", cloud app " + Prop(remote, "IsCloudEnabledForApp"));
+                if (Prop(remote, "Files") is System.Collections.IEnumerable files)
+                    foreach (var file in files) AutoLog("  steam file " + file);
+                var cloud = typeof(RoR2Application).GetField("cloudStorage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null);
+                AutoLog("cloud storage " + (cloud?.GetType().FullName ?? "null"));
+            }
+            catch (Exception e) { AutoLog("steam state unreadable: " + e.GetType().Name + " " + e.Message); }
         }
 
         private void OnAutoCheckLogMessage(string message, string stack, LogType type)
