@@ -627,8 +627,12 @@ namespace SecondChance
                 float h = (float)Math.Sqrt(nx * nx + nz * nz), sx = 0, sz = 0;
                 if (h > 0.3f) { sx = -nx / h * 0.5f; sz = -nz / h * 0.5f; }
                 // Middle and corners (a fifth of the way in): a roof if any is.
+                // A steep wall only by its middle: a cliff face touching a roof
+                // with one corner was cut away and left black gaps under the
+                // Titanic Plains ring (v0.7.163).
+                int last = h > 0.7f ? -1 : 2;
                 int roof = 0;
-                for (int k = -1; k < 3 && roof == 0; k++)
+                for (int k = -1; k <= last && roof == 0; k++)
                 {
                     float x = mx, y = my, z = mz;
                     if (k >= 0) { x = p[o + k * 3] * 0.8f + mx * 0.2f; y = p[o + k * 3 + 1] * 0.8f + my * 0.2f; z = p[o + k * 3 + 2] * 0.8f + mz * 0.2f; }
@@ -663,21 +667,9 @@ namespace SecondChance
             }
             nx = 0; ny = 1; nz = 0;
             if (!any) return false;
-            // A wall wholly above the plateau would be squashed into a lid
-            // over its whole footprint (a rough cliff face became a wide grey
-            // slab on the tilted map, v0.7.159): it is dropped instead (left
-            // with no area). Floors above still make the plateau.
-            if (v[o + 1] > top && v[o + 4] > top && v[o + 7] > top)
-            {
-                float px = v[o + 3] - v[o], py = v[o + 4] - v[o + 1], pz = v[o + 5] - v[o + 2];
-                float qx = v[o + 6] - v[o], qy = v[o + 7] - v[o + 1], qz = v[o + 8] - v[o + 2];
-                float sx = py * qz - pz * qy, sy = pz * qx - px * qz, sz = px * qy - py * qx;
-                if (sy * sy < 0.25f * (sx * sx + sy * sy + sz * sz) || sy < 0)
-                {
-                    for (int i = 3; i < 9; i++) out9[i] = out9[i % 3];
-                    return true;
-                }
-            }
+            // Walls above the plateau are squashed onto it too: they join a cliff's
+            // foot to its pressed top. Dropping them (v0.7.159) opened black gaps
+            // under rock tops on Titanic Plains (v0.7.163).
             float ux = out9[3] - out9[0], uy = out9[4] - out9[1], uz = out9[5] - out9[2];
             float wx = out9[6] - out9[0], wy = out9[7] - out9[1], wz = out9[8] - out9[2];
             float ax = uy * wz - uz * wy, ay = uz * wx - ux * wz, az = ux * wy - uy * wx;

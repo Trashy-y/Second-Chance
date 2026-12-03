@@ -1,0 +1,79 @@
+# Striping/gap stages (v0.7.163): tour spots via tp.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage itmoon
+wait 7
+tp 123.90 6.67 90.50
+wait 5
+expanded 0
+flat 0
+capture itmoon-tilted
+flat 1
+wait 1
+capture itmoon-flat
+flat 0
+console sc_map_model
+trystage helminthroost
+wait 7
+tp -714.35 -152.33 402.73
+wait 5
+expanded 0
+flat 0
+capture helminthroost-tilted
+flat 1
+wait 1
+capture helminthroost-flat
+flat 0
+console sc_map_model
+trystage snowyforest
+wait 7
+tp 92.10 20.32 189.83
+wait 5
+expanded 0
+flat 0
+capture snowyforest-tilted
+flat 1
+wait 1
+capture snowyforest-flat
+flat 0
+console sc_map_model
+trystage golemplains
+wait 7
+tp -62.14 -112.61 79.87
+wait 5
+expanded 0
+flat 0
+capture golemplains-tilted
+flat 1
+wait 1
+capture golemplains-flat
+flat 0
+console sc_map_model
+trystage itgolemplains
+wait 7
+tp 0.00 -150.70 0.00
+wait 5
+expanded 0
+flat 0
+capture itgolemplains-tilted
+flat 1
+wait 1
+capture itgolemplains-flat
+flat 0
+console sc_map_model
+trystage foggyswamp
+wait 7
+tp 177.85 -150.06 -175.79
+wait 5
+expanded 0
+flat 0
+capture foggyswamp-tilted
+flat 1
+wait 1
+capture foggyswamp-flat
+flat 0
+console sc_map_model
+quit

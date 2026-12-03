@@ -406,7 +406,7 @@ static class Program
             Check(ModelMap.Flatten(hill, 0, 20f, flat9, out _, out float hy, out _) && flat9[1] == 0 && flat9[4] == 20 && flat9[7] == 20 && hy > 0, "flatten to the plateau");
             Check(!ModelMap.Flatten(hill, 0, 40f, flat9, out _, out _, out _), "below the plateau untouched");
             var cliff = new List<float> { 0, 30, 0, 0, 50, 0, 0, 30, 10 };
-            Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[3] == flat9[0] && flat9[8] == flat9[2], "a wall above the plateau is dropped, not a lid");
+            Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[4] == 20 && flat9[8] == 10, "a wall above the plateau is pressed onto it");
             var mesa = new List<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, 25f, out _, out _, out _) && flat9[3] == flat9[0] && flat9[6] == flat9[0], "a level far overhead is left out");
