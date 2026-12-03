@@ -20,6 +20,7 @@ static class Program
         float tilt = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_TILT") ?? "90", System.Globalization.CultureInfo.InvariantCulture) * MathF.PI / 180f;
         float sin = MathF.Sin(tilt), cos = MathF.Cos(tilt), vs = tilt < 1.57f ? 1.2f : 1f;
         bool flatten = Environment.GetEnvironmentVariable("MAPDBG_NOFLAT") == null;
+        float flatAbove = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_FLAT") ?? "40", System.Globalization.CultureInfo.InvariantCulture);
         var buf = new float[9]; var sxs = new float[3]; var sys = new float[3]; var dep = new float[3];
         var page = new ModelMap.Page();
         int[] bandRgb = { 0x0a1a5a, 0x10307a, 0x17459a, 0x1e5fb8, 0x2a7fd0, 0x3aa6e0, 0x40c8e8, 0x8a8a96, 0x9a9aa8, 0xb0b0bc, 0xc8c8d0, 0xe0e0e6, 0xffffff };
@@ -31,14 +32,14 @@ static class Program
                 map.BuildPage(qx, qz, null, page);
                 var v = page.Vertices; var nrm = page.Normals;
                 var runs = new List<(int Start, int Count, int Band)>();
-                ModelMap.Runs(page, py, cut, runs);
+                ModelMap.Runs(page, py, cut, runs, flatAbove);
                 foreach (var run in runs)
                 for (int t = run.Start / 3; t < (run.Start + run.Count) / 3; t++)
                 {
                     int o = t * 9;
                     float nx = nrm[o], ny = nrm[o + 1], nz = nrm[o + 2];
                     for (int k = 0; k < 9; k++) buf[k] = v[o + k];
-                    if (flatten && ModelMap.Flatten(v, o, py + cut, buf, out float fx, out float fy, out float fz)) { nx = fx; ny = fy; nz = fz; }
+                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, out _, out _, out _)) { }
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game

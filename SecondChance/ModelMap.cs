@@ -559,9 +559,9 @@ namespace SecondChance
         // survivor at playerY. Roof slabs whose middle is more than cutAbove
         // over them are left out; open ground always shows. Neighbouring
         // ranges of one band are merged. Start and Count are in indices.
-        public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs) =>
-            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs);
-        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs)
+        public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity) =>
+            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs, flattenAbove);
+        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity)
         {
             runs.Clear();
             int n = slabValue.Count;
@@ -570,8 +570,8 @@ namespace SecondChance
                 float rel = (slabValue[s] + 0.5f) * SlabHeight - playerY;
                 if (slabRoof[s] && rel > cutAbove) continue;
                 // Ground above the cut is drawn flattened onto the plateau
-                // at cutAbove (Flatten), so it takes that height's colour.
-                int band = MapElevation.Band(Math.Min(rel, cutAbove));
+                // at flattenAbove (Flatten), so it takes that height's colour.
+                int band = MapElevation.Band(Math.Min(rel, flattenAbove));
                 int first = slabFirstTriangle[s], end = s + 1 < n ? slabFirstTriangle[s + 1] : triangleCount;
                 if (runs.Count > 0 && runs[runs.Count - 1].Band == band && runs[runs.Count - 1].Start + runs[runs.Count - 1].Count == first * 3)
                 {

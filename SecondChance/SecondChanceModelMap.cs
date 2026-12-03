@@ -24,7 +24,8 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private ConfigEntry<bool> _minimapStageModels;
-        private ConfigEntry<float> _minimapModelCutAbove;
+        private ConfigEntry<float> _minimapModelCutAbove, _minimapModelFlattenAbove;
+        private float ModelFlattenAbove => _minimapModelFlattenAbove != null ? _minimapModelFlattenAbove.Value : 40f;
         private ModelMap _modelMap;
         private string _modelMapScene;
         private Task<ModelMap> _modelMapLoad;
@@ -39,7 +40,7 @@ namespace SecondChance
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0];
-            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY;
+            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, AppliedFlat = float.NaN;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
         private readonly ModelMap.Page _modelPageScratch = new ModelMap.Page();
@@ -82,6 +83,9 @@ namespace SecondChance
             _minimapModelCutAbove = Config.Bind("Minimap", "ModelCutAbove", 12f,
                 new ConfigDescription("Stage model map: roofs (canopies, overhangs, bridges, upper floors) more than this many metres above you are cut away so you can see where you are. Hills and rocks keep their tops.",
                     new AcceptableValueRange<float>(2f, 400f)));
+            _minimapModelFlattenAbove = Config.Bind("Minimap", "ModelFlattenAbove", 40f,
+                new ConfigDescription("Stage model map: ground more than this many metres above you is pressed flat at that height, so tall cliffs do not hide the tilted map.",
+                    new AcceptableValueRange<float>(5f, 1000f)));
         }
 
         // The stage survey (auto-check) maps with the grid, so it pauses the model.
@@ -154,7 +158,7 @@ namespace SecondChance
             // Which pages should show: those touching the view circle whose
             // discovered cells changed. Checked 5 times a second, or at once
             // when the fog of war opened.
-            float wantTop = player.y + cut;
+            float wantTop = player.y + ModelFlattenAbove;
             bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > 3f;
             if (topMoved) _modelTop = Mathf.Round(wantTop);
             if (discovered || topMoved || Time.time >= _modelNextScan)
@@ -202,7 +206,7 @@ namespace SecondChance
             // Height colours and the cut follow the survivor without rebuilding.
             float y = Mathf.Round(player.y * 2f) / 2f;
             foreach (var page in _modelPages.Values)
-                if (page.Object.activeSelf && (page.AppliedY != y || page.AppliedCut != cut)) ApplyModelRuns(page, y, cut);
+                if (page.Object.activeSelf && (page.AppliedY != y || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
         }
@@ -242,9 +246,10 @@ namespace SecondChance
                     int o = t * 9;
                     if (ModelMap.Flatten(v, o, job.Top, flat, out float fx, out float fy, out float fz))
                     {
-                        var normal = new Vector3(fx, fy, fz);
+                        // The original normal is kept: the plateau still shows
+                        // the shape of the ground pressed into it.
                         for (int k = 0; k < 3; k++)
-                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = normal };
+                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]) };
                     }
                     else
                         for (int k = 0; k < 3; k++)
@@ -303,7 +308,7 @@ namespace SecondChance
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
             page.AppliedY = playerY; page.AppliedCut = cut;
-            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns);
+            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove);
             if (_modelRuns.Count == 0) { page.Renderer.enabled = false; _minimapSceneVersion++; return; }
             ulong key = (ulong)_modelRuns.Count;
             foreach (var run in _modelRuns) key = key * 16 + (ulong)run.Band;
@@ -368,7 +373,7 @@ namespace SecondChance
             foreach (var page in _modelPages.Values) if (page.Object && page.Object.activeSelf) { active++; if (page.Renderer.enabled) shown += page.Triangles; }
             return "Stage model map " + (_minimapStageModels == null || _minimapStageModels.Value ? "on" : "off") + (ModelMapActive ? " (drawing)" : "") +
                 " | " + _modelMapStatus + " | pages built " + _modelPagesBuilt + ", held " + _modelPages.Count + ", showing " + active + " (" + shown + " triangles), waiting " + _modelWanted.Count +
-                " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, plateau at " + _modelTop.ToString("F0") +
+                " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, flatten above " + ModelFlattenAbove + "m (plateau at " + _modelTop.ToString("F0") + ")" +
                 " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "");
         }
 
