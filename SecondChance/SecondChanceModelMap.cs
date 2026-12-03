@@ -394,6 +394,7 @@ namespace SecondChance
                 " | " + _modelMapStatus + " | pages built " + _modelPagesBuilt + ", held " + _modelPages.Count + ", showing " + active + " (" + shown + " triangles), waiting " + _modelWanted.Count +
                 " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, flatten above " + ModelFlattenAbove + "m (plateau at " + _modelTop.ToString("F0") + ")" +
                 " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off") + (_minimapSceneRoot ? " | root y " + _minimapSceneRoot.transform.position.y.ToString("F0") : "")
+                + (_modelMapRoot ? " | model scale " + _modelMapRoot.transform.lossyScale.ToString("F4") + " at " + _modelMapRoot.transform.position.ToString("F2") : "")
                 + (_minimapCamera ? " | clip " + _minimapCamera.nearClipPlane + "-" + _minimapCamera.farClipPlane + " path " + _minimapCamera.actualRenderingPath : "")
                 + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "");
         }
@@ -412,6 +413,7 @@ namespace SecondChance
                 var verts = page.Mesh.vertices;
                 sb.Append("o page_").Append(kv.Key.Item1).Append('_').Append(kv.Key.Item2).Append(" fill ").Append(page.Fill.enabled).Append('\n');
                 foreach (var v in verts) sb.Append("v ").Append(v.x.ToString("R", inv)).Append(' ').Append(v.y.ToString("R", inv)).Append(' ').Append(v.z.ToString("R", inv)).Append('\n');
+                foreach (var v in page.Mesh.normals) sb.Append("vn ").Append(v.x.ToString("F3", inv)).Append(' ').Append(v.y.ToString("F3", inv)).Append(' ').Append(v.z.ToString("F3", inv)).Append('\n');
                 var mats = page.Renderer.sharedMaterials;
                 for (int s = 0; s < page.Mesh.subMeshCount; s++)
                 {

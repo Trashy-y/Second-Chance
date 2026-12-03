@@ -171,6 +171,10 @@ static class Program
                 if (w0 < 0 || w1 < 0 || 1 - w0 - w1 < 0) continue;
                 int s = 0; while (s + 1 < page.SlabFirstTriangle.Count && page.SlabFirstTriangle[s + 1] <= t) s++;
                 Console.WriteLine("y " + (w0 * v[o + 1] + w1 * v[o + 4] + (1 - w0 - w1) * v[o + 7]).ToString("F1") + " ny " + page.Normals[o + 1].ToString("F2") + " slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
+                if (Environment.GetEnvironmentVariable("MAPDBG_VERBOSE") != null)
+                    for (int k = 0; k < 3; k++)
+                        Console.WriteLine("   v (" + v[o + k * 3].ToString("F2") + ", " + v[o + k * 3 + 1].ToString("F3") + ", " + v[o + k * 3 + 2].ToString("F2") + ") n (" +
+                            page.Normals[o + k * 3].ToString("F2") + ", " + page.Normals[o + k * 3 + 1].ToString("F2") + ", " + page.Normals[o + k * 3 + 2].ToString("F2") + ")");
             }
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;

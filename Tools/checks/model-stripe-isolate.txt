@@ -1,4 +1,4 @@
-# Tilted striping: dump the shown model pages for offline comparison.
+# Tilted striping: model scale and a page dump with normals.
 timeout 15
 window 1280 720
 mute
@@ -11,13 +11,6 @@ wait 5
 expanded 0
 flat 0
 capture itmoon-base
-console sc_map_model dump
-trystage helminthroost
-wait 7
-tp -714.35 -152.33 402.73
-wait 5
-expanded 0
-flat 0
-capture helminthroost-base
+console sc_map_model
 console sc_map_model dump
 quit
