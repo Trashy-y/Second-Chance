@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.150";
+        public const string PluginVersion = "0.7.151";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -605,6 +605,7 @@ namespace SecondChance
                 _currentStage = Stage.instance;
                 _stageFirstObservedTime = Time.time;
                 LoadMapCache(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
+                LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
                 Logger.LogInfo("New stage detected. Waiting for a safe starting position.");
             }
 
@@ -776,6 +777,16 @@ namespace SecondChance
                         _minimapRotationPivot.localRotation=Quaternion.identity;
                     }
 
+                    // A saved stage model replaces the whole scan-and-build map
+                    // below (v0.7.151): none of it runs while the model draws.
+                    PollStageModel();
+                    bool stageModelMap = ModelMapActive && _minimapPointsHolder;
+                    ShowModelMap(stageModelMap);
+                    if (stageModelMap)
+                        UpdateModelMap(body.footPosition, _minimapCamera.orthographicSize >= 9f ? MinimapRenderRadius : 145f);
+                    else
+                    {
+
                     // Wide and wall scans can be expensive. Run at most one of them
                     // this frame, on timers independent of the nearby ground scan.
                     // This spreads out physics work instead of executing all three
@@ -912,6 +923,7 @@ namespace SecondChance
                         _minimapBuild = BuildMinimapMesh(_minimapBuildPosition).GetEnumerator();
                     }
                     AdvanceMinimapBuild();
+                    } // end of the scan-and-build map (not used while a stage model draws)
                 }
                 catch (System.Exception ex)
                 {

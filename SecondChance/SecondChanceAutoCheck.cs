@@ -479,7 +479,7 @@ namespace SecondChance
                         spacing *= 1.15f;
                     }
                     int visited = 0, timedOut = 0, cellsBefore = _mapCells.Count;
-                    _nativeTerrainContours.SurveyBoost = true;
+                    _nativeTerrainContours.SurveyBoost = true; _modelMapSuspended = true;
                     var reasons = new System.Text.StringBuilder();
                     foreach (var spot in spots)
                         {
@@ -508,7 +508,7 @@ namespace SecondChance
                                     .Append(" q").Append(_mapCacheDeferred.Count).Append(_minimapBuild != null ? " building" : "").Append(_minimapMeshDirty ? " dirty" : "");
                             }
                         }
-                    _nativeTerrainContours.SurveyBoost = false;
+                    _nativeTerrainContours.SurveyBoost = false; _modelMapSuspended = false;
                     SaveMapCache(true);
                     AutoLog("survey " + (_mapCells.Scene ?? "?") + ": " + visited + " spots (" + timedOut + " timed out, " + skipped + " without ground), spacing " + spacing.ToString("F0", inv) +
                         "m, area " + bounds.size.x.ToString("F0", inv) + "x" + bounds.size.z.ToString("F0", inv) + "m, cells " + cellsBefore + " -> " + _mapCells.Count +

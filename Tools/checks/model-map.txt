@@ -1,0 +1,40 @@
+# Stage model map (v0.7.151): the minimap draws the saved stage model.
+# Plains (exact meshes), Sundered Grove and Sulfur Pools (ray-rebuilt ground).
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 8
+console sc_map_model
+flat 0
+expanded 0
+capture plains-tilted
+flat 1
+wait 1
+capture plains-flat
+expanded 1
+wait 2
+capture plains-expanded
+expanded 0
+flat 0
+trystage rootjungle
+wait 10
+console sc_map_model
+capture grove-tilted
+flat 1
+wait 1
+capture grove-flat
+flat 0
+trystage sulfurpools
+wait 8
+console sc_map_model
+capture pools-tilted
+console sc_map_model off
+wait 6
+capture pools-grid
+console sc_map_model on
+wait 2
+console sc_map_model
+quit

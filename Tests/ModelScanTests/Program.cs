@@ -51,6 +51,35 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--parts")
+        {
+            // Parts with a large horizontal extent (boundary blockers, kill planes).
+            StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) =>
+            {
+                float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue, maxEdge = 0;
+                for (int i = 0; i < nv; i++) { x0 = Math.Min(x0, v[i * 3]); x1 = Math.Max(x1, v[i * 3]); y0 = Math.Min(y0, v[i * 3 + 1]); y1 = Math.Max(y1, v[i * 3 + 1]); z0 = Math.Min(z0, v[i * 3 + 2]); z1 = Math.Max(z1, v[i * 3 + 2]); }
+                for (int i = 0; i < ni; i += 3) for (int e = 0; e < 3; e++) { int a = ix[i + e] * 3, b = ix[i + (e + 1) % 3] * 3; float dx = v[b] - v[a], dz = v[b + 2] - v[a + 2]; maxEdge = Math.Max(maxEdge, MathF.Sqrt(dx * dx + dz * dz)); }
+                if (Math.Max(x1 - x0, z1 - z0) > 150 || maxEdge > 60)
+                    Console.WriteLine(k + " " + name + " tris " + ni / 3 + " size " + (x1 - x0).ToString("F0") + "x" + (y1 - y0).ToString("F0") + "x" + (z1 - z0).ToString("F0") + " y " + y0.ToString("F0") + ".." + y1.ToString("F0") + " longest edge " + maxEdge.ToString("F0"));
+            });
+            return 0;
+        }
+        if (args.Length >= 2 && args[0] == "--mapstats")
+        {
+            // Minimap preparation cost on real models: time, triangles, memory.
+            foreach (var file in Directory.GetFiles(args[1], "*.scmodel"))
+            {
+                long before = GC.GetTotalMemory(true);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var map = ModelMap.Load(file, args.Length > 2 ? float.Parse(args[2]) : 1f, args.Length > 3 ? float.Parse(args[3]) : 2f);
+                watch.Stop();
+                long after = GC.GetTotalMemory(true);
+                Console.WriteLine(Path.GetFileNameWithoutExtension(file) + ": " + map.SourceTriangles + " -> " + map.Triangles + " tris, " + map.PageCount + " pages, " + map.BigTriangles + " big, " +
+                    watch.ElapsedMilliseconds + "ms, " + ((after - before) / 1048576.0).ToString("F1") + " MB held");
+                GC.KeepAlive(map);
+            }
+            return 0;
+        }
         if (args.Length > 0)
         {
             // Demo model for the renderer: a hill from the ray mesher and a box.
@@ -143,6 +172,83 @@ static class Program
             Check(StageModel.Read(bad) == null, "bad file");
             string tmp = Path.GetTempFileName(); back.Save(tmp); var loaded = StageModel.Load(tmp); File.Delete(tmp);
             Check(loaded != null && loaded.TriangleCount == 3 && loaded.Scene == "teststage", "gzip save/load");
+            // Streaming read sees the same parts.
+            int parts = 0, tris = 0; string t2 = Path.GetTempFileName(); back.Save(t2);
+            bool okParts = StageModel.LoadParts(t2, (k, n, v, nv, ix, ni) => { parts++; tris += ni / 3; }); File.Delete(t2);
+            Check(okParts && parts == 2 && tris == 3, "streamed parts " + parts + "/" + tris);
+        }
+        // 7) Minimap model (v0.7.151): clustering, pages, clipping, slabs, runs.
+        {
+            // Area and downward-facing count of a page's triangles.
+            (double area, int down) Measure(ModelMap.Page pg)
+            {
+                double a = 0; int d = 0; var q = pg.Vertices;
+                for (int o = 0; o < q.Count; o += 9)
+                {
+                    double ux = q[o + 3] - q[o], uz = q[o + 5] - q[o + 2], vx = q[o + 6] - q[o], vz = q[o + 8] - q[o + 2];
+                    double ny = uz * vx - ux * vz; a += Math.Abs(ny) / 2; if (ny <= 0) d++;
+                }
+                return (a, d);
+            }
+            // A 0.5m grid floor 24x24m at y=2 (2x2 cells of page 0,0):
+            // clustering at 1m merges it to about a quarter of the triangles.
+            int n = 49; var v = new float[n * n * 3]; var ix = new List<int>();
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { int k = (j * n + i) * 3; v[k] = i * 0.4995f + 0.005f; v[k + 1] = 2; v[k + 2] = j * 0.4995f + 0.005f; }
+            for (int j = 0; j + 1 < n; j++) for (int i = 0; i + 1 < n; i++)
+            {
+                int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                ix.Add(a); ix.Add(c); ix.Add(b); ix.Add(b); ix.Add(c); ix.Add(d); // upward (Unity: cross(b-a,c-a).y > 0)
+            }
+            var map = new ModelMap();
+            map.AddPart(v, n * n, ix.ToArray(), ix.Count, 1f);
+            map.Finish();
+            Check(map.SourceTriangles == 4608, "source triangles " + map.SourceTriangles);
+            Check(map.Triangles > 1000 && map.Triangles < 1600, "clustered to about a quarter (" + map.Triangles + ")");
+            Check(map.PageCount == 1 && map.OccupiedCells(0, 0) == (1 | 2 | 16 | 32), "one page, four cells (" + map.PageCount + ", " + map.OccupiedCells(0, 0) + ")");
+            var page = new ModelMap.Page();
+            map.BuildPage(0, 0, null, page);
+            var m1 = Measure(page);
+            Check(Math.Abs(m1.area - 24 * 24) < 24 * 24 * 0.05, "floor area kept " + m1.area);
+            Check(m1.down == 0, "winding kept " + m1.down);
+            map.BuildPage(0, 0, (x, z) => x == 0 && z == 0, page);
+            var m2 = Measure(page);
+            Check(m2.area > 100 && m2.area < 190 && page.TriangleCount < map.Triangles / 2, "one discovered cell " + m2.area);
+            // A big triangle (30m legs) is clipped to the discovered cells only.
+            var big = new ModelMap(0f, 0f);
+            big.AddPart(new float[] { 0, 0, 0, 0, 0, 30, 30, 0, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            big.Finish();
+            Check(big.BigTriangles == 1, "big triangle filed as big");
+            big.BuildPage(0, 0, null, page);
+            var b1 = Measure(page);
+            Check(Math.Abs(b1.area - 450) < 1e-2 && b1.down == 0, "clipped pieces cover it (" + b1.area + ")");
+            big.BuildPage(0, 0, (x, z) => x == 1 && z == 0, page); // cell x 12..24, z 0..12: 12x12 minus a corner triangle (6x6/2... legs from x+z<=30)
+            var b2 = Measure(page);
+            Check(Math.Abs(b2.area - (144 - 18)) < 1e-2, "clipped to one cell (" + b2.area + ")");
+            float maxX = 0, minX = 99;
+            for (int o = 0; o < page.Vertices.Count; o += 3) { maxX = Math.Max(maxX, page.Vertices[o]); minX = Math.Min(minX, page.Vertices[o]); }
+            Check(minX >= 12 - 1e-4 && maxX <= 24 + 1e-4, "pieces inside the cell " + minX + ".." + maxX);
+            // A huge quad (kill plane) spanning many pages is filed under each.
+            var huge = new ModelMap(0f, 0f);
+            huge.AddPart(new float[] { -500, 0, -500, -500, 0, 500, 500, 0, -500 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            huge.Finish();
+            Check(huge.HasPage(-10, -10) && huge.HasPage(5, -5) && !huge.HasPage(20, 20), "big triangle on every page it overlaps");
+            // Stacked floors at y=0, 10 and 40 in one cell: page slabs and runs.
+            var stack = new ModelMap(0f, 0f);
+            foreach (float y in new[] { 40f, 0f, 10f })
+                stack.AddPart(new float[] { 1, y, 1, 1, y, 5, 5, y, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            stack.Finish();
+            stack.BuildPage(0, 0, null, page);
+            Check(page.TriangleCount == 3 && page.SlabValue.Count == 3 && page.SlabValue[0] == 0 && page.SlabValue[2] == 40 && page.Vertices[1] == 0 && page.Vertices[19] == 40, "page in slab order");
+            Check(page.Normals[1] > 0.99f, "page normal up");
+            var runs = new List<(int Start, int Count, int Band)>();
+            ModelMap.Runs(page, 9f, 12f, runs); // floor 40 is 31m above: cut
+            Check(runs.Count == 2 && runs[0] == (0, 3, MapElevation.Band(0.5f - 9f)) && runs[1] == (3, 3, MapElevation.Band(10.5f - 9f)), "runs with cut " + string.Join(",", runs));
+            ModelMap.Runs(page, 9f, 100f, runs);
+            Check(runs.Count == 3 && runs[2].Start == 6, "runs without cut");
+            ModelMap.Runs(page, 2f, 100f, runs); // 0 and 10 differ by band (-1.5 and +8.5)
+            Check(runs.Count == 3 && runs[0].Band != runs[1].Band, "three bands");
+            stack.BuildPage(0, 0, (x, z) => false, page);
+            Check(page.TriangleCount == 0, "undiscovered cells left out");
         }
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
         return failed == 0 ? 0 : 1;

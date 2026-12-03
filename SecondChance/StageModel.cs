@@ -119,6 +119,55 @@ namespace SecondChance
             catch (InvalidDataException) { return null; }
         }
 
+        // Streams the parts of a saved model one at a time (v0.7.151, the
+        // minimap's loader): only the largest part is held, not the whole file
+        // (Sundered Grove is 8M triangles). The arrays are reused between parts;
+        // the callback gets vertex floats (x,y,z) and indices relative to the part.
+        public static bool LoadParts(string path, Action<Kind, string, float[], int, int[], int> part)
+        {
+            try
+            {
+                using (var file = File.OpenRead(path))
+                using (var zip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress))
+                using (var buffered = new BufferedStream(zip, 1 << 16))
+                    return ReadParts(buffered, part);
+            }
+            catch (InvalidDataException) { return false; }
+        }
+        public static bool ReadParts(Stream stream, Action<Kind, string, float[], int, int[], int> part)
+        {
+            try
+            {
+                var r = new BinaryReader(stream, Encoding.UTF8);
+                if (r.ReadInt32() != Magic || r.ReadInt32() != FileVersion) return false;
+                r.ReadString();
+                int parts = r.ReadInt32();
+                if (parts < 0 || parts > 1000000) return false;
+                float[] v = new float[0]; int[] ix = new int[0];
+                for (int k = 0; k < parts; k++)
+                {
+                    var kind = (Kind)r.ReadByte(); string name = r.ReadString();
+                    int vertices = r.ReadInt32();
+                    if (vertices < 0 || vertices > 50000000) return false;
+                    if (v.Length < vertices * 3) v = new float[vertices * 3];
+                    for (int i = 0; i < vertices * 3; i++) v[i] = r.ReadSingle();
+                    int indices = r.ReadInt32();
+                    if (indices < 0 || indices % 3 != 0 || indices > 300000000) return false;
+                    if (ix.Length < indices) ix = new int[indices];
+                    for (int i = 0; i < indices; i++)
+                    {
+                        int a = r.ReadInt32();
+                        if ((uint)a >= (uint)vertices) return false;
+                        ix[i] = a;
+                    }
+                    part(kind, name, v, vertices, ix, indices);
+                }
+                return true;
+            }
+            catch (EndOfStreamException) { return false; }
+            catch (IOException) { return false; }
+        }
+
         // Wavefront OBJ, one group per part, for Blender or any 3D viewer.
         public void WriteObj(TextWriter w)
         {

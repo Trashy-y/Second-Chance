@@ -300,15 +300,7 @@ namespace SecondChance
                     }
                 }
             }
-            exploration.RevealRadius=revealRadius;
-            bool changed = exploration.Visit(player.x,player.z);
-            sweepDiscoveryEnabled=radar.HasValue;
-            if(radar.HasValue && Time.time>=nextRadarDiscovery)
-            {
-                exploration.Visible(player.x,player.z,revealRadius,radarCandidates,false);
-                changed|=radarDiscovery.Reveal(radarCandidates,player.x,player.z,radar.Value);
-                nextRadarDiscovery=Time.time+0.1f;
-            }
+            bool changed = UpdateDiscovery(player,revealRadius,radar);
             // Hard cap plus elapsed-time cap limits optional work per frame.
             // v0.7.104: the v0.7.103 catch-up scan (32768 / 4ms) dropped Siren's
             // Call to 4 fps and no map built in 45s; back to 2048 / 2ms. The time
@@ -427,6 +419,22 @@ namespace SecondChance
             return changed;
         }
 
+        // Fog of war only: the stage model map (v0.7.151) needs the discovered
+        // cells but none of the collider scan.
+        public bool UpdateDiscovery(Vector3 player,float revealRadius,RadarRevealProjection? radar)
+        {
+            exploration.RevealRadius=revealRadius;
+            bool changed = exploration.Visit(player.x,player.z);
+            sweepDiscoveryEnabled=radar.HasValue;
+            if(radar.HasValue && Time.time>=nextRadarDiscovery)
+            {
+                exploration.Visible(player.x,player.z,revealRadius,radarCandidates,false);
+                changed|=radarDiscovery.Reveal(radarCandidates,player.x,player.z,radar.Value);
+                nextRadarDiscovery=Time.time+0.1f;
+            }
+            return changed;
+        }
+        public bool IsKnownCell(int x,int z)=>Known(x,z);
         private static TerrainContours.Point Point(Vector3 p) => new TerrainContours.Point(p.x,p.y,p.z);
         private static Vector2Int Cell(float x,float z) => new Vector2Int(Mathf.FloorToInt(x/12f),Mathf.FloorToInt(z/12f));
         public void PrepareDiscovery(List<Vector3> samples, List<Vector3> normals){foreach(int step in PrepareDiscoverySteps(samples,normals)){}}
