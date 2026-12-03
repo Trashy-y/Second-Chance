@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.176";
+        public const string PluginVersion = "0.7.177";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1954,6 +1954,7 @@ namespace SecondChance
         private float _minimapLightBoost, _minimapStageLight = float.NaN, _nextMinimapLightCheck;
         private Light _minimapFillLight;
         private bool _minimapLightHooks;
+        private string _minimapLightScene;
         private void UpdateMinimapLightBoost()
         {
             if (!_minimapLightHooks && _minimapCamera)
@@ -1971,6 +1972,9 @@ namespace SecondChance
                 Camera.onPreCull += MinimapFillLightOn;
                 Camera.onPostRender += MinimapFillLightOff;
             }
+            // A new stage is measured at once so the last stage's boost never carries over.
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (scene != _minimapLightScene) { _minimapLightScene = scene; _nextMinimapLightCheck = 0f; }
             if (Time.unscaledTime < _nextMinimapLightCheck) return;
             _nextMinimapLightCheck = Time.unscaledTime + 3f;
             _minimapStageLight = StageLightLevel();
