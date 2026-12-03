@@ -428,6 +428,14 @@ namespace SecondChance
             string path = System.IO.Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "mapdump-" + scene + ".obj");
             System.IO.File.WriteAllText(path, sb.ToString());
             Logger.LogInfo("[MINIMAP] Dumped " + pages + " model pages to " + path);
+            if (_minimapSceneRoot)
+                foreach (var r in _minimapSceneRoot.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (!r.enabled || r.transform.IsChildOf(_modelMapRoot ? _modelMapRoot.transform : r.transform.root) && _modelMapRoot) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    Logger.LogInfo("[MINIMAP] Other renderer " + r.name + " (" + r.GetType().Name + ") mesh " + (mf && mf.sharedMesh ? mf.sharedMesh.name + " " + mf.sharedMesh.vertexCount + "v" : "-") +
+                        " bounds " + r.bounds.center.ToString("F3") + " size " + r.bounds.size.ToString("F3") + " mats " + r.sharedMaterials.Length);
+                }
         }
 
         [ConCommand(commandName = "sc_map_model", flags = ConVarFlags.SenderMustBeServer,
