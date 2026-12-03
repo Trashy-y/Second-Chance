@@ -27,6 +27,11 @@ flat 1
 wait 1
 capture grove-flat
 flat 0
+console sc_map_model sides 1
+wait 1
+capture grove-tilted-onesided
+console sc_map_model sides 2
+wait 1
 trystage sulfurpools
 wait 8
 console sc_map_model

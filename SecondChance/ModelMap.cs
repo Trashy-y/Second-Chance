@@ -123,15 +123,17 @@ namespace SecondChance
             }
         }
 
-        // 1 floor (faces up), -1 ceiling (faces down), 0 wall.
+        // 1 floor (faces up), -1 ceiling (faces down), -2 overhang (a wall
+        // leaning out over what is below it), 0 wall.
         private static sbyte Facing(float[] v, int a, int b, int c, out float nx, out float ny, out float nz)
         {
             float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
             float wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
             nx = uy * wz - uz * wy; ny = uz * wx - ux * wz; nz = ux * wy - uy * wx;
             float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
-            return l <= 0 ? (sbyte)0 : ny > 0.5f * l ? (sbyte)1 : ny < -0.5f * l ? (sbyte)-1 : (sbyte)0;
+            return l <= 0 ? (sbyte)0 : ny > 0.5f * l ? (sbyte)1 : ny < -0.5f * l ? (sbyte)-1 : ny < -OverhangLean * l ? (sbyte)-2 : (sbyte)0;
         }
+        public static float OverhangLean = 0.1f;
         private sbyte[] facings = new sbyte[1024];
 
         private void Add(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, sbyte facing = 0)
@@ -433,8 +435,8 @@ namespace SecondChance
                     }
                 });
             }
-            floorsY = null; start = null;
             int spread = Math.Max(1, (int)Math.Round(RoofSpread / roofColumn));
+            var own = (float[])lowest.Clone();
             var row = new float[cells];
             for (int z = 0; z < roofH; z++)
             {
@@ -451,9 +453,17 @@ namespace SecondChance
                 {
                     float m = float.PositiveInfinity;
                     for (int k = Math.Max(0, z - spread); k <= Math.Min(roofH - 1, z + spread); k++) m = Math.Min(m, row[k * roofW + x]);
-                    lowest[z * roofW + x] = m;
+                    // A ceiling spread in from a neighbour does not count over
+                    // ground that lies just under it (no room): that ground
+                    // is the floor beneath the roof's edge, not a roof.
+                    int col = z * roofW + x;
+                    if (m < own[col])
+                        for (int k = start[col]; k < start[col + 1]; k++)
+                            if (floorsY[k] > m - RoofRoom && floorsY[k] <= m + 0.25f) { m = own[col]; break; }
+                    lowest[col] = m;
                 }
             roofGrid = lowest;
+            floorsY = null; start = null;
         }
         // Calls visit(column, height) for each column centre a stored triangle
         // covers (or its middle when it covers none).
@@ -515,6 +525,28 @@ namespace SecondChance
                 keys[t] = roof;
             }
         }
+        // Ground high above the survivor is pressed down onto a plateau at
+        // `top` (hills and cliffs keep their outline but stop towering over
+        // the tilted map; nothing turns hollow). Writes the triangle at o
+        // into out9 and its normal; false when it lies wholly below top.
+        public static bool Flatten(List<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz)
+        {
+            bool any = false;
+            for (int i = 0; i < 9; i++)
+            {
+                float c = v[o + i];
+                if (i % 3 == 1 && c > top) { c = top; any = true; }
+                out9[i] = c;
+            }
+            nx = 0; ny = 1; nz = 0;
+            if (!any) return false;
+            float ux = out9[3] - out9[0], uy = out9[4] - out9[1], uz = out9[5] - out9[2];
+            float wx = out9[6] - out9[0], wy = out9[7] - out9[1], wz = out9[8] - out9[2];
+            float ax = uy * wz - uz * wy, ay = uz * wx - ux * wz, az = ux * wy - uy * wx;
+            float l = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+            if (l > 1e-6f) { nx = ax / l; ny = ay / l; nz = az / l; }
+            return true;
+        }
         private static void Normal(List<float> t, int o, out float nx, out float ny, out float nz)
         {
             float ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
@@ -537,7 +569,9 @@ namespace SecondChance
             {
                 float rel = (slabValue[s] + 0.5f) * SlabHeight - playerY;
                 if (slabRoof[s] && rel > cutAbove) continue;
-                int band = MapElevation.Band(rel);
+                // Ground above the cut is drawn flattened onto the plateau
+                // at cutAbove (Flatten), so it takes that height's colour.
+                int band = MapElevation.Band(Math.Min(rel, cutAbove));
                 int first = slabFirstTriangle[s], end = s + 1 < n ? slabFirstTriangle[s + 1] : triangleCount;
                 if (runs.Count > 0 && runs[runs.Count - 1].Band == band && runs[runs.Count - 1].Start + runs[runs.Count - 1].Count == first * 3)
                 {

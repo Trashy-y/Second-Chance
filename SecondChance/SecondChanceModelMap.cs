@@ -39,7 +39,7 @@ namespace SecondChance
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0];
-            public float AppliedY = float.NaN, AppliedCut = float.NaN;
+            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
         private readonly ModelMap.Page _modelPageScratch = new ModelMap.Page();
@@ -55,11 +55,15 @@ namespace SecondChance
         };
         private sealed class ModelPageJob
         {
-            public ModelMap Map; public int Px, Pz; public long Known; public Task Task;
+            public ModelMap Map; public int Px, Pz; public long Known; public float Top; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
         }
         private ModelPageJob _modelJob;
         private ModelVertex[] _modelVertexPool = new ModelVertex[0];
+        // Plateau height: ground above it is flattened (ModelMap.Flatten).
+        // It follows the survivor with 3m of slack so jumping does not
+        // rebuild pages.
+        private float _modelTop = float.NaN;
         private readonly List<(int Start, int Count, int Band)> _modelRuns = new List<(int, int, int)>();
         private readonly List<(int, int)> _modelWanted = new List<(int, int)>(), _modelGone = new List<(int, int)>();
         private readonly Dictionary<ulong, Material[]> _modelMaterialSets = new Dictionary<ulong, Material[]>();
@@ -150,7 +154,10 @@ namespace SecondChance
             // Which pages should show: those touching the view circle whose
             // discovered cells changed. Checked 5 times a second, or at once
             // when the fog of war opened.
-            if (discovered || Time.time >= _modelNextScan)
+            float wantTop = player.y + cut;
+            bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > 3f;
+            if (topMoved) _modelTop = Mathf.Round(wantTop);
+            if (discovered || topMoved || Time.time >= _modelNextScan)
             {
                 _modelNextScan = Time.time + 0.2f;
                 _modelWanted.Clear();
@@ -165,9 +172,10 @@ namespace SecondChance
                         float dz = Mathf.Max(0f, Mathf.Max(pz * ModelMap.PageSize - player.z, player.z - (pz + 1) * ModelMap.PageSize));
                         if (dx * dx + dz * dz > radius * radius) continue;
                         long mask = KnownMask(px, pz);
-                        if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask) continue;
+                        if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask && _modelJob.Top == _modelTop) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
-                        if (page == null ? mask != 0 : page.Mask != mask) _modelWanted.Add((px, pz));
+                        bool stale = page != null && page.BuiltTop != _modelTop && page.RawMaxY > Mathf.Min(page.BuiltTop, _modelTop);
+                        if (page == null ? mask != 0 : page.Mask != mask || stale) _modelWanted.Add((px, pz));
                         else if (page != null && !page.Object.activeSelf) { page.Object.SetActive(true); _minimapSceneVersion++; }
                     }
                 // Nearest first, so the ground around the survivor shows first.
@@ -190,6 +198,7 @@ namespace SecondChance
                 var key = _modelWanted[0]; _modelWanted.RemoveAt(0);
                 StartModelPage(key.Item1, key.Item2, KnownMask(key.Item1, key.Item2));
             }
+            SyncModelMaterials();
             // Height colours and the cut follow the survivor without rebuilding.
             float y = Mathf.Round(player.y * 2f) / 2f;
             foreach (var page in _modelPages.Values)
@@ -220,20 +229,31 @@ namespace SecondChance
 
         private void StartModelPage(int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Vertices = _modelVertexPool };
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
             job.Task = Task.Run(() =>
             {
                 job.Map.BuildPage(job.Px, job.Pz, job.Known, data);
                 int n = data.TriangleCount * 3;
                 if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
-                var v = data.Vertices; var nr = data.Normals;
-                for (int i = 0; i < n; i++)
-                    job.Vertices[i] = new ModelVertex
+                var v = data.Vertices; var nr = data.Normals; var flat = new float[9];
+                for (int t = 0; t < data.TriangleCount; t++)
+                {
+                    int o = t * 9;
+                    if (ModelMap.Flatten(v, o, job.Top, flat, out float fx, out float fy, out float fz))
                     {
-                        Position = new Vector3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]),
-                        Normal = new Vector3(nr[i * 3], nr[i * 3 + 1], nr[i * 3 + 2]),
-                    };
+                        var normal = new Vector3(fx, fy, fz);
+                        for (int k = 0; k < 3; k++)
+                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = normal };
+                    }
+                    else
+                        for (int k = 0; k < 3; k++)
+                            job.Vertices[t * 3 + k] = new ModelVertex
+                            {
+                                Position = new Vector3(v[o + k * 3], v[o + k * 3 + 1], v[o + k * 3 + 2]),
+                                Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]),
+                            };
+                }
             });
             _modelJob = job;
         }
@@ -259,7 +279,7 @@ namespace SecondChance
                 page.Renderer.shadowCastingMode = ShadowCastingMode.Off; page.Renderer.receiveShadows = false;
                 _modelPages.Add((job.Px, job.Pz), page);
             }
-            page.Mask = job.Known; page.Triangles = data.TriangleCount;
+            page.Mask = job.Known; page.Triangles = data.TriangleCount; page.BuiltTop = job.Top; page.RawMaxY = data.TriangleCount > 0 ? data.MaxY : float.NegativeInfinity;
             page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray();
             int n = data.TriangleCount * 3;
             _modelPagesBuilt++; _minimapSceneVersion++;
@@ -273,7 +293,7 @@ namespace SecondChance
             page.Mesh.SetIndexBufferData(_modelIdentity, 0, 0, n, quiet);
             page.Mesh.subMeshCount = 1;
             page.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, n), quiet);
-            var min = new Vector3(data.MinX, data.MinY, data.MinZ); var max = new Vector3(data.MaxX, data.MaxY, data.MaxZ);
+            var min = new Vector3(data.MinX, Mathf.Min(data.MinY, job.Top), data.MinZ); var max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, job.Top), data.MaxZ);
             page.Mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
             page.AppliedY = float.NaN;
             ApplyModelRuns(page, Mathf.Round(playerY * 2f) / 2f, cut);
@@ -290,7 +310,7 @@ namespace SecondChance
             if (!_modelMaterialSets.TryGetValue(key, out var materials))
             {
                 materials = new Material[_modelRuns.Count];
-                for (int i = 0; i < materials.Length; i++) materials[i] = _minimapTerrainMaterials[MapElevation.FillMaterial + _modelRuns[i].Band];
+                for (int i = 0; i < materials.Length; i++) materials[i] = ModelBandMaterial(_modelRuns[i].Band);
                 _modelMaterialSets.Add(key, materials);
             }
             page.Mesh.subMeshCount = _modelRuns.Count;
@@ -299,6 +319,34 @@ namespace SecondChance
             page.Renderer.sharedMaterials = materials;
             page.Renderer.enabled = true;
             _minimapSceneVersion++;
+        }
+
+        // The model map draws both sides of its triangles: the ray-rebuilt
+        // walls have hairline gaps between strips, and through them the
+        // inside of the rock shows instead of the black background. Own
+        // copies of the band materials, kept in step with the style.
+        private Material[] _modelBandMaterials;
+        private float _modelMaterialsSynced = -1f;
+        private bool _modelTwoSided = true;
+        private Material ModelBandMaterial(int band)
+        {
+            if (_modelBandMaterials == null) _modelBandMaterials = new Material[MapElevation.Bands];
+            var source = _minimapTerrainMaterials[MapElevation.FillMaterial + band];
+            ref var m = ref _modelBandMaterials[band];
+            if (!m && source) { m = new Material(source) { name = "SecondChanceModelBand" + band }; SyncModelMaterial(m, source); }
+            return m ? m : source;
+        }
+        private void SyncModelMaterial(Material m, Material source)
+        {
+            m.CopyPropertiesFromMaterial(source);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", _modelTwoSided ? 0f : 2f);
+        }
+        private void SyncModelMaterials()
+        {
+            if (_modelBandMaterials == null || Time.unscaledTime < _modelMaterialsSynced + 0.5f) return;
+            _modelMaterialsSynced = Time.unscaledTime;
+            for (int i = 0; i < _modelBandMaterials.Length; i++)
+                if (_modelBandMaterials[i]) SyncModelMaterial(_modelBandMaterials[i], _minimapTerrainMaterials[MapElevation.FillMaterial + i]);
         }
 
         private static void DestroyModelPage(ModelMapPage page)
@@ -310,7 +358,7 @@ namespace SecondChance
         {
             foreach (var page in _modelPages.Values) DestroyModelPage(page);
             _modelPages.Clear(); _modelWanted.Clear();
-            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0;
+            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN;
             ShowModelMap(false);
         }
 
@@ -320,17 +368,19 @@ namespace SecondChance
             foreach (var page in _modelPages.Values) if (page.Object && page.Object.activeSelf) { active++; if (page.Renderer.enabled) shown += page.Triangles; }
             return "Stage model map " + (_minimapStageModels == null || _minimapStageModels.Value ? "on" : "off") + (ModelMapActive ? " (drawing)" : "") +
                 " | " + _modelMapStatus + " | pages built " + _modelPagesBuilt + ", held " + _modelPages.Count + ", showing " + active + " (" + shown + " triangles), waiting " + _modelWanted.Count +
-                " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m";
+                " | CPU " + _modelBuildMs.ToString("F0") + "ms total, worst frame " + _modelWorstSliceMs.ToString("F2") + "ms | cut above " + (_minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f) + "m, plateau at " + _modelTop.ToString("F0") +
+                " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "");
         }
 
         [ConCommand(commandName = "sc_map_model", flags = ConVarFlags.SenderMustBeServer,
-            helpText = "Stage model map: sc_map_model on|off (saved), reload (load this stage's model again), cut <metres>. No argument reports.")]
+            helpText = "Stage model map: sc_map_model on|off (saved), reload (load this stage's model again), cut <metres>, sides 1|2. No argument reports.")]
         private static void CCMapModel(ConCommandArgs args)
         {
             if (_instance == null) return;
             var p = _instance;
             string action = args.Count >= 1 ? args[0].ToLowerInvariant() : "";
             if (action == "on" || action == "off") { if (p._minimapStageModels != null) p._minimapStageModels.Value = action == "on"; }
+            else if (action == "sides" && args.Count >= 2) { p._modelTwoSided = args[1] == "2"; p._modelMaterialsSynced = -1f; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
             else if (action == "cut" && args.Count >= 2 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float metres))
             { if (p._minimapModelCutAbove != null) p._minimapModelCutAbove.Value = metres; }

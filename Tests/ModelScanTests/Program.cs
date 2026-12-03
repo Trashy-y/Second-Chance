@@ -17,6 +17,10 @@ static class Program
         float scale = N / (2 * half);
         var top = new float[N * N]; var color = new int[N * N];
         for (int i = 0; i < top.Length; i++) top[i] = float.NegativeInfinity;
+        float tilt = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_TILT") ?? "90", System.Globalization.CultureInfo.InvariantCulture) * MathF.PI / 180f;
+        float sin = MathF.Sin(tilt), cos = MathF.Cos(tilt), vs = tilt < 1.57f ? 1.2f : 1f;
+        bool flatten = Environment.GetEnvironmentVariable("MAPDBG_NOFLAT") == null;
+        var buf = new float[9]; var sxs = new float[3]; var sys = new float[3]; var dep = new float[3];
         var page = new ModelMap.Page();
         int[] bandRgb = { 0x0a1a5a, 0x10307a, 0x17459a, 0x1e5fb8, 0x2a7fd0, 0x3aa6e0, 0x40c8e8, 0x8a8a96, 0x9a9aa8, 0xb0b0bc, 0xc8c8d0, 0xe0e0e6, 0xffffff };
         int p0x = (int)Math.Floor((px - half) / ModelMap.PageSize), p1x = (int)Math.Floor((px + half) / ModelMap.PageSize);
@@ -32,14 +36,22 @@ static class Program
                 for (int t = run.Start / 3; t < (run.Start + run.Count) / 3; t++)
                 {
                     int o = t * 9;
-                    float ny = nrm[o + 1];
+                    float nx = nrm[o], ny = nrm[o + 1], nz = nrm[o + 2];
+                    for (int k = 0; k < 9; k++) buf[k] = v[o + k];
+                    if (flatten && ModelMap.Flatten(v, o, py + cut, buf, out float fx, out float fy, out float fz)) { nx = fx; ny = fy; nz = fz; }
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
-                    if (ny < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
-                    int rgb = ny < 0 ? 0xff00ff : Shade(bandRgb[band], 0.45f + 0.55f * Math.Abs(ny));
-                    // Screen: x right, z up.
-                    float ax = (v[o] - px + half) * scale, az = (half - (v[o + 2] - pz)) * scale;
-                    float bx = (v[o + 3] - px + half) * scale, bz = (half - (v[o + 5] - pz)) * scale;
-                    float cx = (v[o + 6] - px + half) * scale, cz = (half - (v[o + 8] - pz)) * scale;
+                    float facing = ny * sin - nz * cos;
+                    if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
+                    int rgb = facing < 0 ? 0xff00ff : Shade(bandRgb[band], 0.45f + 0.55f * Math.Abs(facing));
+                    // Screen: x right, s up (z when flat; tilted: height and depth mixed).
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float wy = (buf[k * 3 + 1] - py) * vs, wz = buf[k * 3 + 2] - pz;
+                        sxs[k] = (buf[k * 3] - px + half) * scale;
+                        sys[k] = (half - (wy * cos + wz * sin)) * scale;
+                        dep[k] = wy * sin - wz * cos; // larger = nearer the camera
+                    }
+                    float ax = sxs[0], az = sys[0], bx = sxs[1], bz = sys[1], cx = sxs[2], cz = sys[2];
                     int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(ax, Math.Max(bx, cx))));
                     int z0 = Math.Max(0, (int)Math.Floor(Math.Min(az, Math.Min(bz, cz)))), z1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(az, Math.Max(bz, cz))));
                     float area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
@@ -52,9 +64,9 @@ static class Program
                             float w1 = ((cx - qx2) * (az - qz2) - (cz - qz2) * (ax - qx2)) / area;
                             float w2 = 1 - w0 - w1;
                             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-                            float y = w0 * v[o + 1] + w1 * v[o + 4] + w2 * v[o + 7];
+                            float y = w0 * dep[0] + w1 * dep[1] + w2 * dep[2];
                             int idx = sz * N + sx;
-                            if (y > top[idx]) { top[idx] = y; color[idx] = rgb; if (sx == dbgX && sz == dbgZ) Console.WriteLine("dbg y " + y.ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz + " v " + v[o] + "," + v[o + 1] + "," + v[o + 2] + " / " + v[o + 3] + "," + v[o + 4] + "," + v[o + 5] + " / " + v[o + 6] + "," + v[o + 7] + "," + v[o + 8]); }
+                            if (y > top[idx]) { top[idx] = y; color[idx] = rgb; if (sx == dbgX && sz == dbgZ) Console.WriteLine("dbg y " + (w0 * buf[1] + w1 * buf[4] + w2 * buf[7]).ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz + " v " + v[o] + "," + v[o + 1] + "," + v[o + 2] + " / " + v[o + 3] + "," + v[o + 4] + "," + v[o + 5] + " / " + v[o + 6] + "," + v[o + 7] + "," + v[o + 8]); }
                         }
                 }
             }
@@ -159,7 +171,7 @@ static class Program
                 int s = 0; while (s + 1 < page.SlabFirstTriangle.Count && page.SlabFirstTriangle[s + 1] <= t) s++;
                 Console.WriteLine("y " + (w0 * v[o + 1] + w1 * v[o + 4] + (1 - w0 - w1) * v[o + 7]).ToString("F1") + " ny " + page.Normals[o + 1].ToString("F2") + " slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
             }
-            Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles);
+            Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;
         }
         if (args.Length >= 4 && args[0] == "--column")
@@ -387,7 +399,12 @@ static class Program
             ModelMap.Runs(page, 5.5f, 3f, runs);
             shown = 0; foreach (var run in runs) shown += run.Count;
             Check(shown == 12, "canopy shown when standing on it " + string.Join(",", runs));
-            stack.BuildPage(0, 0, (x, z) => false, page);
+            // Ground above the plateau is pressed onto it; ground below is untouched.
+            var hill = new List<float> { 0, 0, 0, 0, 30, 10, 10, 30, 0 };
+            var flat9 = new float[9];
+            Check(ModelMap.Flatten(hill, 0, 20f, flat9, out _, out float hy, out _) && flat9[1] == 0 && flat9[4] == 20 && flat9[7] == 20 && hy > 0, "flatten to the plateau");
+            Check(!ModelMap.Flatten(hill, 0, 40f, flat9, out _, out _, out _), "below the plateau untouched");
+            ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
         }
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
