@@ -56,7 +56,7 @@ namespace SecondChance
         };
         private sealed class ModelPageJob
         {
-            public ModelMap Map; public int Px, Pz; public long Known; public float Top; public Task Task;
+            public ModelMap Map; public int Px, Pz; public long Known; public float Top, Drop; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
         }
         private ModelPageJob _modelJob;
@@ -233,7 +233,7 @@ namespace SecondChance
 
         private void StartModelPage(int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Vertices = _modelVertexPool };
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + ModelFlattenAbove, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
             job.Task = Task.Run(() =>
             {
@@ -244,7 +244,7 @@ namespace SecondChance
                 for (int t = 0; t < data.TriangleCount; t++)
                 {
                     int o = t * 9;
-                    if (ModelMap.Flatten(v, o, job.Top, flat, out float fx, out float fy, out float fz))
+                    if (ModelMap.Flatten(v, o, job.Top, flat, job.Drop, out float fx, out float fy, out float fz))
                     {
                         // The original normal is kept: the plateau still shows
                         // the shape of the ground pressed into it.

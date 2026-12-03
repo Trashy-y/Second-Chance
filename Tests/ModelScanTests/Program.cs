@@ -39,7 +39,7 @@ static class Program
                     int o = t * 9;
                     float nx = nrm[o], ny = nrm[o + 1], nz = nrm[o + 2];
                     for (int k = 0; k < 9; k++) buf[k] = v[o + k];
-                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, out _, out _, out _)) { }
+                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, py + 2 * flatAbove, out _, out _, out _)) { }
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
@@ -405,6 +405,11 @@ static class Program
             var flat9 = new float[9];
             Check(ModelMap.Flatten(hill, 0, 20f, flat9, out _, out float hy, out _) && flat9[1] == 0 && flat9[4] == 20 && flat9[7] == 20 && hy > 0, "flatten to the plateau");
             Check(!ModelMap.Flatten(hill, 0, 40f, flat9, out _, out _, out _), "below the plateau untouched");
+            var cliff = new List<float> { 0, 30, 0, 0, 50, 0, 0, 30, 10 };
+            Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[3] == flat9[0] && flat9[8] == flat9[2], "a wall above the plateau is dropped, not a lid");
+            var mesa = new List<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
+            Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
+            Check(ModelMap.Flatten(mesa, 0, 20f, flat9, 25f, out _, out _, out _) && flat9[3] == flat9[0] && flat9[6] == flat9[0], "a level far overhead is left out");
             ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
         }

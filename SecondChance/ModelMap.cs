@@ -105,6 +105,7 @@ namespace SecondChance
                 sums[id * 3 + 1] += v[i * 3 + 1]; counts[id]++;
             }
             for (int id = 0; id < clusters; id++) { sums[id * 3] = nodes[id * 2] * (double)cluster; sums[id * 3 + 1] /= counts[id]; sums[id * 3 + 2] = nodes[id * 2 + 1] * (double)cluster; }
+            IndexNodes(clusters);
             for (int i = 0; i + 2 < indexCount; i += 3)
             {
                 int a = vertexCluster[indices[i]], b = vertexCluster[indices[i + 1]], c = vertexCluster[indices[i + 2]];
@@ -116,10 +117,73 @@ namespace SecondChance
                 double ux = sums[b * 3] - sums[a * 3], uy = sums[b * 3 + 1] - sums[a * 3 + 1], uz = sums[b * 3 + 2] - sums[a * 3 + 2];
                 double wx = sums[c * 3] - sums[a * 3], wy = sums[c * 3 + 1] - sums[a * 3 + 1], wz = sums[c * 3 + 2] - sums[a * 3 + 2];
                 double sx = uy * wz - uz * wy, sy = uz * wx - ux * wz, sz = ux * wy - uy * wx;
-                if (sx * ox + sy * oy + sz * oz <= 0) { Collapsed++; continue; }
+                // One that snapping turned over keeps facing the way it was
+                // scanned (wound the other way): dropped, it left holes in walls.
+                if (sx * ox + sy * oy + sz * oz <= 0) { Flipped++; AddSplit(a, c, b, facing); }
+                else AddSplit(a, b, c, facing);
+            }
+        }
+
+        public int Flipped { get; private set; }
+
+        // T-junctions (v0.7.159): a long strip edge running along a grid line
+        // passes nodes where the next row has vertices. Seen from above they
+        // meet, but the edge's height there is interpolated and the
+        // neighbour's is not, which leaves hairline cracks in the tilted map.
+        // Such an edge is split at those vertices (the triangle becomes a fan
+        // around its middle), so both sides share them exactly.
+        public const float JunctionReach = 1.5f;
+        private readonly Dictionary<long, int> nodeFirst = new Dictionary<long, int>();
+        private int[] nodeNext = new int[0];
+        private readonly List<int> ring = new List<int>();
+        public int Junctions { get; private set; }
+        private static long NodeKey(long x, long z) => (x + (1 << 30)) << 32 | (z + (1 << 30));
+        private void IndexNodes(int clusters)
+        {
+            nodeFirst.Clear();
+            if (nodeNext.Length < clusters) nodeNext = new int[Math.Max(clusters, nodeNext.Length * 2)];
+            for (int id = 0; id < clusters; id++)
+            {
+                long key = NodeKey(nodes[id * 2], nodes[id * 2 + 1]);
+                nodeNext[id] = nodeFirst.TryGetValue(key, out int head) ? head : -1;
+                nodeFirst[key] = id;
+            }
+        }
+        private void EdgeJunctions(int p, int q)
+        {
+            long px = nodes[p * 2], pz = nodes[p * 2 + 1], qx = nodes[q * 2], qz = nodes[q * 2 + 1];
+            long steps = px == qx ? Math.Abs(qz - pz) : pz == qz ? Math.Abs(qx - px) : 0;
+            if (steps < 2) return;
+            long dx = Math.Sign(qx - px), dz = Math.Sign(qz - pz);
+            double py = sums[p * 3 + 1], qy = sums[q * 3 + 1];
+            for (long k = 1; k < steps; k++)
+            {
+                if (!nodeFirst.TryGetValue(NodeKey(px + dx * k, pz + dz * k), out int id)) continue;
+                double y = py + (qy - py) * k / steps, best = JunctionReach; int pick = -1;
+                for (; id >= 0; id = nodeNext[id]) { double d = Math.Abs(sums[id * 3 + 1] - y); if (d < best) { best = d; pick = id; } }
+                if (pick >= 0) ring.Add(pick);
+            }
+        }
+        private void AddSplit(int a, int b, int c, sbyte facing)
+        {
+            ring.Clear();
+            ring.Add(a); EdgeJunctions(a, b);
+            ring.Add(b); EdgeJunctions(b, c);
+            ring.Add(c); EdgeJunctions(c, a);
+            if (ring.Count == 3)
+            {
                 Add((float)sums[a * 3], (float)sums[a * 3 + 1], (float)sums[a * 3 + 2],
                     (float)sums[b * 3], (float)sums[b * 3 + 1], (float)sums[b * 3 + 2],
                     (float)sums[c * 3], (float)sums[c * 3 + 1], (float)sums[c * 3 + 2], facing);
+                return;
+            }
+            Junctions += ring.Count - 3;
+            float mx = (float)((sums[a * 3] + sums[b * 3] + sums[c * 3]) / 3), my = (float)((sums[a * 3 + 1] + sums[b * 3 + 1] + sums[c * 3 + 1]) / 3), mz = (float)((sums[a * 3 + 2] + sums[b * 3 + 2] + sums[c * 3 + 2]) / 3);
+            for (int i = 0; i < ring.Count; i++)
+            {
+                int u = ring[i], w = ring[(i + 1) % ring.Count];
+                Add(mx, my, mz, (float)sums[u * 3], (float)sums[u * 3 + 1], (float)sums[u * 3 + 2],
+                    (float)sums[w * 3], (float)sums[w * 3 + 1], (float)sums[w * 3 + 2], facing);
             }
         }
 
@@ -572,8 +636,19 @@ namespace SecondChance
         // `top` (hills and cliffs keep their outline but stop towering over
         // the tilted map; nothing turns hollow). Writes the triangle at o
         // into out9 and its normal; false when it lies wholly below top.
-        public static bool Flatten(List<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz)
+        public static bool Flatten(List<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz) =>
+            Flatten(v, o, top, out9, float.PositiveInfinity, out nx, out ny, out nz);
+        // drop: ground wholly above it is left out too. An upper level of the
+        // stage far overhead (Sundered Grove's plateau, 200m up the cliff
+        // behind the ledge) pressed onto the plateau hid half the tilted map.
+        public static bool Flatten(List<float> v, int o, float top, float[] out9, float drop, out float nx, out float ny, out float nz)
         {
+            if (v[o + 1] > drop && v[o + 4] > drop && v[o + 7] > drop)
+            {
+                for (int i = 0; i < 9; i++) out9[i] = i % 3 == 1 ? top : v[o + i % 3];
+                nx = 0; ny = 1; nz = 0;
+                return true;
+            }
             bool any = false;
             for (int i = 0; i < 9; i++)
             {
@@ -583,6 +658,21 @@ namespace SecondChance
             }
             nx = 0; ny = 1; nz = 0;
             if (!any) return false;
+            // A wall wholly above the plateau would be squashed into a lid
+            // over its whole footprint (a rough cliff face became a wide grey
+            // slab on the tilted map, v0.7.159): it is dropped instead (left
+            // with no area). Floors above still make the plateau.
+            if (v[o + 1] > top && v[o + 4] > top && v[o + 7] > top)
+            {
+                float px = v[o + 3] - v[o], py = v[o + 4] - v[o + 1], pz = v[o + 5] - v[o + 2];
+                float qx = v[o + 6] - v[o], qy = v[o + 7] - v[o + 1], qz = v[o + 8] - v[o + 2];
+                float sx = py * qz - pz * qy, sy = pz * qx - px * qz, sz = px * qy - py * qx;
+                if (sy * sy < 0.25f * (sx * sx + sy * sy + sz * sz) || sy < 0)
+                {
+                    for (int i = 3; i < 9; i++) out9[i] = out9[i % 3];
+                    return true;
+                }
+            }
             float ux = out9[3] - out9[0], uy = out9[4] - out9[1], uz = out9[5] - out9[2];
             float wx = out9[6] - out9[0], wy = out9[7] - out9[1], wz = out9[8] - out9[2];
             float ax = uy * wz - uz * wy, ay = uz * wx - ux * wz, az = ux * wy - uy * wx;
