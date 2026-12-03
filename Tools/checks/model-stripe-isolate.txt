@@ -1,4 +1,4 @@
-# Tilted striping (v0.7.164): minimap camera draws without the stage's shadows.
+# Tilted striping: does moving the miniature nearer the origin (float precision) clear it?
 timeout 15
 window 1280 720
 mute
@@ -11,10 +11,13 @@ wait 5
 expanded 0
 flat 0
 capture itmoon-base
-console sc_map_model shadows 1
+console sc_map_model root -2000
 wait 1
-capture itmoon-shadows
-console sc_map_model shadows 0
+capture itmoon-root2000
+console sc_map_model root -500
+wait 1
+capture itmoon-root500
+console sc_map_model root -10000
 console sc_map_model
 trystage helminthroost
 wait 7
@@ -23,10 +26,10 @@ wait 5
 expanded 0
 flat 0
 capture helminthroost-base
-console sc_map_model shadows 1
+console sc_map_model root -2000
 wait 1
-capture helminthroost-shadows
-console sc_map_model shadows 0
+capture helminthroost-root2000
+console sc_map_model root -10000
 trystage snowyforest
 wait 7
 tp 92.10 20.32 189.83
@@ -34,19 +37,8 @@ wait 5
 expanded 0
 flat 0
 capture snowyforest-base
-console sc_map_model shadows 1
+console sc_map_model root -2000
 wait 1
-capture snowyforest-shadows
-console sc_map_model shadows 0
-trystage foggyswamp
-wait 7
-tp 177.85 -150.06 -175.79
-wait 5
-expanded 0
-flat 0
-capture foggyswamp-base
-console sc_map_model shadows 1
-wait 1
-capture foggyswamp-shadows
-console sc_map_model shadows 0
+capture snowyforest-root2000
+console sc_map_model root -10000
 quit
