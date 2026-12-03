@@ -1,4 +1,4 @@
-# Tilted striping: depth range and rendering path of the minimap camera.
+# Tilted striping: dump the shown model pages for offline comparison.
 timeout 15
 window 1280 720
 mute
@@ -10,17 +10,8 @@ tp 123.90 6.67 90.50
 wait 5
 expanded 0
 flat 0
-console sc_map_model
 capture itmoon-base
-console sc_map_model clip 10 80
-wait 1
-capture itmoon-clip80
-console sc_map_model clip 0.1 200
-console sc_map_model path f
-wait 1
-console sc_map_model
-capture itmoon-forward
-console sc_map_model path p
+console sc_map_model dump
 trystage helminthroost
 wait 7
 tp -714.35 -152.33 402.73
@@ -28,12 +19,5 @@ wait 5
 expanded 0
 flat 0
 capture helminthroost-base
-console sc_map_model clip 10 80
-wait 1
-capture helminthroost-clip80
-console sc_map_model clip 0.1 200
-console sc_map_model path f
-wait 1
-capture helminthroost-forward
-console sc_map_model path p
+console sc_map_model dump
 quit

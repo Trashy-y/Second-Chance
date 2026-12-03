@@ -398,6 +398,36 @@ namespace SecondChance
                 + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "");
         }
 
+        // Debug: the shown pages as an OBJ (mesh metres, one group per band run),
+        // to compare what the GPU draws with the offline renderer.
+        private void DumpModelPages()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            int based = 1, pages = 0;
+            foreach (var kv in _modelPages)
+            {
+                var page = kv.Value;
+                if (!page.Object || !page.Object.activeSelf || !page.Renderer.enabled || page.Triangles == 0) continue;
+                var verts = page.Mesh.vertices;
+                sb.Append("o page_").Append(kv.Key.Item1).Append('_').Append(kv.Key.Item2).Append(" fill ").Append(page.Fill.enabled).Append('\n');
+                foreach (var v in verts) sb.Append("v ").Append(v.x.ToString("R", inv)).Append(' ').Append(v.y.ToString("R", inv)).Append(' ').Append(v.z.ToString("R", inv)).Append('\n');
+                var mats = page.Renderer.sharedMaterials;
+                for (int s = 0; s < page.Mesh.subMeshCount; s++)
+                {
+                    var d = page.Mesh.GetSubMesh(s);
+                    sb.Append("g band ").Append(s < mats.Length && mats[s] ? mats[s].name : "?").Append('\n');
+                    for (int i = d.indexStart; i + 2 < d.indexStart + d.indexCount; i += 3)
+                        sb.Append("f ").Append(based + i).Append(' ').Append(based + i + 1).Append(' ').Append(based + i + 2).Append('\n');
+                }
+                based += verts.Length; pages++;
+            }
+            string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "stage";
+            string path = System.IO.Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "mapdump-" + scene + ".obj");
+            System.IO.File.WriteAllText(path, sb.ToString());
+            Logger.LogInfo("[MINIMAP] Dumped " + pages + " model pages to " + path);
+        }
+
         [ConCommand(commandName = "sc_map_model", flags = ConVarFlags.SenderMustBeServer,
             helpText = "Stage model map: sc_map_model on|off (saved), reload (load this stage's model again), cut <metres>, sides 1|2, fill 0|1, root <y> (test: move the miniature). No argument reports.")]
         private static void CCMapModel(ConCommandArgs args)
@@ -414,6 +444,7 @@ namespace SecondChance
                 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float near)
                 && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
             { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
+            else if (action == "dump") p.DumpModelPages();
             else if (action == "path" && args.Count >= 2 && p._minimapCamera)
             { p._minimapCamera.renderingPath = args[1] == "f" ? RenderingPath.Forward : args[1] == "d" ? RenderingPath.DeferredShading : RenderingPath.UsePlayerSettings; p._minimapSceneVersion++; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
