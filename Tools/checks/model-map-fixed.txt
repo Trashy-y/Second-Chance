@@ -1,4 +1,4 @@
-# Stage model map at fixed spots (v0.7.157): Sundered Grove cliff ledge
+# Stage model map at fixed spots (v0.7.157; fill on/off v0.7.160): Sundered Grove cliff ledge
 # beside the 300m wall, and the low pit; Sulfur Pools under the ring rock.
 timeout 15
 window 1280 720
@@ -12,6 +12,10 @@ wait 6
 flat 0
 expanded 0
 capture grove-ledge-tilted
+console sc_map_model fill 0
+wait 1
+capture grove-ledge-tilted-nofill
+console sc_map_model fill 1
 flat 1
 wait 1
 capture grove-ledge-flat
@@ -29,6 +33,10 @@ wait 8
 tp 130.66 5.70 -142.00
 wait 5
 capture pools-ring-tilted
+console sc_map_model fill 0
+wait 1
+capture pools-ring-tilted-nofill
+console sc_map_model fill 1
 flat 1
 wait 1
 capture pools-ring-flat
