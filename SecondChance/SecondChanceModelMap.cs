@@ -67,7 +67,8 @@ namespace SecondChance
         private float _modelTop = float.NaN;
         private readonly List<(int Start, int Count, int Band)> _modelRuns = new List<(int, int, int)>();
         private readonly List<(int, int)> _modelWanted = new List<(int, int)>(), _modelGone = new List<(int, int)>();
-        private readonly Dictionary<ulong, Material[]> _modelMaterialSets = new Dictionary<ulong, Material[]>();
+        private readonly Dictionary<string, Material[]> _modelMaterialSets = new Dictionary<string, Material[]>();
+        private readonly System.Text.StringBuilder _modelKey = new System.Text.StringBuilder();
         private int[] _modelIdentity = new int[0];
         private readonly System.Diagnostics.Stopwatch _modelWatch = new System.Diagnostics.Stopwatch();
         private float _modelNextScan;
@@ -324,8 +325,12 @@ namespace SecondChance
             page.AppliedY = playerY; page.AppliedCut = cut;
             ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove);
             if (_modelRuns.Count == 0) { ShowPage(page, false); _minimapSceneVersion++; return; }
-            ulong key = (ulong)_modelRuns.Count;
-            foreach (var run in _modelRuns) key = key * 16 + (ulong)run.Band;
+            // Exact key, one char per run: the old 4 bits per run in a ulong
+            // overflowed past 15 runs, and pages then took another page's
+            // colours as whole 48m blocks (live v0.7.172).
+            _modelKey.Clear();
+            foreach (var run in _modelRuns) _modelKey.Append((char)('A' + run.Band));
+            string key = _modelKey.ToString();
             if (!_modelMaterialSets.TryGetValue(key, out var materials))
             {
                 materials = new Material[_modelRuns.Count];
