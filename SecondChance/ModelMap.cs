@@ -58,6 +58,7 @@ namespace SecondChance
         private int[] vertexCluster = new int[0];
         private double[] sums = new double[0];
         private int[] counts = new int[0];
+        private long[] nodes = new long[0];
 
         public void AddPart(float[] v, int vertexCount, int[] indices, int indexCount, float cluster)
         {
@@ -68,19 +69,32 @@ namespace SecondChance
                 for (int i = 0; i + 2 < indexCount; i += 3)
                 {
                     int a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
-                    Add(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2]);
+                    Add(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2], Facing(v, a, b, c, out _, out _, out _));
                 }
                 return;
             }
+            // Grid snapping (v0.7.155): a vertex moves to the nearest grid node
+            // across (x,z) and to its cluster's mean height. The ray-rebuilt
+            // ground is long thin strips whose edges end mid-way along their
+            // neighbours' (T-junctions); averaging corners per cube left thin
+            // gaps between rows (dark stripes on the map). Snapped, every
+            // edge of a row lies on the same grid line, so rows meet exactly
+            // when seen from above.
             clusterOf.Clear();
             if (vertexCluster.Length < vertexCount) vertexCluster = new int[Math.Max(vertexCount, vertexCluster.Length * 2)];
             int clusters = 0;
             float inv = 1f / cluster;
+            if (nodes.Length < vertexCount * 2) nodes = new long[Math.Max(vertexCount * 2, nodes.Length * 2)];
             for (int i = 0; i < vertexCount; i++)
             {
-                long x = (long)Math.Floor(v[i * 3] * inv) + (1 << 20), y = (long)Math.Floor(v[i * 3 + 1] * inv) + (1 << 20), z = (long)Math.Floor(v[i * 3 + 2] * inv) + (1 << 20);
+                long x = (long)Math.Round(v[i * 3] * inv) + (1 << 20), y = (long)Math.Floor(v[i * 3 + 1] * inv) + (1 << 20), z = (long)Math.Round(v[i * 3 + 2] * inv) + (1 << 20);
                 long key = (x << 42) | (y << 21) | z;
-                if (!clusterOf.TryGetValue(key, out int id)) { id = clusters++; clusterOf.Add(key, id); }
+                if (!clusterOf.TryGetValue(key, out int id))
+                {
+                    id = clusters++; clusterOf.Add(key, id);
+                    if (nodes.Length < clusters * 2) Array.Resize(ref nodes, nodes.Length * 2);
+                    nodes[id * 2] = x - (1 << 20); nodes[id * 2 + 1] = z - (1 << 20);
+                }
                 vertexCluster[i] = id;
             }
             if (sums.Length < clusters * 3) { sums = new double[Math.Max(clusters * 3, sums.Length * 2)]; counts = new int[sums.Length / 3]; }
@@ -88,24 +102,45 @@ namespace SecondChance
             for (int i = 0; i < vertexCount; i++)
             {
                 int id = vertexCluster[i];
-                sums[id * 3] += v[i * 3]; sums[id * 3 + 1] += v[i * 3 + 1]; sums[id * 3 + 2] += v[i * 3 + 2]; counts[id]++;
+                sums[id * 3 + 1] += v[i * 3 + 1]; counts[id]++;
             }
-            for (int id = 0; id < clusters; id++) { double n = counts[id]; sums[id * 3] /= n; sums[id * 3 + 1] /= n; sums[id * 3 + 2] /= n; }
+            for (int id = 0; id < clusters; id++) { sums[id * 3] = nodes[id * 2] * (double)cluster; sums[id * 3 + 1] /= counts[id]; sums[id * 3 + 2] = nodes[id * 2 + 1] * (double)cluster; }
             for (int i = 0; i + 2 < indexCount; i += 3)
             {
                 int a = vertexCluster[indices[i]], b = vertexCluster[indices[i + 1]], c = vertexCluster[indices[i + 2]];
                 if (a == b || b == c || a == c) { Collapsed++; continue; }
+                // Floor, wall or ceiling by the triangle as scanned: snapping
+                // can tip a wall until it faces down. One that snapping turned
+                // over is a fold, not a surface, and is dropped.
+                sbyte facing = Facing(v, indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3, out float ox, out float oy, out float oz);
+                double ux = sums[b * 3] - sums[a * 3], uy = sums[b * 3 + 1] - sums[a * 3 + 1], uz = sums[b * 3 + 2] - sums[a * 3 + 2];
+                double wx = sums[c * 3] - sums[a * 3], wy = sums[c * 3 + 1] - sums[a * 3 + 1], wz = sums[c * 3 + 2] - sums[a * 3 + 2];
+                double sx = uy * wz - uz * wy, sy = uz * wx - ux * wz, sz = ux * wy - uy * wx;
+                if (sx * ox + sy * oy + sz * oz <= 0) { Collapsed++; continue; }
                 Add((float)sums[a * 3], (float)sums[a * 3 + 1], (float)sums[a * 3 + 2],
                     (float)sums[b * 3], (float)sums[b * 3 + 1], (float)sums[b * 3 + 2],
-                    (float)sums[c * 3], (float)sums[c * 3 + 1], (float)sums[c * 3 + 2]);
+                    (float)sums[c * 3], (float)sums[c * 3 + 1], (float)sums[c * 3 + 2], facing);
             }
         }
 
-        private void Add(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz)
+        // 1 floor (faces up), -1 ceiling (faces down), 0 wall.
+        private static sbyte Facing(float[] v, int a, int b, int c, out float nx, out float ny, out float nz)
+        {
+            float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+            float wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+            nx = uy * wz - uz * wy; ny = uz * wx - ux * wz; nz = ux * wy - uy * wx;
+            float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            return l <= 0 ? (sbyte)0 : ny > 0.5f * l ? (sbyte)1 : ny < -0.5f * l ? (sbyte)-1 : (sbyte)0;
+        }
+        private sbyte[] facings = new sbyte[1024];
+
+        private void Add(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, sbyte facing = 0)
         {
             float nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
             if (nx * nx + ny * ny + nz * nz < 1e-10f) { Collapsed++; return; }
             if (tris.Length < (count + 1) * 9) Array.Resize(ref tris, tris.Length * 2);
+            if (facings.Length < count + 1) Array.Resize(ref facings, facings.Length * 2);
+            facings[count] = facing;
             int o = count * 9;
             tris[o] = ax; tris[o + 1] = ay; tris[o + 2] = az; tris[o + 3] = bx; tris[o + 4] = by; tris[o + 5] = bz; tris[o + 6] = cx; tris[o + 7] = cy; tris[o + 8] = cz;
             int x0 = CellOf(Math.Min(ax, Math.Min(bx, cx))), x1 = CellOf(Math.Max(ax, Math.Max(bx, cx)));
@@ -149,68 +184,133 @@ namespace SecondChance
             finished = new Dictionary<(int, int), int[]>(pages.Count);
             foreach (var pair in pages) finished[pair.Key] = pair.Value.ToArray();
             pages.Clear();
-            Array.Resize(ref tris, count * 9);
-            clusterOf.Clear(); vertexCluster = new int[0]; sums = new double[0]; counts = new int[0];
+            Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count);
+            BuildRoofGrid();
+            clusterOf.Clear(); vertexCluster = new int[0]; sums = new double[0]; counts = new int[0]; nodes = new long[0];
         }
 
         // ---- Pages ----
 
         // One page's flat-shaded triangles (three vertices each, normals per
-        // face), in slab order, plus where each slab starts.
+        // face), grouped open ground first, then roofs, each in slab order,
+        // plus where each slab starts.
         public sealed class Page
         {
             public readonly List<float> Vertices = new List<float>(), Normals = new List<float>();
             public readonly List<int> SlabValue = new List<int>(), SlabFirstTriangle = new List<int>();
-            public int TriangleCount;
-            // Scratch: unsorted pieces and their slabs.
+            public readonly List<bool> SlabRoof = new List<bool>();
+            public int TriangleCount, RoofTriangles;
+            public float MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+            // Scratch: unsorted pieces and their sort keys.
             internal readonly List<float> Pieces = new List<float>();
+            internal readonly List<sbyte> PieceFacing = new List<sbyte>();
             internal int[] Keys = new int[0], Order = new int[0];
-            public void Clear() { Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); TriangleCount = 0; Pieces.Clear(); }
+            public void Clear()
+            {
+                Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); SlabRoof.Clear(); Pieces.Clear(); PieceFacing.Clear();
+                TriangleCount = 0; RoofTriangles = 0;
+                MinX = MinY = MinZ = float.MaxValue; MaxX = MaxY = MaxZ = float.MinValue;
+            }
         }
         private readonly List<float> poly = new List<float>(), polyOut = new List<float>();
+        private readonly int[] cornerScratch = new int[PageCells * PageCells];
 
-        // Fills page (px,pz) with what lies over the cells include() accepts
-        // (the discovered ones; null = all), merged by slab.
+        // Known cells around a page: 6x6 bits, page cells plus a ring of
+        // neighbours, bit (z+1)*6+(x+1) for cell (x,z) of the page (-1..4).
+        public static int RingBit(int x, int z) => (z + 1) * 6 + (x + 1);
+        public static bool RingKnown(long known, int x, int z) => (known >> RingBit(x, z) & 1) != 0;
+
+        // Old form: include() says which cells are discovered (null = all).
         public void BuildPage(int px, int pz, Func<int, int, bool> include, Page page)
+        {
+            long known = 0;
+            for (int z = -1; z <= PageCells; z++)
+                for (int x = -1; x <= PageCells; x++)
+                    if (include == null || include(px * PageCells + x, pz * PageCells + z)) known |= 1L << RingBit(x, z);
+            BuildPage(px, pz, known, page);
+        }
+
+        // Fills page (px,pz) with what lies over its known cells. A known
+        // cell's outer corner (both side neighbours unknown) is cut along the
+        // diagonal between its edge midpoints, so the edge of the fog of war
+        // runs at 45 degrees instead of in 12m stairs.
+        public void BuildPage(int px, int pz, long known, Page page)
         {
             page.Clear();
             if (finished == null || !finished.TryGetValue((px, pz), out var list)) return;
             int mask = 0;
             for (int i = 0; i < PageCells * PageCells; i++)
-            {
-                int cx = px * PageCells + i % PageCells, cz = pz * PageCells + i / PageCells;
-                if (include == null || include(cx, cz)) mask |= 1 << i;
-            }
+                if (RingKnown(known, i % PageCells, i / PageCells)) mask |= 1 << i;
             if (mask == 0) return;
+            // Corner cuts per cell: 4 bits (corner sx + 2*sz).
+            var corners = cornerScratch; Array.Clear(corners, 0, corners.Length);
+            for (int i = 0; i < PageCells * PageCells; i++)
+            {
+                if ((mask & 1 << i) == 0) continue;
+                int x = i % PageCells, z = i / PageCells, c = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    int sx = k & 1, sz = k >> 1;
+                    int nx = x + (sx == 1 ? 1 : -1), nz = z + (sz == 1 ? 1 : -1);
+                    if (!RingKnown(known, nx, z) && !RingKnown(known, x, nz)) c |= 1 << k;
+                }
+                corners[i] = c;
+            }
             foreach (int entry in list)
             {
                 if (entry >= 0)
                 {
                     int o = entry * 9;
-                    int cx = CellOf((tris[o] + tris[o + 3] + tris[o + 6]) / 3f), cz = CellOf((tris[o + 2] + tris[o + 5] + tris[o + 8]) / 3f);
+                    float mx = (tris[o] + tris[o + 3] + tris[o + 6]) / 3f, mz = (tris[o + 2] + tris[o + 5] + tris[o + 8]) / 3f;
+                    int cx = CellOf(mx), cz = CellOf(mz);
                     int bit = (cz - pz * PageCells) * PageCells + (cx - px * PageCells);
                     if (bit < 0 || bit >= 16 || (mask & 1 << bit) == 0) continue;
+                    if (corners[bit] != 0 && InCutCorner(corners[bit], cx, cz, mx, mz)) continue;
                     for (int k = 0; k < 9; k++) page.Pieces.Add(tris[o + k]);
+                    page.PieceFacing.Add(facings[entry]);
                 }
-                else ClipBig(~entry, px, pz, mask, page.Pieces);
+                else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing);
             }
-            // Sort the pieces by slab.
             int n = page.Pieces.Count / 9;
+            if (n == 0) return;
             if (page.Keys.Length < n) { page.Keys = new int[Math.Max(n, page.Keys.Length * 2)]; page.Order = new int[page.Keys.Length]; }
+            ClassifyRoofs(page.Pieces, n, page.Keys);
+            // Sort: open ground first, then roofs; by slab inside each group.
             for (int t = 0; t < n; t++)
             {
-                page.Keys[t] = Slab((page.Pieces[t * 9 + 1] + page.Pieces[t * 9 + 4] + page.Pieces[t * 9 + 7]) / 3f);
+                int slab = Slab((page.Pieces[t * 9 + 1] + page.Pieces[t * 9 + 4] + page.Pieces[t * 9 + 7]) / 3f);
+                slab = Math.Max(-(1 << 28), Math.Min((1 << 28) - 1, slab));
+                page.Keys[t] = (page.Keys[t] << 29) + slab + (1 << 28);
                 page.Order[t] = t;
             }
             Array.Sort(page.Keys, page.Order, 0, n);
             for (int t = 0; t < n; t++)
             {
-                if (t == 0 || page.Keys[t] != page.Keys[t - 1]) { page.SlabValue.Add(page.Keys[t]); page.SlabFirstTriangle.Add(page.TriangleCount); }
+                if (t == 0 || page.Keys[t] != page.Keys[t - 1])
+                {
+                    bool roof = page.Keys[t] >> 29 != 0;
+                    page.SlabValue.Add((page.Keys[t] & ((1 << 29) - 1)) - (1 << 28));
+                    page.SlabRoof.Add(roof);
+                    page.SlabFirstTriangle.Add(page.TriangleCount);
+                }
+                if (page.Keys[t] >> 29 != 0) page.RoofTriangles++;
                 Append(page.Pieces, page.Order[t] * 9, page);
             }
         }
+        // True when (x,z) lies in a cut-off corner of cell (cx,cz).
+        private static bool InCutCorner(int cornerBits, int cx, int cz, float x, float z)
+        {
+            float u = (x - cx * CellSize) / CellSize, w = (z - cz * CellSize) / CellSize;
+            for (int k = 0; k < 4; k++)
+            {
+                if ((cornerBits & 1 << k) == 0) continue;
+                float du = (k & 1) == 1 ? 1 - u : u, dw = (k >> 1) == 1 ? 1 - w : w;
+                if (du + dw < 0.5f) return true;
+            }
+            return false;
+        }
         // A big triangle clipped to each accepted cell of the page it overlaps.
-        private void ClipBig(int index, int px, int pz, int mask, List<float> output)
+        private void ClipBig(int index, int px, int pz, int mask, int[] corners, List<float> output, List<sbyte> outputFacing)
         {
             int o = index * 9;
             float minX = Math.Min(tris[o], Math.Min(tris[o + 3], tris[o + 6])), maxX = Math.Max(tris[o], Math.Max(tris[o + 3], tris[o + 6]));
@@ -223,25 +323,34 @@ namespace SecondChance
                 if (maxX <= x0 || minX >= x1 || maxZ <= z0 || minZ >= z1) continue;
                 poly.Clear();
                 for (int k = 0; k < 9; k++) poly.Add(tris[o + k]);
-                Clip(0, x0, 1); Clip(0, x1, -1); Clip(2, z0, 1); Clip(2, z1, -1);
+                Clip(1, 0, x0); Clip(-1, 0, -x1); Clip(0, 1, z0); Clip(0, -1, -z1);
+                for (int k = 0; k < 4; k++)
+                {
+                    if ((corners[i] & 1 << k) == 0) continue;
+                    // Keep du+dw >= 0.5 (cell units) for this corner.
+                    float a = (k & 1) == 1 ? -1 : 1, b = (k >> 1) == 1 ? -1 : 1;
+                    float cxEdge = (k & 1) == 1 ? x1 : x0, czEdge = (k >> 1) == 1 ? z1 : z0;
+                    Clip(a, b, a * cxEdge + b * czEdge + 0.5f * CellSize);
+                }
                 int m = poly.Count / 3;
                 for (int k = 1; k + 1 < m; k++)
                 {
                     output.Add(poly[0]); output.Add(poly[1]); output.Add(poly[2]);
                     output.Add(poly[k * 3]); output.Add(poly[k * 3 + 1]); output.Add(poly[k * 3 + 2]);
                     output.Add(poly[k * 3 + 3]); output.Add(poly[k * 3 + 4]); output.Add(poly[k * 3 + 5]);
+                    outputFacing.Add(facings[index]);
                 }
             }
         }
-        // Keeps the part of poly where sign*(p[axis]-plane) >= 0.
-        private void Clip(int axis, float plane, int sign)
+        // Keeps the part of poly where a*x + b*z >= d.
+        private void Clip(float a, float b, float d)
         {
             int n = poly.Count / 3; if (n == 0) return;
             polyOut.Clear();
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n;
-                float di = sign * (poly[i * 3 + axis] - plane), dj = sign * (poly[j * 3 + axis] - plane);
+                float di = a * poly[i * 3] + b * poly[i * 3 + 2] - d, dj = a * poly[j * 3] + b * poly[j * 3 + 2] - d;
                 if (di >= 0) { polyOut.Add(poly[i * 3]); polyOut.Add(poly[i * 3 + 1]); polyOut.Add(poly[i * 3 + 2]); }
                 if ((di >= 0) != (dj >= 0))
                 {
@@ -258,27 +367,179 @@ namespace SecondChance
             float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz); if (l > 0) { nx /= l; ny /= l; nz /= l; }
             for (int i = 0; i < 9; i++) page.Vertices.Add(t[o + i]);
-            for (int i = 0; i < 3; i++) { page.Normals.Add(nx); page.Normals.Add(ny); page.Normals.Add(nz); }
+            for (int i = 0; i < 3; i++)
+            {
+                page.Normals.Add(nx); page.Normals.Add(ny); page.Normals.Add(nz);
+                float x = t[o + i * 3], y = t[o + i * 3 + 1], z = t[o + i * 3 + 2];
+                if (x < page.MinX) page.MinX = x; if (x > page.MaxX) page.MaxX = x;
+                if (y < page.MinY) page.MinY = y; if (y > page.MaxY) page.MaxY = y;
+                if (z < page.MinZ) page.MinZ = z; if (z > page.MaxZ) page.MaxZ = z;
+            }
             page.TriangleCount++;
         }
 
+        // ---- Roofs ----
+        // Only roofs are cut away above the survivor: a surface with a
+        // ceiling at or below it that has walkable room under it (canopies,
+        // overhangs, bridges, cave roofs, upper floors). Hills and rocks have
+        // no ceiling under them and keep their tops; cutting those left
+        // hollow shells that the map cannot draw (their insides face away).
+        // The roof map is one grid over the whole stage, made once at load:
+        // per column, the lowest ceiling with room under it, spread a few
+        // columns sideways (ray-rebuilt ceilings are patchy).
+        public const float RoofRoom = 2.5f, RoofReach = 200f;
+        public const int RoofSpread = 3, RoofMaxColumns = 6000000;
+        private float roofX0, roofZ0, roofColumn = 1f;
+        private int roofW, roofH;
+        private float[] roofGrid;
+        public float RoofColumnSize => roofColumn;
+
+        private void BuildRoofGrid()
+        {
+            roofGrid = null;
+            if (count == 0) return;
+            float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+            for (int i = 0; i < count * 9; i += 3)
+            {
+                minX = Math.Min(minX, tris[i]); maxX = Math.Max(maxX, tris[i]);
+                minZ = Math.Min(minZ, tris[i + 2]); maxZ = Math.Max(maxZ, tris[i + 2]);
+            }
+            roofColumn = 1f;
+            while ((double)(maxX - minX) / roofColumn * ((maxZ - minZ) / roofColumn) > RoofMaxColumns) roofColumn *= 2;
+            roofX0 = minX; roofZ0 = minZ;
+            roofW = (int)Math.Floor((maxX - minX) / roofColumn) + 1; roofH = (int)Math.Floor((maxZ - minZ) / roofColumn) + 1;
+            // Floor heights per column, in column order (two passes: count, fill).
+            int cells = roofW * roofH;
+            var start = new int[cells + 1];
+            for (int t = 0; t < count; t++) if (facings[t] > 0) Rasterize(t, (col, y) => start[col + 1]++);
+            for (int c = 0; c < cells; c++) start[c + 1] += start[c];
+            var floorsY = new float[start[cells]];
+            var next = new int[cells];
+            Array.Copy(start, next, cells);
+            for (int t = 0; t < count; t++) if (facings[t] > 0) Rasterize(t, (col, y) => floorsY[next[col]++] = y);
+            next = null;
+            var lowest = new float[cells];
+            for (int c = 0; c < cells; c++) lowest[c] = float.PositiveInfinity;
+            for (int t = 0; t < count; t++)
+            {
+                if (facings[t] >= 0) continue;
+                Rasterize(t, (col, c) =>
+                {
+                    if (c >= lowest[col]) return;
+                    for (int k = start[col]; k < start[col + 1]; k++)
+                    {
+                        float gap = c - floorsY[k];
+                        if (gap >= RoofRoom && gap <= RoofReach) { lowest[col] = c; return; }
+                    }
+                });
+            }
+            floorsY = null; start = null;
+            int spread = Math.Max(1, (int)Math.Round(RoofSpread / roofColumn));
+            var row = new float[cells];
+            for (int z = 0; z < roofH; z++)
+            {
+                int o = z * roofW;
+                for (int x = 0; x < roofW; x++)
+                {
+                    float m = float.PositiveInfinity;
+                    for (int k = Math.Max(0, x - spread); k <= Math.Min(roofW - 1, x + spread); k++) m = Math.Min(m, lowest[o + k]);
+                    row[o + x] = m;
+                }
+            }
+            for (int z = 0; z < roofH; z++)
+                for (int x = 0; x < roofW; x++)
+                {
+                    float m = float.PositiveInfinity;
+                    for (int k = Math.Max(0, z - spread); k <= Math.Min(roofH - 1, z + spread); k++) m = Math.Min(m, row[k * roofW + x]);
+                    lowest[z * roofW + x] = m;
+                }
+            roofGrid = lowest;
+        }
+        // Calls visit(column, height) for each column centre a stored triangle
+        // covers (or its middle when it covers none).
+        private void Rasterize(int t, Action<int, float> visit)
+        {
+            int o = t * 9;
+            float ax = (tris[o] - roofX0) / roofColumn, ay = tris[o + 1], az = (tris[o + 2] - roofZ0) / roofColumn;
+            float bx = (tris[o + 3] - roofX0) / roofColumn, by = tris[o + 4], bz = (tris[o + 5] - roofZ0) / roofColumn;
+            float cx = (tris[o + 6] - roofX0) / roofColumn, cy = tris[o + 7], cz = (tris[o + 8] - roofZ0) / roofColumn;
+            float area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+            int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(roofW - 1, (int)Math.Floor(Math.Max(ax, Math.Max(bx, cx))));
+            int z0 = Math.Max(0, (int)Math.Floor(Math.Min(az, Math.Min(bz, cz)))), z1 = Math.Min(roofH - 1, (int)Math.Floor(Math.Max(az, Math.Max(bz, cz))));
+            bool any = false;
+            if (Math.Abs(area) > 1e-6f)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float qx = x + 0.5f, qz = z + 0.5f;
+                        float w0 = ((bx - qx) * (cz - qz) - (bz - qz) * (cx - qx)) / area;
+                        float w1 = ((cx - qx) * (az - qz) - (cz - qz) * (ax - qx)) / area;
+                        float w2 = 1 - w0 - w1;
+                        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                        visit(z * roofW + x, w0 * ay + w1 * by + w2 * cy);
+                        any = true;
+                    }
+            if (!any)
+            {
+                int mx = (int)Math.Floor((ax + bx + cx) / 3f), mz = (int)Math.Floor((az + bz + cz) / 3f);
+                if (mx >= 0 && mz >= 0 && mx < roofW && mz < roofH) visit(mz * roofW + mx, (ay + by + cy) / 3f);
+            }
+        }
+        // Lowest ceiling with room under it at (x,z); +infinity if none.
+        public float RoofBase(float x, float z)
+        {
+            if (roofGrid == null) return float.PositiveInfinity;
+            int cx = (int)Math.Floor((x - roofX0) / roofColumn), cz = (int)Math.Floor((z - roofZ0) / roofColumn);
+            return cx < 0 || cz < 0 || cx >= roofW || cz >= roofH ? float.PositiveInfinity : roofGrid[cz * roofW + cx];
+        }
+
+        // keys[t] = 1 for a roof piece, 0 otherwise.
+        private void ClassifyRoofs(List<float> p, int n, int[] keys)
+        {
+            for (int t = 0; t < n; t++)
+            {
+                int o = t * 9;
+                Normal(p, o, out float nx, out float ny, out float nz);
+                float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
+                // Walls are judged a little inside their solid.
+                float h = (float)Math.Sqrt(nx * nx + nz * nz), sx = 0, sz = 0;
+                if (h > 0.3f) { sx = -nx / h * 0.5f; sz = -nz / h * 0.5f; }
+                // Middle and corners (a fifth of the way in): a roof if any is.
+                int roof = 0;
+                for (int k = -1; k < 3 && roof == 0; k++)
+                {
+                    float x = mx, y = my, z = mz;
+                    if (k >= 0) { x = p[o + k * 3] * 0.8f + mx * 0.2f; y = p[o + k * 3 + 1] * 0.8f + my * 0.2f; z = p[o + k * 3 + 2] * 0.8f + mz * 0.2f; }
+                    if (y >= RoofBase(x + sx, z + sz) - 0.25f) roof = 1;
+                }
+                keys[t] = roof;
+            }
+        }
+        private static void Normal(List<float> t, int o, out float nx, out float ny, out float nz)
+        {
+            float ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
+            float vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
+            nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx;
+            float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz); if (l > 0) { nx /= l; ny /= l; nz /= l; }
+        }
+
         // Index ranges to draw and their height band (MapElevation.Band) for a
-        // survivor at playerY. Slabs whose middle is more than cutAbove over
-        // them are left out (cave roofs, canopies); consecutive slabs of one
-        // band are one range. Start and Count are in indices (3 per triangle).
+        // survivor at playerY. Roof slabs whose middle is more than cutAbove
+        // over them are left out; open ground always shows. Neighbouring
+        // ranges of one band are merged. Start and Count are in indices.
         public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs) =>
-            Runs(page.SlabValue, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs);
-        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs)
+            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs);
+        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs)
         {
             runs.Clear();
             int n = slabValue.Count;
             for (int s = 0; s < n; s++)
             {
                 float rel = (slabValue[s] + 0.5f) * SlabHeight - playerY;
-                if (rel > cutAbove) break;
+                if (slabRoof[s] && rel > cutAbove) continue;
                 int band = MapElevation.Band(rel);
                 int first = slabFirstTriangle[s], end = s + 1 < n ? slabFirstTriangle[s + 1] : triangleCount;
-                if (runs.Count > 0 && runs[runs.Count - 1].Band == band)
+                if (runs.Count > 0 && runs[runs.Count - 1].Band == band && runs[runs.Count - 1].Start + runs[runs.Count - 1].Count == first * 3)
                 {
                     var last = runs[runs.Count - 1];
                     runs[runs.Count - 1] = (last.Start, last.Count + (end - first) * 3, band);

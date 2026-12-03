@@ -10,6 +10,67 @@ static class Program
     static int passed, failed;
     static void Check(bool ok, string what) { if (ok) passed++; else { failed++; Console.WriteLine("FAIL " + what); } }
 
+    static void MapRender(ModelMap map, float px, float py, float pz, float half, float cut, string outPath)
+    {
+        const int N = 512;
+        int dbgX = int.Parse(Environment.GetEnvironmentVariable("MAPDBG_X") ?? "-1"), dbgZ = int.Parse(Environment.GetEnvironmentVariable("MAPDBG_Z") ?? "-1");
+        float scale = N / (2 * half);
+        var top = new float[N * N]; var color = new int[N * N];
+        for (int i = 0; i < top.Length; i++) top[i] = float.NegativeInfinity;
+        var page = new ModelMap.Page();
+        int[] bandRgb = { 0x0a1a5a, 0x10307a, 0x17459a, 0x1e5fb8, 0x2a7fd0, 0x3aa6e0, 0x40c8e8, 0x8a8a96, 0x9a9aa8, 0xb0b0bc, 0xc8c8d0, 0xe0e0e6, 0xffffff };
+        int p0x = (int)Math.Floor((px - half) / ModelMap.PageSize), p1x = (int)Math.Floor((px + half) / ModelMap.PageSize);
+        int p0z = (int)Math.Floor((pz - half) / ModelMap.PageSize), p1z = (int)Math.Floor((pz + half) / ModelMap.PageSize);
+        for (int qx = p0x; qx <= p1x; qx++)
+            for (int qz = p0z; qz <= p1z; qz++)
+            {
+                map.BuildPage(qx, qz, null, page);
+                var v = page.Vertices; var nrm = page.Normals;
+                var runs = new List<(int Start, int Count, int Band)>();
+                ModelMap.Runs(page, py, cut, runs);
+                foreach (var run in runs)
+                for (int t = run.Start / 3; t < (run.Start + run.Count) / 3; t++)
+                {
+                    int o = t * 9;
+                    float ny = nrm[o + 1];
+                    int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
+                    if (ny < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
+                    int rgb = ny < 0 ? 0xff00ff : Shade(bandRgb[band], 0.45f + 0.55f * Math.Abs(ny));
+                    // Screen: x right, z up.
+                    float ax = (v[o] - px + half) * scale, az = (half - (v[o + 2] - pz)) * scale;
+                    float bx = (v[o + 3] - px + half) * scale, bz = (half - (v[o + 5] - pz)) * scale;
+                    float cx = (v[o + 6] - px + half) * scale, cz = (half - (v[o + 8] - pz)) * scale;
+                    int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(ax, Math.Max(bx, cx))));
+                    int z0 = Math.Max(0, (int)Math.Floor(Math.Min(az, Math.Min(bz, cz)))), z1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(az, Math.Max(bz, cz))));
+                    float area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+                    if (Math.Abs(area) < 1e-6f) continue;
+                    for (int sz = z0; sz <= z1; sz++)
+                        for (int sx = x0; sx <= x1; sx++)
+                        {
+                            float qx2 = sx + 0.5f, qz2 = sz + 0.5f;
+                            float w0 = ((bx - qx2) * (cz - qz2) - (bz - qz2) * (cx - qx2)) / area;
+                            float w1 = ((cx - qx2) * (az - qz2) - (cz - qz2) * (ax - qx2)) / area;
+                            float w2 = 1 - w0 - w1;
+                            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                            float y = w0 * v[o + 1] + w1 * v[o + 4] + w2 * v[o + 7];
+                            int idx = sz * N + sx;
+                            if (y > top[idx]) { top[idx] = y; color[idx] = rgb; if (sx == dbgX && sz == dbgZ) Console.WriteLine("dbg y " + y.ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz + " v " + v[o] + "," + v[o + 1] + "," + v[o + 2] + " / " + v[o + 3] + "," + v[o + 4] + "," + v[o + 5] + " / " + v[o + 6] + "," + v[o + 7] + "," + v[o + 8]); }
+                        }
+                }
+            }
+        // Survivor marker.
+        int mx = N / 2, mz = N / 2;
+        for (int d = -4; d <= 4; d++) { color[mz * N + mx + d] = 0xff4040; color[(mz + d) * N + mx] = 0xff4040; }
+        using var f = File.Create(outPath); using var w = new BinaryWriter(f);
+        int rowBytes = N * 3, size = 54 + rowBytes * N;
+        w.Write((byte)'B'); w.Write((byte)'M'); w.Write(size); w.Write(0); w.Write(54); w.Write(40); w.Write(N); w.Write(N);
+        w.Write((short)1); w.Write((short)24); w.Write(0); w.Write(rowBytes * N); w.Write(2835); w.Write(2835); w.Write(0); w.Write(0);
+        for (int row = N - 1; row >= 0; row--)
+            for (int x = 0; x < N; x++) { int c = color[row * N + x]; w.Write((byte)(c & 255)); w.Write((byte)(c >> 8 & 255)); w.Write((byte)(c >> 16 & 255)); }
+        Console.WriteLine("wrote " + outPath);
+    }
+    static int Shade(int rgb, float k) => (int)Math.Min(255, (rgb >> 16 & 255) * k) << 16 | (int)Math.Min(255, (rgb >> 8 & 255) * k) << 8 | (int)Math.Min(255, (rgb & 255) * k);
+
     // Rows of hits from a surface function; null = no hit.
     static LayeredProbe Probe(int n, float spacing, Func<float, float, IEnumerable<LayeredProbe.Hit>> hits)
     {
@@ -78,6 +139,62 @@ static class Program
                     watch.ElapsedMilliseconds + "ms, " + ((after - before) / 1048576.0).ToString("F1") + " MB held");
                 GC.KeepAlive(map);
             }
+            return 0;
+        }
+        if (args.Length >= 4 && args[0] == "--pagecolumn")
+        {
+            var map = ModelMap.Load(args[1]);
+            float qx = float.Parse(args[2]), qz = float.Parse(args[3]);
+            var page = new ModelMap.Page();
+            map.BuildPage((int)Math.Floor(qx / ModelMap.PageSize), (int)Math.Floor(qz / ModelMap.PageSize), null, page);
+            var v = page.Vertices;
+            for (int t = 0; t < page.TriangleCount; t++)
+            {
+                int o = t * 9;
+                float area = (v[o + 3] - v[o]) * (v[o + 8] - v[o + 2]) - (v[o + 5] - v[o + 2]) * (v[o + 6] - v[o]);
+                if (Math.Abs(area) < 1e-9f) continue;
+                float w0 = ((v[o + 3] - qx) * (v[o + 8] - qz) - (v[o + 5] - qz) * (v[o + 6] - qx)) / area;
+                float w1 = ((v[o + 6] - qx) * (v[o + 2] - qz) - (v[o + 8] - qz) * (v[o] - qx)) / area;
+                if (w0 < 0 || w1 < 0 || 1 - w0 - w1 < 0) continue;
+                int s = 0; while (s + 1 < page.SlabFirstTriangle.Count && page.SlabFirstTriangle[s + 1] <= t) s++;
+                Console.WriteLine("y " + (w0 * v[o + 1] + w1 * v[o + 4] + (1 - w0 - w1) * v[o + 7]).ToString("F1") + " ny " + page.Normals[o + 1].ToString("F2") + " slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
+            }
+            Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles);
+            return 0;
+        }
+        if (args.Length >= 4 && args[0] == "--column")
+        {
+            // Every model surface over one (x,z) point: part, height, facing.
+            float qx = float.Parse(args[2]), qz = float.Parse(args[3]);
+            StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) =>
+            {
+                for (int i = 0; i + 2 < ni; i += 3)
+                {
+                    int a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+                    float area = (v[b] - v[a]) * (v[c + 2] - v[a + 2]) - (v[b + 2] - v[a + 2]) * (v[c] - v[a]);
+                    if (Math.Abs(area) < 1e-9f) continue;
+                    float w0 = ((v[b] - qx) * (v[c + 2] - qz) - (v[b + 2] - qz) * (v[c] - qx)) / area;
+                    float w1 = ((v[c] - qx) * (v[a + 2] - qz) - (v[c + 2] - qz) * (v[a] - qx)) / area;
+                    float w2 = 1 - w0 - w1;
+                    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                    float y = w0 * v[a + 1] + w1 * v[b + 1] + w2 * v[c + 1];
+                    float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+                    float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+                    float l = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+                    Console.WriteLine(y.ToString("F1") + " ny " + (ny / l).ToString("F2") + " " + k + " " + name);
+                }
+            });
+            return 0;
+        }
+        if (args.Length >= 7 && args[0] == "--maprender")
+        {
+            // Top-down picture of what the model map would draw around a spot
+            // (all cells known): band colours, shaded by slope; magenta = the
+            // top surface faces down (culled in game, shows as a hole); black = nothing.
+            var map = ModelMap.Load(args[1]);
+            float px = float.Parse(args[2]), py = float.Parse(args[3]), pz = float.Parse(args[4]), half = float.Parse(args[5]);
+            float cut = args.Length > 7 ? float.Parse(args[7]) : 12f;
+            MapRender(map, px, py, pz, half, cut, args[6]);
             return 0;
         }
         if (args.Length > 0)
@@ -204,7 +321,7 @@ static class Program
             map.Finish();
             Check(map.SourceTriangles == 4608, "source triangles " + map.SourceTriangles);
             Check(map.Triangles > 1000 && map.Triangles < 1600, "clustered to about a quarter (" + map.Triangles + ")");
-            Check(map.PageCount == 1 && map.OccupiedCells(0, 0) == (1 | 2 | 16 | 32), "one page, four cells (" + map.PageCount + ", " + map.OccupiedCells(0, 0) + ")");
+            Check(map.PageCount == 1 && (map.OccupiedCells(0, 0) & (1 | 2 | 16 | 32)) == (1 | 2 | 16 | 32), "one page, four cells (" + map.PageCount + ", " + map.OccupiedCells(0, 0) + ")");
             var page = new ModelMap.Page();
             map.BuildPage(0, 0, null, page);
             var m1 = Measure(page);
@@ -212,7 +329,7 @@ static class Program
             Check(m1.down == 0, "winding kept " + m1.down);
             map.BuildPage(0, 0, (x, z) => x == 0 && z == 0, page);
             var m2 = Measure(page);
-            Check(m2.area > 100 && m2.area < 190 && page.TriangleCount < map.Triangles / 2, "one discovered cell " + m2.area);
+            Check(m2.area > 60 && m2.area < 100 && page.TriangleCount < map.Triangles / 2, "one discovered cell, corners cut " + m2.area); // 144 - 4 x 18
             // A big triangle (30m legs) is clipped to the discovered cells only.
             var big = new ModelMap(0f, 0f);
             big.AddPart(new float[] { 0, 0, 0, 0, 0, 30, 30, 0, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
@@ -223,10 +340,16 @@ static class Program
             Check(Math.Abs(b1.area - 450) < 1e-2 && b1.down == 0, "clipped pieces cover it (" + b1.area + ")");
             big.BuildPage(0, 0, (x, z) => x == 1 && z == 0, page); // cell x 12..24, z 0..12: 12x12 minus a corner triangle (6x6/2... legs from x+z<=30)
             var b2 = Measure(page);
-            Check(Math.Abs(b2.area - (144 - 18)) < 1e-2, "clipped to one cell (" + b2.area + ")");
+            Check(Math.Abs(b2.area - (144 - 4 * 18)) < 1e-2, "clipped to one cell, fog corners cut (" + b2.area + ")");
             float maxX = 0, minX = 99;
             for (int o = 0; o < page.Vertices.Count; o += 3) { maxX = Math.Max(maxX, page.Vertices[o]); minX = Math.Min(minX, page.Vertices[o]); }
             Check(minX >= 12 - 1e-4 && maxX <= 24 + 1e-4, "pieces inside the cell " + minX + ".." + maxX);
+            // With the cell below known (z=-1), only its two far corners are
+            // cut (one of them is the triangle's own hypotenuse).
+            long ringOnly = (1L << 36) - 1;
+            for (int z = 0; z < ModelMap.PageCells; z++) for (int x = 0; x < ModelMap.PageCells; x++) if (!(x == 1 && z == 0)) ringOnly &= ~(1L << ModelMap.RingBit(x, z));
+            big.BuildPage(0, 0, ringOnly, page);
+            Check(Math.Abs(Measure(page).area - (144 - 2 * 18)) < 1e-2, "known neighbour keeps its corners (" + Measure(page).area + ")");
             // A huge quad (kill plane) spanning many pages is filed under each.
             var huge = new ModelMap(0f, 0f);
             huge.AddPart(new float[] { -500, 0, -500, -500, 0, 500, 500, 0, -500 }, 3, new[] { 0, 1, 2 }, 3, 0f);
@@ -241,12 +364,29 @@ static class Program
             Check(page.TriangleCount == 3 && page.SlabValue.Count == 3 && page.SlabValue[0] == 0 && page.SlabValue[2] == 40 && page.Vertices[1] == 0 && page.Vertices[19] == 40, "page in slab order");
             Check(page.Normals[1] > 0.99f, "page normal up");
             var runs = new List<(int Start, int Count, int Band)>();
-            ModelMap.Runs(page, 9f, 12f, runs); // floor 40 is 31m above: cut
-            Check(runs.Count == 2 && runs[0] == (0, 3, MapElevation.Band(0.5f - 9f)) && runs[1] == (3, 3, MapElevation.Band(10.5f - 9f)), "runs with cut " + string.Join(",", runs));
+            ModelMap.Runs(page, 9f, 12f, runs); // floor 40 has nothing under it: a hilltop, kept
+            Check(runs.Count == 3 && runs[2].Start == 6 && page.RoofTriangles == 0, "hilltops are not cut " + string.Join(",", runs));
             ModelMap.Runs(page, 9f, 100f, runs);
             Check(runs.Count == 3 && runs[2].Start == 6, "runs without cut");
             ModelMap.Runs(page, 2f, 100f, runs); // 0 and 10 differ by band (-1.5 and +8.5)
             Check(runs.Count == 3 && runs[0].Band != runs[1].Band, "three bands");
+            // A canopy: floor at 0, its underside (facing down) at 5 and top
+            // at 6; a hilltop at 40 elsewhere with nothing under it.
+            var roof = new ModelMap(0f, 0f);
+            roof.AddPart(new float[] { 1, 0, 1, 1, 0, 5, 5, 0, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            roof.AddPart(new float[] { 1, 5, 1, 1, 5, 5, 5, 5, 1 }, 3, new[] { 0, 2, 1 }, 3, 0f);
+            roof.AddPart(new float[] { 1, 6, 1, 1, 6, 5, 5, 6, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            roof.AddPart(new float[] { 31, 40, 1, 31, 40, 5, 35, 40, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            roof.Finish();
+            Check(roof.RoofBase(2, 2) == 5f && float.IsPositiveInfinity(roof.RoofBase(33, 2)), "roof map (" + roof.RoofBase(2, 2) + ", " + roof.RoofBase(33, 2) + ")");
+            roof.BuildPage(0, 0, null, page);
+            Check(page.TriangleCount == 4 && page.RoofTriangles == 2, "canopy found as roof (" + page.RoofTriangles + ")");
+            ModelMap.Runs(page, 0f, 3f, runs);
+            int shown = 0; foreach (var run in runs) shown += run.Count;
+            Check(shown == 6 && runs[0].Start == 0, "canopy cut, floor and hilltop kept " + string.Join(",", runs));
+            ModelMap.Runs(page, 5.5f, 3f, runs);
+            shown = 0; foreach (var run in runs) shown += run.Count;
+            Check(shown == 12, "canopy shown when standing on it " + string.Join(",", runs));
             stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
         }

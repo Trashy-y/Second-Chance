@@ -16,7 +16,10 @@ namespace SecondChance
     // live collider scan. The model is prepared on a worker thread (ModelMap),
     // then drawn in 48m pages over the discovered cells only (the fog of war
     // is unchanged), coloured by height relative to the survivor with the
-    // map's own band materials, and cut away above them (canopies, cave roofs).
+    // map's own band materials, and with roofs above them cut away (canopies,
+    // cave roofs). v0.7.155: pages are built on a worker thread, vertices are
+    // grid-snapped (no stripes), only roofs are cut (no hollow hills) and the
+    // fog edge is cut at 45 degrees.
     // Until the model is ready, or on a stage without one, the Grid map runs.
     public sealed partial class SecondChancePlugin
     {
@@ -33,14 +36,30 @@ namespace SecondChance
         private sealed class ModelMapPage
         {
             public GameObject Object; public Mesh Mesh; public MeshRenderer Renderer;
-            public int Mask = -1; public int Triangles;
+            public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
+            public bool[] SlabRoof = new bool[0];
             public float AppliedY = float.NaN, AppliedCut = float.NaN;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
         private readonly ModelMap.Page _modelPageScratch = new ModelMap.Page();
-        private readonly List<Vector3> _modelVertices = new List<Vector3>(), _modelNormals = new List<Vector3>();
-        private readonly List<Vector2> _modelUVs = new List<Vector2>();
+        // One page is built at a time on a worker thread (ModelMap's scratch
+        // is not shared between threads); the main thread only uploads it.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct ModelVertex { public Vector3 Position, Normal; public Vector2 UV; }
+        private static readonly VertexAttributeDescriptor[] ModelVertexLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+        };
+        private sealed class ModelPageJob
+        {
+            public ModelMap Map; public int Px, Pz; public long Known; public Task Task;
+            public ModelVertex[] Vertices = new ModelVertex[0];
+        }
+        private ModelPageJob _modelJob;
+        private ModelVertex[] _modelVertexPool = new ModelVertex[0];
         private readonly List<(int Start, int Count, int Band)> _modelRuns = new List<(int, int, int)>();
         private readonly List<(int, int)> _modelWanted = new List<(int, int)>(), _modelGone = new List<(int, int)>();
         private readonly Dictionary<ulong, Material[]> _modelMaterialSets = new Dictionary<ulong, Material[]>();
@@ -57,7 +76,7 @@ namespace SecondChance
                 "Draw the stage's 3D model when the model scan has saved one for it (BepInEx/cache/SecondChance/Models). Otherwise the map is built from the stage as you play (Style).");
             _minimapStageModels.SettingChanged += (_, __) => { _minimapMeshDirty = true; _minimapSceneVersion++; };
             _minimapModelCutAbove = Config.Bind("Minimap", "ModelCutAbove", 12f,
-                new ConfigDescription("Stage model map: terrain more than this many metres above you is cut away so you can see where you are.",
+                new ConfigDescription("Stage model map: roofs (canopies, overhangs, bridges, upper floors) more than this many metres above you are cut away so you can see where you are. Hills and rocks keep their tops.",
                     new AcceptableValueRange<float>(2f, 400f)));
         }
 
@@ -145,7 +164,8 @@ namespace SecondChance
                         float dx = Mathf.Max(0f, Mathf.Max(px * ModelMap.PageSize - player.x, player.x - (px + 1) * ModelMap.PageSize));
                         float dz = Mathf.Max(0f, Mathf.Max(pz * ModelMap.PageSize - player.z, player.z - (pz + 1) * ModelMap.PageSize));
                         if (dx * dx + dz * dz > radius * radius) continue;
-                        int mask = KnownMask(px, pz);
+                        long mask = KnownMask(px, pz);
+                        if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
                         if (page == null ? mask != 0 : page.Mask != mask) _modelWanted.Add((px, pz));
                         else if (page != null && !page.Object.activeSelf) { page.Object.SetActive(true); _minimapSceneVersion++; }
@@ -162,12 +182,13 @@ namespace SecondChance
                 }
                 foreach (var key in _modelGone) { DestroyModelPage(_modelPages[key]); _modelPages.Remove(key); }
             }
-            // Build pages within the slice budget (more after a stage load).
-            double budget = _minimapCatchUpBuilds > 0 || _modelPages.Count == 0 ? MinimapCatchUpBudgetMs : 2.0;
-            while (_modelWanted.Count > 0 && _modelWatch.Elapsed.TotalMilliseconds < budget)
+            // Pages are built on a worker, nearest first; a finished one is
+            // uploaded here and the next one started at once.
+            if (_modelJob != null && _modelJob.Task.IsCompleted) FinishModelPage(player.y, cut);
+            if (_modelJob == null && _modelWanted.Count > 0)
             {
                 var key = _modelWanted[0]; _modelWanted.RemoveAt(0);
-                BuildModelPage(key.Item1, key.Item2, KnownMask(key.Item1, key.Item2), player.y, cut);
+                StartModelPage(key.Item1, key.Item2, KnownMask(key.Item1, key.Item2));
             }
             // Height colours and the cut follow the survivor without rebuilding.
             float y = Mathf.Round(player.y * 2f) / 2f;
@@ -181,67 +202,88 @@ namespace SecondChance
             float cx = (key.Item1 + 0.5f) * ModelMap.PageSize - p.x, cz = (key.Item2 + 0.5f) * ModelMap.PageSize - p.z;
             return cx * cx + cz * cz;
         }
-        // Discovered cells of a page that have model triangles (bit z*4+x).
-        private int KnownMask(int px, int pz)
+        // Discovered cells of a page and the ring of cells around it
+        // (ModelMap.RingBit); the ring decides where the fog edge is cut at 45 degrees.
+        private long KnownMask(int px, int pz)
         {
-            int occupied = _modelMap.OccupiedCells(px, pz), mask = 0;
-            for (int i = 0; i < ModelMap.PageCells * ModelMap.PageCells; i++)
-                if ((occupied & 1 << i) != 0 && _nativeTerrainContours.IsKnownCell(px * ModelMap.PageCells + i % ModelMap.PageCells, pz * ModelMap.PageCells + i / ModelMap.PageCells))
-                    mask |= 1 << i;
-            return mask;
+            long mask = 0;
+            int baseX = px * ModelMap.PageCells, baseZ = pz * ModelMap.PageCells;
+            for (int z = -1; z <= ModelMap.PageCells; z++)
+                for (int x = -1; x <= ModelMap.PageCells; x++)
+                    if (_nativeTerrainContours.IsKnownCell(baseX + x, baseZ + z)) mask |= 1L << ModelMap.RingBit(x, z);
+            // Nothing to draw until one of the page's own cells is known.
+            long inner = 0;
+            for (int z = 0; z < ModelMap.PageCells; z++)
+                for (int x = 0; x < ModelMap.PageCells; x++) inner |= 1L << ModelMap.RingBit(x, z);
+            return (mask & inner) == 0 ? 0 : mask;
         }
 
-        private void BuildModelPage(int px, int pz, int mask, float playerY, float cut)
+        private void StartModelPage(int px, int pz, long known)
         {
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
-            int baseX = px * ModelMap.PageCells, baseZ = pz * ModelMap.PageCells;
-            _modelMap.BuildPage(px, pz, (x, z) => (mask & 1 << ((z - baseZ) * ModelMap.PageCells + (x - baseX))) != 0, data);
-            if (!_modelPages.TryGetValue((px, pz), out var page))
+            job.Task = Task.Run(() =>
             {
-                page = new ModelMapPage { Object = new GameObject("SecondChanceModelPage_" + px + "_" + pz), Mesh = new Mesh() };
+                job.Map.BuildPage(job.Px, job.Pz, job.Known, data);
+                int n = data.TriangleCount * 3;
+                if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
+                var v = data.Vertices; var nr = data.Normals;
+                for (int i = 0; i < n; i++)
+                    job.Vertices[i] = new ModelVertex
+                    {
+                        Position = new Vector3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]),
+                        Normal = new Vector3(nr[i * 3], nr[i * 3 + 1], nr[i * 3 + 2]),
+                    };
+            });
+            _modelJob = job;
+        }
+
+        private void FinishModelPage(float playerY, float cut)
+        {
+            var job = _modelJob; _modelJob = null;
+            _modelVertexPool = job.Vertices;
+            if (job.Map != _modelMap || !_modelMapRoot) return; // stage changed meanwhile
+            if (job.Task.IsFaulted)
+            {
+                Logger.LogWarning("[MINIMAP] Model page " + job.Px + "," + job.Pz + " failed: " + job.Task.Exception.GetBaseException().Message);
+                return;
+            }
+            var data = _modelPageScratch;
+            if (!_modelPages.TryGetValue((job.Px, job.Pz), out var page))
+            {
+                page = new ModelMapPage { Object = new GameObject("SecondChanceModelPage_" + job.Px + "_" + job.Pz), Mesh = new Mesh() };
                 page.Object.transform.SetParent(_modelMapRoot.transform, false);
                 page.Mesh.indexFormat = IndexFormat.UInt32;
                 page.Object.AddComponent<MeshFilter>().sharedMesh = page.Mesh;
                 page.Renderer = page.Object.AddComponent<MeshRenderer>();
                 page.Renderer.shadowCastingMode = ShadowCastingMode.Off; page.Renderer.receiveShadows = false;
-                _modelPages.Add((px, pz), page);
+                _modelPages.Add((job.Px, job.Pz), page);
             }
-            page.Mask = mask; page.Triangles = data.TriangleCount;
-            page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray();
+            page.Mask = job.Known; page.Triangles = data.TriangleCount;
+            page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray();
             int n = data.TriangleCount * 3;
-            if (n == 0)
-            {
-                page.Mesh.Clear(); page.Renderer.enabled = false; page.Object.SetActive(true);
-                _modelPagesBuilt++; _minimapSceneVersion++;
-                return;
-            }
-            _modelVertices.Clear(); _modelNormals.Clear(); _modelUVs.Clear();
-            for (int i = 0; i < n; i++)
-            {
-                _modelVertices.Add(new Vector3(data.Vertices[i * 3], data.Vertices[i * 3 + 1], data.Vertices[i * 3 + 2]));
-                _modelNormals.Add(new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]));
-                _modelUVs.Add(Vector2.zero);
-            }
+            _modelPagesBuilt++; _minimapSceneVersion++;
+            if (n == 0) { page.Mesh.Clear(); page.Renderer.enabled = false; page.Object.SetActive(true); return; }
             if (_modelIdentity.Length < n) { _modelIdentity = new int[Mathf.Max(n, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
             page.Mesh.Clear();
-            page.Mesh.SetVertices(_modelVertices); page.Mesh.SetNormals(_modelNormals); page.Mesh.SetUVs(0, _modelUVs);
+            page.Mesh.SetVertexBufferParams(n, ModelVertexLayout);
+            page.Mesh.SetVertexBufferData(job.Vertices, 0, 0, n, 0, quiet);
             page.Mesh.SetIndexBufferParams(n, IndexFormat.UInt32);
-            page.Mesh.SetIndexBufferData(_modelIdentity, 0, 0, n, MeshUpdateFlags.DontValidateIndices);
+            page.Mesh.SetIndexBufferData(_modelIdentity, 0, 0, n, quiet);
             page.Mesh.subMeshCount = 1;
-            page.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, n), MeshUpdateFlags.DontRecalculateBounds);
-            page.Mesh.RecalculateBounds();
+            page.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, n), quiet);
+            var min = new Vector3(data.MinX, data.MinY, data.MinZ); var max = new Vector3(data.MaxX, data.MaxY, data.MaxZ);
+            page.Mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
             page.AppliedY = float.NaN;
             ApplyModelRuns(page, Mathf.Round(playerY * 2f) / 2f, cut);
             page.Object.SetActive(true);
-            _modelPagesBuilt++;
-            _minimapSceneVersion++;
         }
-
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
             page.AppliedY = playerY; page.AppliedCut = cut;
-            ModelMap.Runs(page.SlabValue, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns);
+            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns);
             if (_modelRuns.Count == 0) { page.Renderer.enabled = false; _minimapSceneVersion++; return; }
             ulong key = (ulong)_modelRuns.Count;
             foreach (var run in _modelRuns) key = key * 16 + (ulong)run.Band;
