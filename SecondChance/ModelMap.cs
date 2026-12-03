@@ -298,7 +298,50 @@ namespace SecondChance
                 if (page.Keys[t] >> 29 != 0) page.RoofTriangles++;
                 Append(page.Pieces, page.Order[t] * 9, page);
             }
+            SmoothNormals(page);
         }
+        // Smooth shading: each corner takes the area-weighted mean normal of
+        // the faces meeting at that point, unless that mean bends more than
+        // 60 degrees from its own face (a real edge stays sharp). The ray-
+        // rebuilt rock is rows of thin strips whose flat normals differ a
+        // little row to row; flat shaded they read as stripes.
+        private readonly Dictionary<(float, float, float), int> smoothIndex = new Dictionary<(float, float, float), int>();
+        private float[] smoothSum = new float[0];
+        private void SmoothNormals(Page page)
+        {
+            int corners = page.TriangleCount * 3;
+            if (corners == 0) return;
+            smoothIndex.Clear();
+            if (smoothSum.Length < corners * 3) smoothSum = new float[corners * 3];
+            var v = page.Vertices; var nr = page.Normals;
+            var slot = cornerSlot.Length < corners ? (cornerSlot = new int[corners]) : cornerSlot;
+            int used = 0;
+            for (int c = 0; c < corners; c++)
+            {
+                var key = (v[c * 3], v[c * 3 + 1], v[c * 3 + 2]);
+                if (!smoothIndex.TryGetValue(key, out int id)) { id = used++; smoothIndex.Add(key, id); smoothSum[id * 3] = smoothSum[id * 3 + 1] = smoothSum[id * 3 + 2] = 0; }
+                slot[c] = id;
+            }
+            for (int t = 0; t < page.TriangleCount; t++)
+            {
+                int o = t * 9;
+                float ux = v[o + 3] - v[o], uy = v[o + 4] - v[o + 1], uz = v[o + 5] - v[o + 2];
+                float wx = v[o + 6] - v[o], wy = v[o + 7] - v[o + 1], wz = v[o + 8] - v[o + 2];
+                float ax = uy * wz - uz * wy, ay = uz * wx - ux * wz, az = ux * wy - uy * wx; // length = 2 x area
+                for (int k = 0; k < 3; k++) { int id = slot[t * 3 + k]; smoothSum[id * 3] += ax; smoothSum[id * 3 + 1] += ay; smoothSum[id * 3 + 2] += az; }
+            }
+            for (int c = 0; c < corners; c++)
+            {
+                int id = slot[c];
+                float sx = smoothSum[id * 3], sy = smoothSum[id * 3 + 1], sz = smoothSum[id * 3 + 2];
+                float l = (float)Math.Sqrt(sx * sx + sy * sy + sz * sz);
+                if (l <= 0) continue;
+                sx /= l; sy /= l; sz /= l;
+                if (sx * nr[c * 3] + sy * nr[c * 3 + 1] + sz * nr[c * 3 + 2] < 0.5f) continue;
+                nr[c * 3] = sx; nr[c * 3 + 1] = sy; nr[c * 3 + 2] = sz;
+            }
+        }
+        private int[] cornerSlot = new int[0];
         // True when (x,z) lies in a cut-off corner of cell (cx,cz).
         private static bool InCutCorner(int cornerBits, int cx, int cz, float x, float z)
         {

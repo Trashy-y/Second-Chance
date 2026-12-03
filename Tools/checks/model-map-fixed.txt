@@ -1,0 +1,37 @@
+# Stage model map at fixed spots (v0.7.157): Sundered Grove cliff ledge
+# beside the 300m wall, and the low pit; Sulfur Pools under the ring rock.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 8
+tp -135.35 84.90 -270.04
+wait 6
+flat 0
+expanded 0
+capture grove-ledge-tilted
+flat 1
+wait 1
+capture grove-ledge-flat
+flat 0
+tp -11.49 -7.34 -159.31
+wait 6
+capture grove-pit-tilted
+flat 1
+wait 1
+capture grove-pit-flat
+flat 0
+console sc_map_model
+trystage sulfurpools
+wait 8
+tp 130.66 5.70 -142.00
+wait 5
+capture pools-ring-tilted
+flat 1
+wait 1
+capture pools-ring-flat
+flat 0
+console sc_map_model
+quit
