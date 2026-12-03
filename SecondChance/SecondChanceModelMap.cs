@@ -301,7 +301,9 @@ namespace SecondChance
             _modelPagesBuilt++; _minimapSceneVersion++;
             if (n == 0) { page.Mesh.Clear(); ShowPage(page, false); page.Object.SetActive(true); return; }
             if (_modelIdentity.Length < n) { _modelIdentity = new int[Mathf.Max(n, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
-            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+            // Mesh users are notified: the crack-fill renderer shares this mesh,
+            // and left with stale buffers it crashed the game (v0.7.160).
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             page.Mesh.Clear();
             page.Mesh.SetVertexBufferParams(n, ModelVertexLayout);
             page.Mesh.SetVertexBufferData(job.Vertices, 0, 0, n, 0, quiet);
@@ -315,6 +317,7 @@ namespace SecondChance
             ApplyModelRuns(page, Mathf.Round(playerY * 2f) / 2f, cut);
             page.Object.SetActive(true);
         }
+        private readonly List<SubMeshDescriptor> _modelSubMeshes = new List<SubMeshDescriptor>();
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
@@ -329,9 +332,11 @@ namespace SecondChance
                 for (int i = 0; i < materials.Length; i++) materials[i] = ModelBandMaterial(_modelRuns[i].Band);
                 _modelMaterialSets.Add(key, materials);
             }
-            page.Mesh.subMeshCount = _modelRuns.Count;
-            for (int i = 0; i < _modelRuns.Count; i++)
-                page.Mesh.SetSubMesh(i, new SubMeshDescriptor(_modelRuns[i].Start, _modelRuns[i].Count), RunFlags);
+            // All at once: set one by one, a new range overlapped an old one
+            // (Unity warned of shared index ranges).
+            _modelSubMeshes.Clear();
+            foreach (var run in _modelRuns) _modelSubMeshes.Add(new SubMeshDescriptor(run.Start, run.Count));
+            page.Mesh.SetSubMeshes(_modelSubMeshes, RunFlags);
             page.Renderer.sharedMaterials = materials; page.Fill.sharedMaterials = materials;
             ShowPage(page, true);
             _minimapSceneVersion++;
