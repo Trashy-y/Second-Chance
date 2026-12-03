@@ -404,6 +404,21 @@ namespace SecondChance
                 + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "");
         }
 
+        // How much light the stage gives the minimap: ambient (probe L0 and
+        // flat colour) and the enabled directional lights. Diagnostic for
+        // the dark stages (Bazaar, Commencement's outer ring).
+        private string StageLightReport()
+        {
+            var sh = RenderSettings.ambientProbe;
+            float probe = 0.2126f * sh[0, 0] + 0.7152f * sh[1, 0] + 0.0722f * sh[2, 0];
+            var sb = new System.Text.StringBuilder();
+            sb.Append("ambient ").Append(RenderSettings.ambientMode).Append(" probe ").Append(probe.ToString("F3"))
+              .Append(" flat ").Append(RenderSettings.ambientLight.grayscale.ToString("F3")).Append(" x").Append(RenderSettings.ambientIntensity.ToString("F2"));
+            foreach (var l in UnityEngine.Object.FindObjectsOfType<Light>())
+                if (l && l.isActiveAndEnabled && l.type == LightType.Directional) sb.Append(" | sun ").Append(l.name).Append(' ').Append((l.intensity * l.color.grayscale).ToString("F3")).Append(" pitch ").Append(l.transform.eulerAngles.x.ToString("F0"));
+            return sb.ToString();
+        }
+
         // Debug: the shown pages as an OBJ (mesh metres, one group per band run),
         // to compare what the GPU draws with the offline renderer.
         private void DumpModelPages()
@@ -460,6 +475,7 @@ namespace SecondChance
                 && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
             { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
             else if (action == "dump") p.DumpModelPages();
+            else if (action == "light") { Debug.Log("[MINIMAP] Stage light: " + p.StageLightReport()); return; }
             else if (action == "path" && args.Count >= 2 && p._minimapCamera)
             { p._minimapCamera.renderingPath = args[1] == "f" ? RenderingPath.Forward : args[1] == "d" ? RenderingPath.DeferredShading : RenderingPath.UsePlayerSettings; p._minimapSceneVersion++; }
             else if (action == "reload") p.LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);

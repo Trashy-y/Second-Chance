@@ -1,0 +1,47 @@
+# Stage lighting survey for minimap brightness (dark: bazaar, moon2).
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage bazaar
+wait 6
+console sc_map_model light
+capture bazaar
+trystage moon2
+wait 6
+console sc_map_model light
+capture moon2
+trystage golemplains
+wait 6
+console sc_map_model light
+capture golemplains
+trystage foggyswamp
+wait 6
+console sc_map_model light
+capture foggyswamp
+trystage snowyforest
+wait 6
+console sc_map_model light
+capture snowyforest
+trystage itmoon
+wait 6
+console sc_map_model light
+capture itmoon
+trystage blackbeach
+wait 6
+console sc_map_model light
+capture blackbeach
+trystage goolake
+wait 6
+console sc_map_model light
+capture goolake
+trystage dampcavesimple
+wait 6
+console sc_map_model light
+capture dampcavesimple
+trystage skymeadow
+wait 6
+console sc_map_model light
+capture skymeadow
+quit
