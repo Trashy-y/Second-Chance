@@ -45,7 +45,8 @@ static class Program
                         if (Math.Min(v[o], Math.Min(v[o + 3], v[o + 6])) <= wx0 && Math.Max(v[o], Math.Max(v[o + 3], v[o + 6])) >= wx0 && Math.Min(v[o + 2], Math.Min(v[o + 5], v[o + 8])) <= wz0 && Math.Max(v[o + 2], Math.Max(v[o + 5], v[o + 8])) >= wz0)
                             Console.WriteLine("near tri y " + v[o + 1].ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz);
                     }
-                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) ModelMap.PlateauNormal(ref nx, ref ny, ref nz);
+                    if (t >= page.TriangleCount - page.PitTriangles) ModelMap.PressPit(v, o, py - ModelMap.PitBelow, buf);
+                    else if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) ModelMap.PlateauNormal(ref nx, ref ny, ref nz);
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
@@ -57,6 +58,7 @@ static class Program
                         sxs[k] = (buf[k * 3] - px + half) * scale;
                         sys[k] = (half - (wy * cos + wz * sin)) * scale;
                         dep[k] = wy * sin - wz * cos; // larger = nearer the camera
+                        if (t >= page.TriangleCount - page.PitTriangles) dep[k] -= 10000f; // pits sit behind everything (game: ModelPitShift)
                     }
                     float ax = sxs[0], az = sys[0], bx = sxs[1], bz = sys[1], cx = sxs[2], cz = sys[2];
                     int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(ax, Math.Max(bx, cx))));
@@ -136,6 +138,8 @@ static class Program
         if (Environment.GetEnvironmentVariable("MAPDBG_NOCOVER") != null) ModelMap.RemoveCoveredFloors = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOROOFSPLIT") != null) ModelMap.SplitRoofEdges = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NODEMEAN") != null) ModelMap.SnapToMean = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOPIT") != null) ModelMap.FillPits = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOOVERHANG") != null) ModelMap.OverhangRoofs = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
             // Parts with a large horizontal extent (boundary blockers, kill planes).
@@ -188,6 +192,31 @@ static class Program
                             page.Normals[o + k * 3].ToString("F2") + ", " + page.Normals[o + k * 3 + 1].ToString("F2") + ", " + page.Normals[o + k * 3 + 2].ToString("F2") + ")");
             }
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
+            return 0;
+        }
+        if (args.Length >= 8 && args[0] == "--box")
+        {
+            // Page triangles whose middle lies in x0 x1 y0 y1 z0 z1: height,
+            // normal, slab and roof flag (what the map keeps or cuts there).
+            var map = ModelMap.Load(args[1]);
+            float x0 = float.Parse(args[2]), x1 = float.Parse(args[3]), y0 = float.Parse(args[4]), y1 = float.Parse(args[5]), z0 = float.Parse(args[6]), z1 = float.Parse(args[7]);
+            var page = new ModelMap.Page(); int shown = 0, roofs = 0, all = 0;
+            for (int qx = (int)Math.Floor(x0 / ModelMap.PageSize); qx <= (int)Math.Floor(x1 / ModelMap.PageSize); qx++)
+                for (int qz = (int)Math.Floor(z0 / ModelMap.PageSize); qz <= (int)Math.Floor(z1 / ModelMap.PageSize); qz++)
+                {
+                    map.BuildPage(qx, qz, null, page);
+                    var v = page.Vertices;
+                    for (int t = 0, s = 0; t < page.TriangleCount; t++)
+                    {
+                        while (s + 1 < page.SlabFirstTriangle.Count && page.SlabFirstTriangle[s + 1] <= t) s++;
+                        int o = t * 9;
+                        float mx = (v[o] + v[o + 3] + v[o + 6]) / 3, my = (v[o + 1] + v[o + 4] + v[o + 7]) / 3, mz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3;
+                        if (mx < x0 || mx > x1 || my < y0 || my > y1 || mz < z0 || mz > z1) continue;
+                        all++; if (page.SlabRoof[s]) roofs++;
+                        if (shown++ < 40) Console.WriteLine("mid (" + mx.ToString("F1") + ", " + my.ToString("F1") + ", " + mz.ToString("F1") + ") n (" + page.Normals[o].ToString("F2") + ", " + page.Normals[o + 1].ToString("F2") + ", " + page.Normals[o + 2].ToString("F2") + ") slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
+                    }
+                }
+            Console.WriteLine("triangles " + all + " roof " + roofs);
             return 0;
         }
         if (args.Length >= 6 && args[0] == "--spikes")
