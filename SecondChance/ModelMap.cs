@@ -413,7 +413,7 @@ namespace SecondChance
         {
             public readonly List<float> Vertices = new List<float>(), Normals = new List<float>();
             public readonly List<int> SlabValue = new List<int>(), SlabFirstTriangle = new List<int>();
-            public readonly List<bool> SlabRoof = new List<bool>(), SlabPit = new List<bool>();
+            public readonly List<bool> SlabRoof = new List<bool>(), SlabPit = new List<bool>(), SlabCap = new List<bool>();
             public int TriangleCount, RoofTriangles, PitTriangles;
             internal readonly List<float> PitPieces = new List<float>();
             internal readonly List<int> PitNormal = new List<int>();
@@ -425,7 +425,7 @@ namespace SecondChance
             internal int[] Keys = new int[0], Order = new int[0];
             public void Clear()
             {
-                Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); SlabRoof.Clear(); SlabPit.Clear(); Pieces.Clear(); PieceFacing.Clear(); PieceNormal.Clear();
+                Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); SlabRoof.Clear(); SlabPit.Clear(); SlabCap.Clear(); Pieces.Clear(); PieceFacing.Clear(); PieceNormal.Clear();
                 PitPieces.Clear(); PitNormal.Clear();
                 TriangleCount = 0; RoofTriangles = 0; PitTriangles = 0;
                 MinX = MinY = MinZ = float.MaxValue; MaxX = MaxY = MaxZ = float.MinValue;
@@ -508,6 +508,24 @@ namespace SecondChance
             if (page.Keys.Length < n) { page.Keys = new int[Math.Max(n, page.Keys.Length * 2)]; page.Order = new int[page.Keys.Length]; }
             ClassifyRoofs(page.Pieces, ground, page.Keys);
             for (int t = ground; t < n; t++) page.Keys[t] = 2;
+            // Caps go after the pits (key 3), copies of solid tops.
+            if (FillCaps)
+            {
+                var p = page.Pieces;
+                for (int t = 0; t < ground; t++)
+                {
+                    if (page.Keys[t] != 0 || page.PieceFacing[t] != 1) continue;
+                    int o = t * 9;
+                    float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
+                    if (!IsCap(mx, my, mz)) continue;
+                    for (int k = 0; k < 9; k++) p.Add(p[o + k]);
+                    page.PieceNormal.Add(page.PieceNormal[t]);
+                }
+                int all = p.Count / 9;
+                if (page.Keys.Length < all) { Array.Resize(ref page.Keys, Math.Max(all, page.Keys.Length * 2)); page.Order = new int[page.Keys.Length]; }
+                for (int t = n; t < all; t++) page.Keys[t] = 3;
+                n = all;
+            }
             // Sort: open ground first, then roofs; by slab inside each group.
             for (int t = 0; t < n; t++)
             {
@@ -521,13 +539,13 @@ namespace SecondChance
             {
                 if (t == 0 || page.Keys[t] != page.Keys[t - 1])
                 {
-                    bool roof = page.Keys[t] >> 29 == 1, pit = page.Keys[t] >> 29 == 2;
+                    bool roof = page.Keys[t] >> 29 == 1, pit = page.Keys[t] >> 29 >= 2;
                     page.SlabValue.Add((page.Keys[t] & ((1 << 29) - 1)) - (1 << 28));
-                    page.SlabRoof.Add(roof); page.SlabPit.Add(pit);
+                    page.SlabRoof.Add(roof); page.SlabPit.Add(pit); page.SlabCap.Add(page.Keys[t] >> 29 == 3);
                     page.SlabFirstTriangle.Add(page.TriangleCount);
                 }
                 if (page.Keys[t] >> 29 == 1) page.RoofTriangles++;
-                else if (page.Keys[t] >> 29 == 2) page.PitTriangles++;
+                else if (page.Keys[t] >> 29 >= 2) page.PitTriangles++;
                 Append(page.Pieces, page.Order[t] * 9, page, UseScanNormals ? page.PieceNormal[page.Order[t]] : -1);
             }
             SmoothNormals(page);
@@ -969,6 +987,31 @@ namespace SecondChance
                     lowest[col] = m;
                 }
             roofGrid = lowest; pitGrid = bare;
+            // Caps: lowest floor per column, and columns near a roof.
+            var low = new float[cells];
+            for (int c = 0; c < cells; c++)
+            {
+                float m = float.PositiveInfinity;
+                for (int k = start[c]; k < start[c + 1]; k++) m = Math.Min(m, floorsY[k]);
+                low[c] = m;
+            }
+            // Lowest own roof base within RoofSpread of each column.
+            var nearRow = new float[cells]; var near = new float[cells];
+            for (int z = 0; z < roofH; z++)
+                for (int x = 0; x < roofW; x++)
+                {
+                    float m = float.PositiveInfinity;
+                    for (int k = Math.Max(0, x - spread); k <= Math.Min(roofW - 1, x + spread); k++) m = Math.Min(m, own[z * roofW + k]);
+                    nearRow[z * roofW + x] = m;
+                }
+            for (int z = 0; z < roofH; z++)
+                for (int x = 0; x < roofW; x++)
+                {
+                    float m = float.PositiveInfinity;
+                    for (int k = Math.Max(0, z - spread); k <= Math.Min(roofH - 1, z + spread); k++) m = Math.Min(m, nearRow[k * roofW + x]);
+                    near[z * roofW + x] = m;
+                }
+            lowGrid = low; nearRoofGrid = near;
             floorsY = null; start = null;
         }
         // Pits (v0.7.180): a ceiling with no floor anywhere under it (the
@@ -987,6 +1030,29 @@ namespace SecondChance
             if (pitGrid == null) return false;
             int cx = (int)Math.Floor((x - roofX0) / roofColumn), cz = (int)Math.Floor((z - roofZ0) / roofColumn);
             return cx >= 0 && cz >= 0 && cx < roofW && cz < roofH && pitGrid[cz * roofW + cx];
+        }
+        // Caps (v0.7.181): a rock whose bulging sides count as roof has those
+        // sides cut while its top stays, and the tilted map looked into the
+        // hollow rock (black under Simulacrum Titanic Plains' rocks, Distant
+        // Roost). The top of such a solid (a floor with no floor under it,
+        // within RoofSpread of a roof column) is copied as a cap, pressed to
+        // the survivor's height like a pit and drawn behind everything in the
+        // top's own colour, so the hollow shows as rock.
+        public static bool FillCaps = true;
+        // A hollow mountain's floor can sit far up (Distant Roost at night:
+        // 130m over the pool), so caps reach to RoofReach.
+        public const float CapReach = RoofReach;
+        private float[] lowGrid;
+        private float[] nearRoofGrid;
+        // The lowest floor in its column, standing over a roof base nearby
+        // (ground under a canopy is not a solid's top).
+        public bool IsCap(float x, float y, float z)
+        {
+            if (lowGrid == null) return false;
+            int cx = (int)Math.Floor((x - roofX0) / roofColumn), cz = (int)Math.Floor((z - roofZ0) / roofColumn);
+            if (cx < 0 || cz < 0 || cx >= roofW || cz >= roofH) return false;
+            int c = cz * roofW + cx;
+            return y - lowGrid[c] < RoofRoom && y > nearRoofGrid[c] + RoofRoom;
         }
         // A pit piece pressed flat to height y, facing up.
         public static void PressPit(IReadOnlyList<float> v, int o, float y, float[] outBuf)
@@ -1186,8 +1252,8 @@ namespace SecondChance
         // over them are left out; open ground always shows. Neighbouring
         // ranges of one band are merged. Start and Count are in indices.
         public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity) =>
-            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs, flattenAbove, page.SlabPit);
-        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity, IReadOnlyList<bool> slabPit = null)
+            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs, flattenAbove, page.SlabPit, page.SlabCap);
+        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity, IReadOnlyList<bool> slabPit = null, IReadOnlyList<bool> slabCap = null)
         {
             runs.Clear();
             int n = slabValue.Count;
@@ -1195,11 +1261,12 @@ namespace SecondChance
             {
                 float rel = (slabValue[s] + 0.5f) * SlabHeight - playerY;
                 bool pit = slabPit != null && s < slabPit.Count && slabPit[s];
-                if (pit ? rel < PitAbove || rel > PitReach : slabRoof[s] && rel > cutAbove) continue;
+                bool cap = pit && slabCap != null && s < slabCap.Count && slabCap[s];
+                if (pit ? rel < PitAbove || rel > (cap ? CapReach : PitReach) : slabRoof[s] && rel > cutAbove) continue;
                 // Ground above the cut is drawn flattened onto the plateau
                 // at flattenAbove (Flatten), so it takes that height's colour.
-                // A pit is drawn in the deepest colour.
-                int band = MapElevation.Band(pit ? -10000f : Math.Min(rel, flattenAbove));
+                // A pit is drawn in the deepest colour, a cap in its top's.
+                int band = MapElevation.Band(pit && !cap ? -10000f : Math.Min(rel, flattenAbove));
                 int first = slabFirstTriangle[s], end = s + 1 < n ? slabFirstTriangle[s + 1] : triangleCount;
                 if (runs.Count > 0 && runs[runs.Count - 1].Band == band && runs[runs.Count - 1].Start + runs[runs.Count - 1].Count == first * 3)
                 {

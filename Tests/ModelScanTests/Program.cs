@@ -139,6 +139,7 @@ static class Program
         if (Environment.GetEnvironmentVariable("MAPDBG_NOROOFSPLIT") != null) ModelMap.SplitRoofEdges = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NODEMEAN") != null) ModelMap.SnapToMean = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOPIT") != null) ModelMap.FillPits = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOCAP") != null) ModelMap.FillCaps = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOOVERHANG") != null) ModelMap.OverhangRoofs = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
@@ -213,7 +214,7 @@ static class Program
                         float mx = (v[o] + v[o + 3] + v[o + 6]) / 3, my = (v[o + 1] + v[o + 4] + v[o + 7]) / 3, mz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3;
                         if (mx < x0 || mx > x1 || my < y0 || my > y1 || mz < z0 || mz > z1) continue;
                         all++; if (page.SlabRoof[s]) roofs++;
-                        if (shown++ < 40) Console.WriteLine("mid (" + mx.ToString("F1") + ", " + my.ToString("F1") + ", " + mz.ToString("F1") + ") n (" + page.Normals[o].ToString("F2") + ", " + page.Normals[o + 1].ToString("F2") + ", " + page.Normals[o + 2].ToString("F2") + ") slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
+                        if (shown++ < (args.Length >= 9 ? int.Parse(args[8]) : 40)) Console.WriteLine("mid (" + mx.ToString("F1") + ", " + my.ToString("F1") + ", " + mz.ToString("F1") + ") n (" + page.Normals[o].ToString("F2") + ", " + page.Normals[o + 1].ToString("F2") + ", " + page.Normals[o + 2].ToString("F2") + ") slab " + page.SlabValue[s] + " roof " + page.SlabRoof[s]);
                     }
                 }
             Console.WriteLine("triangles " + all + " roof " + roofs);
@@ -456,6 +457,24 @@ static class Program
             for (int z = 0; z < ModelMap.PageCells; z++) for (int x = 0; x < ModelMap.PageCells; x++) if (!(x == 1 && z == 0)) ringOnly &= ~(1L << ModelMap.RingBit(x, z));
             big.BuildPage(0, 0, ringOnly, page);
             Check(Math.Abs(Measure(page).area - (144 - 2 * 18)) < 1e-2, "known neighbour keeps its corners (" + Measure(page).area + ")");
+            // Caps (v0.7.181): ground x 0..6 under a ceiling at 10m, and a
+            // solid's top at 20m (x 6..12) with nothing under it next to that
+            // roof. The top is copied as a cap (a pit-list slab in its own
+            // colour); with FillCaps off there are none.
+            var capMap = new ModelMap(0f, 0f);
+            capMap.AddPart(new float[] {
+                0, 0, 0, 0, 0, 24, 6, 0, 0,   6, 0, 0, 0, 0, 24, 6, 0, 24,
+                0, 10, 0, 6, 10, 0, 0, 10, 24,   6, 10, 0, 6, 10, 24, 0, 10, 24,
+                6, 20, 0, 6, 20, 24, 12, 20, 0,   12, 20, 0, 6, 20, 24, 12, 20, 24 }, 18, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Range(0, 18)), 18, 0f);
+            capMap.Finish();
+            capMap.BuildPage(0, 0, null, page);
+            bool capAt20 = false;
+            for (int s = 0; s < page.SlabCap.Count; s++) if (page.SlabCap[s] && Math.Abs((page.SlabValue[s] + 0.5f) * ModelMap.SlabHeight - 20) < ModelMap.SlabHeight) capAt20 = true;
+            Check(capAt20 && page.PitTriangles > 0, "solid top next to a roof is capped (" + page.PitTriangles + " pit/cap triangles)");
+            ModelMap.FillCaps = false;
+            capMap.BuildPage(0, 0, null, page);
+            Check(!page.SlabCap.Contains(true), "no caps when FillCaps is off");
+            ModelMap.FillCaps = true;
             // A huge quad (kill plane) spanning many pages is filed under each.
             var huge = new ModelMap(0f, 0f);
             huge.AddPart(new float[] { -500, 0, -500, -500, 0, 500, 500, 0, -500 }, 3, new[] { 0, 1, 2 }, 3, 0f);

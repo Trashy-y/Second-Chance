@@ -39,7 +39,7 @@ namespace SecondChance
             public GameObject Object; public Mesh Mesh; public MeshRenderer Renderer, Fill;
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
-            public bool[] SlabRoof = new bool[0], SlabPit = new bool[0];
+            public bool[] SlabRoof = new bool[0], SlabPit = new bool[0], SlabCap = new bool[0];
             public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, AppliedFlat = float.NaN;
             public bool HasPits; public Vector3 PitShift;
         }
@@ -325,7 +325,7 @@ namespace SecondChance
                 _modelPages.Add((job.Px, job.Pz), page);
             }
             page.Mask = job.Known; page.Triangles = data.TriangleCount; page.BuiltTop = job.Top; page.RawMaxY = data.TriangleCount > 0 ? data.MaxY : float.NegativeInfinity;
-            page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray(); page.SlabPit = data.SlabPit.ToArray(); page.HasPits = data.PitTriangles > 0;
+            page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray(); page.SlabPit = data.SlabPit.ToArray(); page.SlabCap = data.SlabCap.ToArray(); page.HasPits = data.PitTriangles > 0;
             int n = data.TriangleCount * 3;
             _modelPagesBuilt++; _minimapSceneVersion++;
             if (n == 0) { page.Mesh.Clear(); ShowPage(page, false); page.Object.SetActive(true); return; }
@@ -353,7 +353,7 @@ namespace SecondChance
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
             page.AppliedY = playerY; page.AppliedCut = cut;
-            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit);
+            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap);
             if (_modelRuns.Count == 0) { ShowPage(page, false); _minimapSceneVersion++; return; }
             // Exact key, one char per run: the old 4 bits per run in a ulong
             // overflowed past 15 runs, and pages then took another page's
