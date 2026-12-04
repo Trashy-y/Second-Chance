@@ -359,6 +359,27 @@ namespace SecondChance
                     Submit("sc_test_position " + step[1] + " " + step[2] + " " + step[3]);
                     yield return null;
                     break;
+                case "groundnode":
+                {
+                    // Stand on the stage's own walkable ground (v0.7.179): on
+                    // the Simulacrum stages the tour spawned over the void and
+                    // fell before its capture. Picks the ground node nearest
+                    // the middle of them all.
+                    var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null;
+                    int count = nodes ? nodes.GetNodeCount() : 0;
+                    var all = new List<Vector3>();
+                    for (int i = 0; i < count; i++)
+                        if (nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex { nodeIndex = i }, out Vector3 p)) all.Add(p);
+                    if (all.Count == 0) { AutoLog("groundnode: no ground nodes"); break; }
+                    Vector3 mid = Vector3.zero; foreach (var p in all) mid += p; mid /= all.Count;
+                    Vector3 pick = all[0];
+                    foreach (var p in all) if ((p - mid).sqrMagnitude < (pick - mid).sqrMagnitude) pick = p;
+                    pick += Vector3.up;
+                    AutoLog("groundnode: " + pick.ToString("F1") + " of " + all.Count);
+                    Submit("sc_test_position " + pick.x.ToString("F2", inv) + " " + pick.y.ToString("F2", inv) + " " + pick.z.ToString("F2", inv));
+                    yield return null;
+                    break;
+                }
                 case "walk":
                 {
                     float dx = F(1), dz = F(2), seconds = F(3);

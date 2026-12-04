@@ -1,0 +1,67 @@
+# v0.7.178 fix check: stripes, streaks, overhead gaps (tilted + flat per stage).
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage sulfurpools
+wait 7
+expanded 0
+flat 0
+capture sulfurpools-tilted
+flat 1
+wait 1
+capture sulfurpools-flat
+flat 0
+console sc_map_model
+trystage goolake
+wait 7
+expanded 0
+flat 0
+capture goolake-tilted
+flat 1
+wait 1
+capture goolake-flat
+flat 0
+console sc_map_model
+trystage lakes
+wait 7
+expanded 0
+flat 0
+capture lakes-tilted
+flat 1
+wait 1
+capture lakes-flat
+flat 0
+console sc_map_model
+trystage villagenight
+wait 7
+expanded 0
+flat 0
+capture villagenight-tilted
+flat 1
+wait 1
+capture villagenight-flat
+flat 0
+console sc_map_model
+trystage sanctum
+wait 7
+expanded 0
+flat 0
+capture sanctum-tilted
+flat 1
+wait 1
+capture sanctum-flat
+flat 0
+console sc_map_model
+trystage foggyswamp
+wait 7
+expanded 0
+flat 0
+capture foggyswamp-tilted
+flat 1
+wait 1
+capture foggyswamp-flat
+flat 0
+console sc_map_model
+quit

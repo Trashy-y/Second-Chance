@@ -247,10 +247,14 @@ namespace SecondChance
                     int o = t * 9;
                     if (ModelMap.Flatten(v, o, job.Top, flat, job.Drop, out float fx, out float fy, out float fz))
                     {
-                        // The original normal is kept: the plateau still shows
-                        // the shape of the ground pressed into it.
+                        // The original normal, softened (ModelMap.PlateauNormal):
+                        // the plateau still hints at the ground pressed into it.
                         for (int k = 0; k < 3; k++)
-                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]) };
+                        {
+                            float sx = nr[o + k * 3], sy = nr[o + k * 3 + 1], sz = nr[o + k * 3 + 2];
+                            ModelMap.PlateauNormal(ref sx, ref sy, ref sz);
+                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = new Vector3(sx, sy, sz) };
+                        }
                     }
                     else
                         for (int k = 0; k < 3; k++)

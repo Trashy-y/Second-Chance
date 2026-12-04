@@ -59,6 +59,8 @@ namespace SecondChance
         private double[] sums = new double[0];
         private int[] counts = new int[0];
         private long[] nodes = new long[0];
+        private readonly Dictionary<long, (double x, double z, int n)> columnMean = new Dictionary<long, (double x, double z, int n)>();
+        public static bool SnapToMean = true;
 
         // Stacked probe layers (v0.7.178): the ray-built Sulfur Pools ground
         // has up to three floors within ~1m at one spot. Snapped to 2m nodes
@@ -210,7 +212,25 @@ namespace SecondChance
                 int id = vertexCluster[i];
                 sums[id * 3 + 1] += v[i * 3 + 1]; counts[id]++;
             }
-            for (int id = 0; id < clusters; id++) { sums[id * 3] = nodes[id * 2] * (double)cluster; sums[id * 3 + 1] /= counts[id]; sums[id * 3 + 2] = nodes[id * 2 + 1] * (double)cluster; }
+            // Across (x,z) a node moves to the mean of all its vertices at
+            // any height (v0.7.179): on the node itself, the edges of the
+            // ray-built ground followed the 2m grid as stair steps. Every
+            // cluster on one node still lands on the same (x,z), so rows meet.
+            columnMean.Clear();
+            for (int i = 0; i < vertexCount; i++)
+            {
+                int id = vertexCluster[i];
+                long ck = (nodes[id * 2] << 32) ^ (uint)nodes[id * 2 + 1];
+                columnMean.TryGetValue(ck, out var cm);
+                columnMean[ck] = (cm.x + v[i * 3], cm.z + v[i * 3 + 2], cm.n + 1);
+            }
+            for (int id = 0; id < clusters; id++)
+            {
+                var cm = columnMean[(nodes[id * 2] << 32) ^ (uint)nodes[id * 2 + 1]];
+                sums[id * 3] = SnapToMean ? cm.x / cm.n : nodes[id * 2] * (double)cluster;
+                sums[id * 3 + 1] /= counts[id];
+                sums[id * 3 + 2] = SnapToMean ? cm.z / cm.n : nodes[id * 2 + 1] * (double)cluster;
+            }
             IndexNodes(clusters);
             for (int i = 0; i + 2 < indexCount; i += 3)
             {
@@ -473,8 +493,9 @@ namespace SecondChance
                 }
                 else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing, page.PieceNormal);
             }
-            RemoveHiddenFloors(page);
+            if (RemoveCoveredFloors) RemoveHiddenFloors(page);
             if (SplitFloorsAtSlabs) SplitAtSlabs(page);
+            if (SplitRoofEdges) SplitMixedRoofs(page);
             int n = page.Pieces.Count / 9;
             if (n == 0) return;
             if (page.Keys.Length < n) { page.Keys = new int[Math.Max(n, page.Keys.Length * 2)]; page.Order = new int[page.Keys.Length]; }
@@ -506,6 +527,7 @@ namespace SecondChance
         // 0.16m over the bowl) can never be seen from above: a floor piece
         // whose corners and middle all have another floor HiddenFloorMin..
         // HiddenFloorMax above them is left out (fewer triangles to draw).
+        public static bool RemoveCoveredFloors = true;
         public const float HiddenFloorMin = 0.02f, HiddenFloorMax = 1.5f, HiddenCell = 2f;
         public int HiddenFloors { get; private set; }
         private readonly List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
@@ -595,6 +617,7 @@ namespace SecondChance
         // Pieces narrower than this stay whole: their teeth are a few pixels
         // (100m half-view on 512px), not worth the extra triangles.
         public const float SplitMinSpan = 3f;
+        public const float TallSplit = 16f;
         public int SlabSplits { get; private set; }
         private readonly List<float> splitPieces = new List<float>();
         private readonly List<sbyte> splitFacing = new List<sbyte>();
@@ -613,17 +636,31 @@ namespace SecondChance
                 int lo = Slab(Math.Min(y0, Math.Min(y1, y2))), hi = Slab(Math.Max(y0, Math.Max(y1, y2)));
                 float span = Math.Max(Math.Max(p[o], Math.Max(p[o + 3], p[o + 6])) - Math.Min(p[o], Math.Min(p[o + 3], p[o + 6])),
                     Math.Max(p[o + 2], Math.Max(p[o + 5], p[o + 8])) - Math.Min(p[o + 2], Math.Min(p[o + 5], p[o + 8])));
+                float step = SlabHeight;
                 if (page.PieceFacing[t] != 1 || lo == hi || hi - lo > SplitMaxSlabs || span < SplitMinSpan)
                 {
-                    for (int k = 0; k < 9; k++) splitPieces.Add(p[o + k]);
-                    splitFacing.Add(page.PieceFacing[t]);
-                    splitNormal.Add(page.PieceNormal[t]);
-                    continue;
+                    // Very tall pieces are cut at TallSplit planes instead, so
+                    // ground left out far overhead (Flatten's drop) ends in a
+                    // clean line rather than long teeth (v0.7.179).
+                    float minY = Math.Min(y0, Math.Min(y1, y2)), maxY = Math.Max(y0, Math.Max(y1, y2));
+                    if (maxY - minY > TallSplit)
+                    {
+                        step = TallSplit;
+                        lo = (int)Math.Floor(minY / step); hi = (int)Math.Floor(maxY / step);
+                    }
+                    else
+                    {
+                        for (int k = 0; k < 9; k++) splitPieces.Add(p[o + k]);
+                        splitFacing.Add(page.PieceFacing[t]);
+                        splitNormal.Add(page.PieceNormal[t]);
+                        continue;
+                    }
                 }
-                any = true; SlabSplits++;
+                else SlabSplits++;
+                any = true;
                 for (int s = lo; s <= hi; s++)
                 {
-                    float bottom = s * SlabHeight, top = bottom + SlabHeight;
+                    float bottom = s * step, top = bottom + step;
                     int m = 0;
                     for (int e = 0; e < 3; e++)
                     {
@@ -647,7 +684,7 @@ namespace SecondChance
                         splitPieces.Add(band[0]); splitPieces.Add(band[1]); splitPieces.Add(band[2]);
                         splitPieces.Add(band[k * 3]); splitPieces.Add(band[k * 3 + 1]); splitPieces.Add(band[k * 3 + 2]);
                         splitPieces.Add(band[k * 3 + 3]); splitPieces.Add(band[k * 3 + 4]); splitPieces.Add(band[k * 3 + 5]);
-                        splitFacing.Add(1);
+                        splitFacing.Add(page.PieceFacing[t]);
                         splitNormal.Add(page.PieceNormal[t]);
                     }
                 }
@@ -871,10 +908,22 @@ namespace SecondChance
                     // A ceiling spread in from a neighbour does not count over
                     // ground that lies just under it (no room): that ground
                     // is the floor beneath the roof's edge, not a roof.
+                    // Nor where no floor lies under it with room (v0.7.179):
+                    // a rock's lip over the plain was spread into the rock's
+                    // own column, its top was cut and the map looked into the
+                    // hollow rock (black rims, Simulacrum Titanic Plains).
                     int col = z * roofW + x;
                     if (m < own[col])
+                    {
+                        bool room = false, tight = false;
                         for (int k = start[col]; k < start[col + 1]; k++)
-                            if (floorsY[k] > m - RoofRoom && floorsY[k] <= m + 0.25f) { m = own[col]; break; }
+                        {
+                            float gap = m - floorsY[k];
+                            if (floorsY[k] > m - RoofRoom && floorsY[k] <= m + 0.25f) tight = true;
+                            else if (gap >= RoofRoom && gap <= RoofReach) room = true;
+                        }
+                        if (tight || !room) m = own[col];
+                    }
                     lowest[col] = m;
                 }
             roofGrid = lowest;
@@ -921,28 +970,92 @@ namespace SecondChance
         // keys[t] = 1 for a roof piece, 0 otherwise.
         private void ClassifyRoofs(List<float> p, int n, int[] keys)
         {
+            for (int t = 0; t < n; t++) keys[t] = RoofVotes(p, t * 9, out _) != 0 ? 1 : 0;
+        }
+        // Which of a piece's samples sit at a roof: bit 0 the middle, bits 1-3
+        // the corners (a fifth of the way in). A roof if any is. A steep wall
+        // only by its middle (steep = true): a cliff face touching a roof with
+        // one corner was cut away and left black gaps under the Titanic
+        // Plains ring (v0.7.163).
+        private int RoofVotes(List<float> p, int o, out bool steep)
+        {
+            Normal(p, o, out float nx, out float ny, out float nz);
+            float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
+            // Walls are judged a little inside their solid.
+            float h = (float)Math.Sqrt(nx * nx + nz * nz), sx = 0, sz = 0;
+            if (h > 0.3f) { sx = -nx / h * 0.5f; sz = -nz / h * 0.5f; }
+            steep = h > 0.7f;
+            int last = steep ? -1 : 2, votes = 0;
+            for (int k = -1; k <= last; k++)
+            {
+                float x = mx, y = my, z = mz;
+                if (k >= 0) { x = p[o + k * 3] * 0.8f + mx * 0.2f; y = p[o + k * 3 + 1] * 0.8f + my * 0.2f; z = p[o + k * 3 + 2] * 0.8f + mz * 0.2f; }
+                if (y >= RoofBase(x + sx, z + sz) - 0.25f) votes |= 1 << (k + 1);
+            }
+            return votes;
+        }
+        // A big piece reaching from open ground out over an overhang was cut
+        // whole as a roof when one corner sat over it, leaving long black
+        // teeth in high cliffs (Distant Roost at night, v0.7.178 tour). Such
+        // pieces are cut into four at their edge midpoints, down to
+        // RoofSplitSpan, so each part is judged on its own ground.
+        public static bool SplitRoofEdges = true;
+        public const float RoofSplitSpan = 3f;
+        public const int RoofSplitDepth = 6;
+        public int RoofSplits { get; private set; }
+        private static readonly int[] RoofParts = { 0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5 };
+        private readonly List<float> roofSplitOut = new List<float>();
+        private readonly List<sbyte> roofSplitFacing = new List<sbyte>();
+        private readonly List<int> roofSplitNormal = new List<int>();
+        private readonly float[][] roofWork = { new float[18], new float[18], new float[18], new float[18], new float[18], new float[18] };
+        private void SplitMixedRoofs(Page page)
+        {
+            var p = page.Pieces;
+            int n = p.Count / 9;
+            bool any = false;
+            roofSplitOut.Clear(); roofSplitFacing.Clear(); roofSplitNormal.Clear();
             for (int t = 0; t < n; t++)
             {
-                int o = t * 9;
-                Normal(p, o, out float nx, out float ny, out float nz);
-                float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
-                // Walls are judged a little inside their solid.
-                float h = (float)Math.Sqrt(nx * nx + nz * nz), sx = 0, sz = 0;
-                if (h > 0.3f) { sx = -nx / h * 0.5f; sz = -nz / h * 0.5f; }
-                // Middle and corners (a fifth of the way in): a roof if any is.
-                // A steep wall only by its middle: a cliff face touching a roof
-                // with one corner was cut away and left black gaps under the
-                // Titanic Plains ring (v0.7.163).
-                int last = h > 0.7f ? -1 : 2;
-                int roof = 0;
-                for (int k = -1; k <= last && roof == 0; k++)
-                {
-                    float x = mx, y = my, z = mz;
-                    if (k >= 0) { x = p[o + k * 3] * 0.8f + mx * 0.2f; y = p[o + k * 3 + 1] * 0.8f + my * 0.2f; z = p[o + k * 3 + 2] * 0.8f + mz * 0.2f; }
-                    if (y >= RoofBase(x + sx, z + sz) - 0.25f) roof = 1;
-                }
-                keys[t] = roof;
+                int start = roofSplitOut.Count;
+                for (int k = 0; k < 9; k++) roofSplitOut.Add(p[t * 9 + k]);
+                int added = SplitRoofPiece(roofSplitOut, start, 0);
+                if (added > 1) any = true;
+                for (int i = 0; i < added; i++) { roofSplitFacing.Add(page.PieceFacing[t]); roofSplitNormal.Add(page.PieceNormal[t]); }
             }
+            if (!any) return;
+            p.Clear(); p.AddRange(roofSplitOut);
+            page.PieceFacing.Clear(); page.PieceFacing.AddRange(roofSplitFacing);
+            page.PieceNormal.Clear(); page.PieceNormal.AddRange(roofSplitNormal);
+        }
+        // The piece at o (the last one in list) is replaced by its parts;
+        // returns how many pieces now stand in its place.
+        private int SplitRoofPiece(List<float> list, int o, int depth)
+        {
+            float span = Math.Max(Math.Max(list[o], Math.Max(list[o + 3], list[o + 6])) - Math.Min(list[o], Math.Min(list[o + 3], list[o + 6])),
+                Math.Max(list[o + 2], Math.Max(list[o + 5], list[o + 8])) - Math.Min(list[o + 2], Math.Min(list[o + 5], list[o + 8])));
+            if (depth >= RoofSplitDepth || span < RoofSplitSpan) return 1;
+            int votes = RoofVotes(list, o, out bool steep);
+            if (steep || votes == 0 || votes == 15) return 1;
+            RoofSplits++;
+            // Corners a, b, c and edge midpoints ab, bc, ca.
+            float[] w = roofWork[depth];
+            for (int k = 0; k < 9; k++) w[k] = list[o + k];
+            for (int e = 0; e < 3; e++)
+                for (int k = 0; k < 3; k++) w[9 + e * 3 + k] = (w[e * 3 + k] + w[(e + 1) % 3 * 3 + k]) * 0.5f;
+            list.RemoveRange(o, 9);
+            // a ab ca | ab b bc | ca bc c | ab bc ca (same winding as abc).
+            int count = 0;
+            for (int q = 0; q < 4; q++)
+            {
+                int at = list.Count;
+                for (int v = 0; v < 3; v++)
+                {
+                    int src = RoofParts[q * 3 + v] * 3;
+                    list.Add(w[src]); list.Add(w[src + 1]); list.Add(w[src + 2]);
+                }
+                count += SplitRoofPiece(list, at, depth + 1);
+            }
+            return count;
         }
         // Ground high above the survivor is pressed down onto a plateau at
         // `top` (hills and cliffs keep their outline but stop towering over
@@ -984,6 +1097,17 @@ namespace SecondChance
             float l = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
             if (l > 1e-6f) { nx = ax / l; ny = ay / l; nz = az / l; }
             return true;
+        }
+        // Shading normal for ground pressed onto the plateau: the original
+        // normal with its tilt cut to a third. Kept whole, a far cliff's big
+        // triangles shaded the flat lid as a light/dark fan (Distant Roost's
+        // outer wall at night, v0.7.178 tour); straight up hid the shape.
+        public const float PlateauShadeTilt = 3f;
+        public static void PlateauNormal(ref float nx, ref float ny, ref float nz)
+        {
+            float y = Math.Abs(ny) * PlateauShadeTilt + 0.5f;
+            float l = (float)Math.Sqrt(nx * nx + y * y + nz * nz);
+            nx /= l; ny = y / l; nz /= l;
         }
         private static void Normal(List<float> t, int o, out float nx, out float ny, out float nz)
         {

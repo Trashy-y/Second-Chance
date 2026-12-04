@@ -26,6 +26,8 @@ flat 0
 console sc_map_model
 trystage itancientloft
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itancientloft-tilted
@@ -36,6 +38,8 @@ flat 0
 console sc_map_model
 trystage itdampcave
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itdampcave-tilted
@@ -46,6 +50,8 @@ flat 0
 console sc_map_model
 trystage itfrozenwall
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itfrozenwall-tilted
@@ -56,6 +62,8 @@ flat 0
 console sc_map_model
 trystage itgolemplains
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itgolemplains-tilted
@@ -66,6 +74,8 @@ flat 0
 console sc_map_model
 trystage itgoolake
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itgoolake-tilted
@@ -76,6 +86,8 @@ flat 0
 console sc_map_model
 trystage itmoon
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itmoon-tilted
@@ -86,6 +98,8 @@ flat 0
 console sc_map_model
 trystage itskymeadow
 wait 7
+groundnode
+wait 4
 expanded 0
 flat 0
 capture itskymeadow-tilted

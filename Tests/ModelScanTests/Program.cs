@@ -45,7 +45,7 @@ static class Program
                         if (Math.Min(v[o], Math.Min(v[o + 3], v[o + 6])) <= wx0 && Math.Max(v[o], Math.Max(v[o + 3], v[o + 6])) >= wx0 && Math.Min(v[o + 2], Math.Min(v[o + 5], v[o + 8])) <= wz0 && Math.Max(v[o + 2], Math.Max(v[o + 5], v[o + 8])) >= wz0)
                             Console.WriteLine("near tri y " + v[o + 1].ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz);
                     }
-                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) { }
+                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) ModelMap.PlateauNormal(ref nx, ref ny, ref nz);
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
@@ -133,6 +133,9 @@ static class Program
     static int Main(string[] args)
     {
         if (Environment.GetEnvironmentVariable("MAPDBG_NOSPLIT") != null) ModelMap.SplitFloorsAtSlabs = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOCOVER") != null) ModelMap.RemoveCoveredFloors = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOROOFSPLIT") != null) ModelMap.SplitRoofEdges = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NODEMEAN") != null) ModelMap.SnapToMean = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
             // Parts with a large horizontal extent (boundary blockers, kill planes).
@@ -507,6 +510,34 @@ static class Program
             ModelMap.Runs(page, 0f, 3f, runs);
             int shown = 0; foreach (var run in runs) shown += run.Count;
             Check(shown == 6 && runs[0].Start == 0, "canopy cut, floor and hilltop kept " + string.Join(",", runs));
+            {
+                // A big top at 6 reaching from over the canopy out over open
+                // ground: only the part over the canopy is a roof (v0.7.179).
+                var reach = new ModelMap(0f, 0f);
+                reach.AddPart(new float[] { 1, 0, 1, 1, 0, 5, 5, 0, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+                reach.AddPart(new float[] { 1, 5, 1, 1, 5, 5, 5, 5, 1 }, 3, new[] { 0, 2, 1 }, 3, 0f);
+                reach.AddPart(new float[] { 1, 6, 1, 1, 6, 11, 21, 6, 1 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+                // Open ground under it all (a roof spreads only over floor with room).
+                reach.AddPart(new float[] { -2, 0, -2, -2, 0, 30, 30, 0, -2 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+                reach.Finish();
+                var rp = new ModelMap.Page();
+                reach.BuildPage(0, 0, null, rp);
+                // Area of the top that is roof vs open (the triangle is 100m2;
+                // roof spreads a few columns past the 4x4 canopy).
+                double openTop = 0, roofTop = 0; var rv = rp.Vertices;
+                for (int s = 0; s < rp.SlabValue.Count; s++)
+                {
+                    if (rp.SlabValue[s] != 6) continue;
+                    int end = s + 1 < rp.SlabValue.Count ? rp.SlabFirstTriangle[s + 1] : rp.TriangleCount;
+                    for (int t = rp.SlabFirstTriangle[s]; t < end; t++)
+                    {
+                        int o = t * 9;
+                        double a = Math.Abs((rv[o + 3] - rv[o]) * (rv[o + 8] - rv[o + 2]) - (rv[o + 5] - rv[o + 2]) * (rv[o + 6] - rv[o])) / 2;
+                        if (rp.SlabRoof[s]) roofTop += a; else openTop += a;
+                    }
+                }
+                Check(roofTop > 50 && roofTop < 75 && openTop > 25 && reach.RoofSplits > 0, "a top reaching past the canopy is cut only over it (roof " + roofTop.ToString("F1") + "m2, open " + openTop.ToString("F1") + "m2, splits " + reach.RoofSplits + ")");
+            }
             ModelMap.Runs(page, 5.5f, 3f, runs);
             shown = 0; foreach (var run in runs) shown += run.Count;
             Check(shown == 9, "canopy shown when standing on it " + string.Join(",", runs));
