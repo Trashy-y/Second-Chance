@@ -255,7 +255,7 @@ namespace SecondChance
                 int n = data.TriangleCount * 3;
                 if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
                 var v = data.Vertices; var nr = data.Normals; var flat = new float[9];
-                int pits = data.TriangleCount - data.PitTriangles;
+                int pits = data.TriangleCount - data.PitTriangles, caps = data.TriangleCount - data.CapTriangles;
                 for (int t = 0; t < data.TriangleCount; t++)
                 {
                     int o = t * 9;
@@ -265,7 +265,9 @@ namespace SecondChance
                         // feet, then pushed straight away from the camera
                         // (ModelPitShift): same place on the map, but behind
                         // everything, so it only shows where nothing else is.
-                        ModelMap.PressPit(v, o, job.Top - ModelFlattenAbove - ModelMap.PitBelow, flat);
+                        // A cap (ModelMap.PlaceCap) is stored at its wall's foot.
+                        if (t >= caps) ModelMap.PlaceCap(v, o, data.CapTop[t - caps], job.Top - ModelFlattenAbove, ModelFlattenAbove, flat);
+                        else ModelMap.PressPit(v, o, job.Top - ModelFlattenAbove - ModelMap.PitBelow, flat);
                         for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]) + job.PitShift, Normal = Vector3.up };
                         continue;
                     }

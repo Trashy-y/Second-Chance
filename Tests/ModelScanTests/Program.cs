@@ -45,7 +45,8 @@ static class Program
                         if (Math.Min(v[o], Math.Min(v[o + 3], v[o + 6])) <= wx0 && Math.Max(v[o], Math.Max(v[o + 3], v[o + 6])) >= wx0 && Math.Min(v[o + 2], Math.Min(v[o + 5], v[o + 8])) <= wz0 && Math.Max(v[o + 2], Math.Max(v[o + 5], v[o + 8])) >= wz0)
                             Console.WriteLine("near tri y " + v[o + 1].ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz);
                     }
-                    if (t >= page.TriangleCount - page.PitTriangles) ModelMap.PressPit(v, o, py - ModelMap.PitBelow, buf);
+                    if (t >= page.TriangleCount - page.CapTriangles) ModelMap.PlaceCap(v, o, page.CapTop[t - (page.TriangleCount - page.CapTriangles)], py, flatAbove, buf);
+                    else if (t >= page.TriangleCount - page.PitTriangles) ModelMap.PressPit(v, o, py - ModelMap.PitBelow, buf);
                     else if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) ModelMap.PlateauNormal(ref nx, ref ny, ref nz);
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
@@ -140,6 +141,9 @@ static class Program
         if (Environment.GetEnvironmentVariable("MAPDBG_NODEMEAN") != null) ModelMap.SnapToMean = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOPIT") != null) ModelMap.FillPits = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOCAP") != null) ModelMap.FillCaps = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_CAPFA") is string fa) ModelMap.CapFootAbove = float.Parse(fa);
+        if (Environment.GetEnvironmentVariable("MAPDBG_CAPSTEP") is string cg) ModelMap.CapGrowStep = float.Parse(cg, System.Globalization.CultureInfo.InvariantCulture);
+        if (Environment.GetEnvironmentVariable("MAPDBG_CAPSPREAD") is string cs) ModelMap.CapSpread = float.Parse(cs, System.Globalization.CultureInfo.InvariantCulture);
         if (Environment.GetEnvironmentVariable("MAPDBG_NOOVERHANG") != null) ModelMap.OverhangRoofs = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
