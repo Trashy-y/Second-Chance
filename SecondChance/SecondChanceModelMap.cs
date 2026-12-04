@@ -431,7 +431,40 @@ namespace SecondChance
                 " | sides " + (_modelTwoSided ? 2 : 1) + (_modelBandMaterials != null && _modelBandMaterials[0] ? (_modelBandMaterials[0].HasProperty("_Cull") ? " (_Cull " + _modelBandMaterials[0].GetFloat("_Cull") + ")" : " (no _Cull)") : "") + " | crack fill " + (_modelFill ? "on" : "off") + (_minimapSceneRoot ? " | root y " + _minimapSceneRoot.transform.position.y.ToString("F0") : "")
                 + (_modelMapRoot ? " | model scale " + _modelMapRoot.transform.lossyScale.ToString("F4") + " at " + _modelMapRoot.transform.position.ToString("F2") : "")
                 + (_minimapCamera ? " | clip " + _minimapCamera.nearClipPlane + "-" + _minimapCamera.farClipPlane + " path " + _minimapCamera.actualRenderingPath : "")
-                + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "");
+                + (_minimapTexture ? " | depth " + _minimapTexture.depth + " (" + _minimapTexture.depthStencilFormat + ") aa " + _minimapTexture.antiAliasing : "")
+                + PitReport();
+        }
+        // Where the pit/cap fill sits (debug: it did not show in game, v0.7.181).
+        private string PitReport()
+        {
+            int pages = 0, pitSlabs = 0, capSlabs = 0;
+            ModelMapPage first = null;
+            foreach (var page in _modelPages.Values)
+            {
+                if (!page.Object || !page.Object.activeSelf || !page.HasPits) continue;
+                pages++; if (first == null) first = page;
+                for (int s = 0; s < page.SlabPit.Length; s++) if (page.SlabPit[s]) { if (s < page.SlabCap.Length && page.SlabCap[s]) capSlabs++; else pitSlabs++; }
+            }
+            var sb = new System.Text.StringBuilder(" | pits: pages " + pages + ", pit slabs " + pitSlabs + ", cap slabs " + capSlabs + ", now shift " + ModelPitShift().ToString("F0"));
+            if (_minimapCamera) sb.Append(", cam fwd " + _minimapCamera.transform.forward.ToString("F3") + " ortho " + _minimapCamera.orthographic + " size " + _minimapCamera.orthographicSize.ToString("F1"));
+            if (first != null)
+            {
+                sb.Append(", page shift " + first.PitShift.ToString("F0") + " bounds " + first.Mesh.bounds.ToString("F0") + " subs " + first.Mesh.subMeshCount + " mats " + first.Renderer.sharedMaterials.Length + " enabled " + first.Renderer.enabled);
+                var verts = first.Mesh.vertices; int pitStart = (first.Triangles - CountPit(first)) * 3;
+                if (_minimapCamera && pitStart >= 0 && pitStart < verts.Length)
+                {
+                    Vector3 w = first.Object.transform.TransformPoint(verts[pitStart]);
+                    Vector3 w0 = first.Object.transform.TransformPoint(verts[pitStart] - first.PitShift);
+                    sb.Append(", pit v local " + verts[pitStart].ToString("F0") + " viewport " + _minimapCamera.WorldToViewportPoint(w).ToString("F3") + " unshifted " + _minimapCamera.WorldToViewportPoint(w0).ToString("F3"));
+                }
+            }
+            return sb.ToString();
+        }
+        private static int CountPit(ModelMapPage page)
+        {
+            // Pit/cap triangles are the tail: from the first pit slab on.
+            for (int s = 0; s < page.SlabPit.Length; s++) if (page.SlabPit[s]) return page.Triangles - page.SlabFirst[s];
+            return 0;
         }
 
         // How much light the stage gives the minimap: ambient (probe L0 and

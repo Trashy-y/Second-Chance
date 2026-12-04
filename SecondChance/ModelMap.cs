@@ -995,8 +995,9 @@ namespace SecondChance
                 for (int k = start[c]; k < start[c + 1]; k++) m = Math.Min(m, floorsY[k]);
                 low[c] = m;
             }
-            // Lowest own roof base within RoofSpread of each column.
+            // Lowest own roof base within CapSpread of each column.
             var nearRow = new float[cells]; var near = new float[cells];
+            spread = Math.Max(1, (int)Math.Round(CapSpread / roofColumn));
             for (int z = 0; z < roofH; z++)
                 for (int x = 0; x < roofW; x++)
                 {
@@ -1042,6 +1043,7 @@ namespace SecondChance
         // A hollow mountain's floor can sit far up (Distant Roost at night:
         // 130m over the pool), so caps reach to RoofReach.
         public const float CapReach = RoofReach;
+        public static float CapSpread = 12f;
         private float[] lowGrid;
         private float[] nearRoofGrid;
         // The lowest floor in its column, standing over a roof base nearby
