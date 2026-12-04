@@ -408,6 +408,28 @@ namespace SecondChance
                     yield return new WaitForEndOfFrame();
                     CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1] + ".png"));
                     break;
+                case "screen":
+                    // Whole game window, HUD included (minimap icons; v0.7.187).
+                    ScreenCapture.CaptureScreenshot(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1] + ".png"));
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    break;
+                case "markers":
+                {
+                    // Map icons: where each sits on the panel vs where the map
+                    // camera draws its anchor (v0.7.187).
+                    var snaps = _minimapInteractables.Diagnostics(_minimapRawImage, _minimapCamera, _minimapPointsHolder, ScaleMarkerPoint);
+                    var body = LocalBody();
+                    int shown = 0;
+                    foreach (var s in snaps)
+                    {
+                        if (!s.visible) continue;
+                        shown++;
+                        AutoLog("marker " + s.name + " " + s.anchorKind + " at " + s.worldAnchor.ToString("F1") + (body ? " dist " + Vector3.Distance(body.footPosition, s.worldAnchor).ToString("F0") : "") +
+                            " panel " + s.panelPosition.ToString("F1") + " expected " + s.expectedPanelPosition.ToString("F1") + " err " + s.errorPixels.ToString("F2") + "px rel " + s.relativeHeight.ToString("F1"));
+                    }
+                    AutoLog("markers " + snaps.Length + " known, " + shown + " shown, worst error " + _minimapInteractables.MaximumProjectionErrorPixels.ToString("F2") + "px, model top " + _modelTop.ToString("F1"));
+                    break;
+                }
                 case "console":
                     Submit(string.Join(" ", step, 1, step.Length - 1));
                     yield return null;

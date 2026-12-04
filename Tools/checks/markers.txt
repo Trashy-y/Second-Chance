@@ -1,0 +1,57 @@
+# Map icons vs the stage model (v0.7.187): full-screen captures + marker report.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 9
+expanded 0
+flat 0
+screen golemplains-tilted
+markers
+flat 1
+wait 1
+screen golemplains-flat
+flat 0
+trystage blackbeach
+wait 9
+expanded 0
+flat 0
+screen blackbeach-tilted
+markers
+flat 1
+wait 1
+screen blackbeach-flat
+flat 0
+trystage goolake
+wait 9
+expanded 0
+flat 0
+screen goolake-tilted
+markers
+flat 1
+wait 1
+screen goolake-flat
+flat 0
+trystage foggyswamp
+wait 9
+expanded 0
+flat 0
+screen foggyswamp-tilted
+markers
+flat 1
+wait 1
+screen foggyswamp-flat
+flat 0
+trystage wispgraveyard
+wait 9
+expanded 0
+flat 0
+screen wispgraveyard-tilted
+markers
+flat 1
+wait 1
+screen wispgraveyard-flat
+flat 0
+quit
