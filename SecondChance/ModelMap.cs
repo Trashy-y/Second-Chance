@@ -55,7 +55,7 @@ namespace SecondChance
         // lists are saved after the first load and read back next time; the
         // roof grid is rebuilt from them. key names the source file and the
         // mod version, so a new version or a rescanned stage starts over.
-        private const int CacheMagic = 0x53434d31; // "SCM1"
+        private const int CacheMagic = 0x53434d32; // "SCM2" (v0.7.186 adds the roof grid)
         public void SaveCache(string path, string key)
         {
             if (finished == null) return;
@@ -75,6 +75,23 @@ namespace SecondChance
                     w.Write(occupied.TryGetValue(pair.Key, out int occ) ? occ : 0);
                     w.Write(pair.Value.Length);
                     bytes = new byte[pair.Value.Length * 4]; Buffer.BlockCopy(pair.Value, 0, bytes, 0, bytes.Length); w.Write(bytes);
+                }
+                // Roof grid (v0.7.186: rebuilding it was most of a cached
+                // load on wide stages, 3–4s in game on Distant Roost).
+                bool hasRoof = roofGrid != null;
+                w.Write(hasRoof);
+                if (hasRoof)
+                {
+                    w.Write(roofX0); w.Write(roofZ0); w.Write(roofColumn); w.Write(roofW); w.Write(roofH);
+                    // Mostly empty columns (infinity/NaN): gzip keeps it small.
+                    var ms = new System.IO.MemoryStream();
+                    using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Fastest, true))
+                    using (var gw = new System.IO.BinaryWriter(gz))
+                    {
+                        WriteFloats(gw, roofGrid); WriteFloats(gw, lowGrid); WriteFloats(gw, capFootGrid);
+                        bytes = new byte[pitGrid.Length]; Buffer.BlockCopy(pitGrid, 0, bytes, 0, bytes.Length); gw.Write(bytes);
+                    }
+                    w.Write((int)ms.Length); w.Write(ms.GetBuffer(), 0, (int)ms.Length);
                 }
                 w.Write(CacheMagic);
             }
@@ -106,15 +123,35 @@ namespace SecondChance
                         map.finished[(px, pz)] = list;
                         if (occ != 0) map.occupied[(px, pz)] = occ;
                     }
-                    if (r.ReadInt32() != CacheMagic) return null;
                     var roofWatch = System.Diagnostics.Stopwatch.StartNew();
-                    map.BuildRoofGrid();
+                    if (r.ReadBoolean())
+                    {
+                        map.roofX0 = r.ReadSingle(); map.roofZ0 = r.ReadSingle(); map.roofColumn = r.ReadSingle();
+                        map.roofW = r.ReadInt32(); map.roofH = r.ReadInt32();
+                        int cells = map.roofW * map.roofH;
+                        var packed = r.ReadBytes(r.ReadInt32());
+                        using (var gz = new System.IO.Compression.GZipStream(new System.IO.MemoryStream(packed), System.IO.Compression.CompressionMode.Decompress))
+                        using (var gr = new System.IO.BinaryReader(gz))
+                        {
+                            map.roofGrid = ReadFloats(gr, cells); map.lowGrid = ReadFloats(gr, cells); map.capFootGrid = ReadFloats(gr, cells);
+                            map.pitGrid = new bool[cells]; Buffer.BlockCopy(gr.ReadBytes(cells), 0, map.pitGrid, 0, cells);
+                        }
+                    }
+                    if (r.ReadInt32() != CacheMagic) return null;
                     map.RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
                     map.FromCache = true;
                     return map;
                 }
             }
             catch (Exception) { return null; }
+        }
+        private static void WriteFloats(System.IO.BinaryWriter w, float[] a)
+        {
+            var bytes = new byte[a.Length * 4]; Buffer.BlockCopy(a, 0, bytes, 0, bytes.Length); w.Write(bytes);
+        }
+        private static float[] ReadFloats(System.IO.BinaryReader r, int n)
+        {
+            var a = new float[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, a, 0, n * 4); return a;
         }
         public bool FromCache { get; private set; }
         private static string CacheKey(string path, string version)
