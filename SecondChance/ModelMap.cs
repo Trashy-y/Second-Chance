@@ -28,6 +28,7 @@ namespace SecondChance
         public int Triangles => count;
         public int Collapsed { get; private set; }
         public int BigTriangles { get; private set; }
+        public double RoofGridMs { get; private set; }
         public int PageCount => finished != null ? finished.Count : pages.Count;
 
         // Nine floats (three corners) per triangle.
@@ -46,6 +47,121 @@ namespace SecondChance
             var map = new ModelMap(cluster, probeCluster);
             if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) => map.AddPart(v, nv, ix, kind == StageModel.Kind.Probe && map.ProbeCluster > 0 ? map.DropHiddenRaw(v, ix, ni) : ni, kind == StageModel.Kind.Probe ? map.ProbeCluster : map.Cluster))) return null;
             map.Finish();
+            return map;
+        }
+        public IEnumerable<(int, int)> PageKeys() => finished != null ? (IEnumerable<(int, int)>)finished.Keys : pages.Keys;
+        // Processed-map cache (v0.7.185): clustering a big stage takes ~2.5s
+        // (Sky Meadow, Sundered Grove), so the clustered triangles and page
+        // lists are saved after the first load and read back next time; the
+        // roof grid is rebuilt from them. key names the source file and the
+        // mod version, so a new version or a rescanned stage starts over.
+        private const int CacheMagic = 0x53434d31; // "SCM1"
+        public void SaveCache(string path, string key)
+        {
+            if (finished == null) return;
+            string tmp = path + ".tmp";
+            using (var w = new System.IO.BinaryWriter(System.IO.File.Create(tmp)))
+            {
+                w.Write(CacheMagic); w.Write(key); w.Write(Cluster); w.Write(ProbeCluster);
+                w.Write(SourceTriangles); w.Write(Collapsed); w.Write(BigTriangles); w.Write(HiddenRaw);
+                w.Write(count);
+                var bytes = new byte[count * 9 * 4]; Buffer.BlockCopy(tris, 0, bytes, 0, bytes.Length); w.Write(bytes);
+                bytes = new byte[count]; Buffer.BlockCopy(facings, 0, bytes, 0, count); w.Write(bytes);
+                bytes = new byte[count * 4]; Buffer.BlockCopy(scanNormals, 0, bytes, 0, bytes.Length); w.Write(bytes);
+                w.Write(finished.Count);
+                foreach (var pair in finished)
+                {
+                    w.Write(pair.Key.Item1); w.Write(pair.Key.Item2);
+                    w.Write(occupied.TryGetValue(pair.Key, out int occ) ? occ : 0);
+                    w.Write(pair.Value.Length);
+                    bytes = new byte[pair.Value.Length * 4]; Buffer.BlockCopy(pair.Value, 0, bytes, 0, bytes.Length); w.Write(bytes);
+                }
+                w.Write(CacheMagic);
+            }
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+            System.IO.File.Move(tmp, path);
+        }
+        // Null when there is no cache for this key (or it is damaged).
+        public static ModelMap LoadCache(string path, string key)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(path)) return null;
+                using (var r = new System.IO.BinaryReader(System.IO.File.OpenRead(path)))
+                {
+                    if (r.ReadInt32() != CacheMagic || r.ReadString() != key) return null;
+                    var map = new ModelMap(r.ReadSingle(), r.ReadSingle());
+                    map.SourceTriangles = r.ReadInt32(); map.Collapsed = r.ReadInt32(); map.BigTriangles = r.ReadInt32(); map.HiddenRaw = r.ReadInt32();
+                    int n = r.ReadInt32();
+                    map.count = n;
+                    map.tris = new float[n * 9]; Buffer.BlockCopy(r.ReadBytes(n * 9 * 4), 0, map.tris, 0, n * 9 * 4);
+                    map.facings = new sbyte[n]; Buffer.BlockCopy(r.ReadBytes(n), 0, map.facings, 0, n);
+                    map.scanNormals = new int[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, map.scanNormals, 0, n * 4);
+                    int pagesN = r.ReadInt32();
+                    map.finished = new Dictionary<(int, int), int[]>(pagesN);
+                    for (int i = 0; i < pagesN; i++)
+                    {
+                        int px = r.ReadInt32(), pz = r.ReadInt32(), occ = r.ReadInt32(), len = r.ReadInt32();
+                        var list = new int[len]; Buffer.BlockCopy(r.ReadBytes(len * 4), 0, list, 0, len * 4);
+                        map.finished[(px, pz)] = list;
+                        if (occ != 0) map.occupied[(px, pz)] = occ;
+                    }
+                    if (r.ReadInt32() != CacheMagic) return null;
+                    var roofWatch = System.Diagnostics.Stopwatch.StartNew();
+                    map.BuildRoofGrid();
+                    map.RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
+                    map.FromCache = true;
+                    return map;
+                }
+            }
+            catch (Exception) { return null; }
+        }
+        public bool FromCache { get; private set; }
+        private static string CacheKey(string path, string version)
+        {
+            var info = new System.IO.FileInfo(path);
+            return version + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
+        }
+        private static bool CacheCurrent(string cache, string key)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(cache)) return false;
+                using (var r = new System.IO.BinaryReader(System.IO.File.OpenRead(cache)))
+                    return r.ReadInt32() == CacheMagic && r.ReadString() == key;
+            }
+            catch (Exception) { return false; }
+        }
+        // Builds the missing caches of every model in dir, one after another
+        // (run on a low-priority thread at startup so a first visit loads
+        // fast too). Returns how many were built.
+        public static int WarmCaches(string dir, string version, Func<bool> stop)
+        {
+            int built = 0;
+            if (!System.IO.Directory.Exists(dir)) return 0;
+            foreach (string path in System.IO.Directory.GetFiles(dir, "*.scmodel"))
+            {
+                if (stop()) break;
+                try
+                {
+                    string key = CacheKey(path, version), cache = System.IO.Path.ChangeExtension(path, ".scmapcache");
+                    if (CacheCurrent(cache, key)) continue;
+                    var map = Load(path);
+                    if (map != null && !stop()) { map.SaveCache(cache, key); built++; }
+                }
+                catch (Exception) { }
+            }
+            return built;
+        }
+        // The cache next to a model, or the model itself loaded (and cached).
+        public static ModelMap LoadWithCache(string path, string version)
+        {
+            string key = CacheKey(path, version);
+            string cache = System.IO.Path.ChangeExtension(path, ".scmapcache");
+            var map = LoadCache(cache, key);
+            if (map != null) return map;
+            map = Load(path);
+            if (map != null) try { map.SaveCache(cache, key); } catch (Exception) { }
             return map;
         }
         public static int PageOf(int cell) => (int)Math.Floor((double)cell / PageCells);
@@ -400,7 +516,9 @@ namespace SecondChance
             foreach (var pair in pages) finished[pair.Key] = pair.Value.ToArray();
             pages.Clear();
             Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count); Array.Resize(ref scanNormals, count);
+            var roofWatch = System.Diagnostics.Stopwatch.StartNew();
             BuildRoofGrid();
+            RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
             clusterOf.Clear(); vertexCluster = new int[0]; sums = new double[0]; counts = new int[0]; nodes = new long[0];
         }
 

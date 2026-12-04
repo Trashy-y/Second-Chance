@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.184";
+        public const string PluginVersion = "0.7.185";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -459,6 +459,8 @@ namespace SecondChance
                 "Teleport to your captured stage-start position (single player)."
             );
             Logger.LogInfo("Second Chance " + PluginVersion + " loaded. Minimap defaults on. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
+            SceneCatalog.onMostRecentSceneDefChanged += PreloadStageModel;
+            StartModelCacheWarmup();
 
             // These toggles are independent. When Minimap/Enabled is false,
             // no minimap HUD, camera, raycasts or terrain mesh are created.
@@ -540,6 +542,7 @@ namespace SecondChance
 
         private void Update()
         {
+            _modelWarmPaused = Run.instance != null;
             UpdateFrameCapture();
             if (Run.instance && (!NetworkServer.active || Run.instance.participatingPlayerCount != 1))
             {
@@ -605,7 +608,7 @@ namespace SecondChance
                 _currentStage = Stage.instance;
                 _stageFirstObservedTime = Time.time;
                 LoadMapCache(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
-                LoadStageModel(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
+                StageModelForNewStage(SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : null);
                 Logger.LogInfo("New stage detected. Waiting for a safe starting position.");
             }
 
@@ -955,7 +958,7 @@ namespace SecondChance
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
-                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleWorldPoint,user.cachedBody,_minimapRevealRadius.Value,
+                    _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleMarkerPoint,user.cachedBody,_minimapRevealRadius.Value,
                         null,sweep,sweep?_minimapRadarPulse:null);
                     // Terrain textures persist between renders. Icons, arrow and
                     // pulse are UI and still update every frame regardless.
@@ -4698,10 +4701,10 @@ namespace SecondChance
                     if (meshCollider.sharedMesh.isReadable) readable++; else unreadable++;
                 }
                 _instance._minimapInteractables.Update(_instance._minimapRawImage,_instance._minimapCamera,
-                    _instance._minimapPointsHolder,_instance.ScaleWorldPoint,body,_instance._minimapRevealRadius.Value,
+                    _instance._minimapPointsHolder,_instance.ScaleMarkerPoint,body,_instance._minimapRevealRadius.Value,
                     null,_instance._minimapHolographicStyle);
                 var markerSnapshots=_instance._minimapInteractables.Diagnostics(_instance._minimapRawImage,
-                    _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleWorldPoint);
+                    _instance._minimapCamera,_instance._minimapPointsHolder,_instance.ScaleMarkerPoint);
                 ContourSnapshot snapshot = new ContourSnapshot {
                     terrainRenderPages=_instance._minimapSurfaceRenderer?.PageCount??0,
                     sweepVisiblePages=_instance._minimapSurfaceRenderer?.SweepVisiblePages??0,

@@ -199,6 +199,26 @@ static class Program
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;
         }
+        if (args.Length >= 2 && args[0] == "--loadtime")
+        {
+            // Load time and the time to build every page (one thread).
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) => { });
+            Console.WriteLine("parse only " + w.Elapsed.TotalMilliseconds.ToString("F0") + " ms");
+            w.Restart();
+            var map = ModelMap.Load(args[1]);
+            double load = w.Elapsed.TotalMilliseconds;
+            var page = new ModelMap.Page(); int pages = 0; long tris = 0; double worst = 0;
+            w.Restart();
+            foreach (var key in map.PageKeys())
+            {
+                var t0 = w.Elapsed.TotalMilliseconds;
+                map.BuildPage(key.Item1, key.Item2, null, page); pages++; tris += page.TriangleCount;
+                worst = Math.Max(worst, w.Elapsed.TotalMilliseconds - t0);
+            }
+            Console.WriteLine(System.IO.Path.GetFileNameWithoutExtension(args[1]) + " load " + load.ToString("F0") + " ms (roof grid " + map.RoofGridMs.ToString("F0") + "), " + pages + " pages " + w.Elapsed.TotalMilliseconds.ToString("F0") + " ms (worst " + worst.ToString("F0") + "), " + tris + " triangles, file " + (new System.IO.FileInfo(args[1]).Length / 1024) + " KB");
+            return 0;
+        }
         if (args.Length >= 8 && args[0] == "--box")
         {
             // Page triangles whose middle lies in x0 x1 y0 y1 z0 z1: height,
@@ -301,7 +321,8 @@ static class Program
             if (Environment.GetEnvironmentVariable("MAPDBG_NOHIDE") != null) ModelMap.DropHiddenProbeFloors = false;
             if (Environment.GetEnvironmentVariable("MAPDBG_FACENORMALS") != null) ModelMap.UseScanNormals = false;
             float probeC = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_PROBE") ?? "2", System.Globalization.CultureInfo.InvariantCulture);
-            var map = raw ? ModelMap.Load(args[1], 0, 0) : ModelMap.Load(args[1], 1, probeC);
+            var map = Environment.GetEnvironmentVariable("MAPDBG_CACHE") is string ck ? ModelMap.LoadWithCache(args[1], ck) : raw ? ModelMap.Load(args[1], 0, 0) : ModelMap.Load(args[1], 1, probeC);
+            if (map.FromCache) Console.WriteLine("from cache");
             Console.WriteLine("map triangles " + map.Triangles + " hidden raw " + map.HiddenRaw);
             float px = float.Parse(args[2]), py = float.Parse(args[3]), pz = float.Parse(args[4]), half = float.Parse(args[5]);
             float cut = args.Length > 7 ? float.Parse(args[7]) : 12f;

@@ -96,6 +96,45 @@ namespace SecondChance
         private bool ModelMapActive => _modelMap != null && _minimapStageModels != null && _minimapStageModels.Value && !_modelMapSuspended;
 
         // Called when a stage is detected: drop the old model, start loading this one.
+        // Every stage's processed-map cache is built at startup on one
+        // low-priority thread (v0.7.185), so even a first visit loads from
+        // the cache; it stops while a run is going (the stage's own load
+        // then builds that stage's cache).
+        private volatile bool _modelWarmPaused;
+        private void StartModelCacheWarmup()
+        {
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    int built = ModelMap.WarmCaches(ModelFolder, PluginVersion, () => _modelWarmPaused);
+                    if (built > 0) Logger.LogInfo("[MINIMAP] Built " + built + " stage model caches in " + watch.Elapsed.TotalSeconds.ToString("F1") + "s");
+                }
+                catch (Exception e) { Logger.LogWarning("[MINIMAP] Model cache warm-up failed: " + e.Message); }
+            }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "SecondChanceModelCache" };
+            thread.Start();
+        }
+        // The load starts when the game picks the stage (SceneCatalog's
+        // most recent scene changes before the scene loads), so it runs
+        // while the stage itself loads (v0.7.185); the stage start then
+        // keeps a model already loaded or loading for it.
+        private void PreloadStageModel(SceneDef scene)
+        {
+            string name = scene ? scene.cachedName : null;
+            if (string.IsNullOrEmpty(name) || name == _modelMapScene || name == _modelMapLoadScene && _modelMapLoad != null) return;
+            LoadStageModel(name);
+        }
+        private void StageModelForNewStage(string scene)
+        {
+            if (!string.IsNullOrEmpty(scene) && (scene == _modelMapScene && _modelMap != null || scene == _modelMapLoadScene && _modelMapLoad != null))
+            {
+                ClearModelPages();
+                _modelNextScan = 0f;
+                return;
+            }
+            LoadStageModel(scene);
+        }
         private void LoadStageModel(string scene)
         {
             ClearModelPages();
@@ -106,7 +145,7 @@ namespace SecondChance
             _modelMapLoadScene = scene;
             _modelMapLoadWatch = System.Diagnostics.Stopwatch.StartNew();
             _modelMapStatus = scene + ": loading";
-            _modelMapLoad = Task.Run(() => ModelMap.Load(path));
+            _modelMapLoad = Task.Run(() => ModelMap.LoadWithCache(path, PluginVersion));
         }
 
         private void PollStageModel()
@@ -123,7 +162,7 @@ namespace SecondChance
                 return;
             }
             _modelMap = task.Result; _modelMapScene = scene;
-            _modelMapStatus = scene + ": " + _modelMap.SourceTriangles + " model triangles -> " + _modelMap.Triangles + " map triangles, " + _modelMap.PageCount + " pages, ready in " +
+            _modelMapStatus = scene + ": " + _modelMap.SourceTriangles + " model triangles -> " + _modelMap.Triangles + " map triangles, " + _modelMap.PageCount + " pages" + (_modelMap.FromCache ? " (cached)" : "") + ", ready in " +
                 _modelMapLoadWatch.Elapsed.TotalSeconds.ToString("F2") + "s";
             Logger.LogInfo("[MINIMAP] Stage model " + _modelMapStatus);
             _modelNextScan = 0f;
@@ -213,6 +252,15 @@ namespace SecondChance
                 if (page.Object.activeSelf && (page.AppliedY != y || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
+        }
+        // Map icons sit where their ground is drawn: ground more than
+        // ModelFlattenAbove over the survivor is pressed onto the plateau
+        // (ModelMap.Flatten), so an icon up there is pressed with it instead
+        // of floating over the plateau (v0.7.185).
+        private Vector3 ScaleMarkerPoint(Vector3 world)
+        {
+            if (_modelMapShown && !float.IsNaN(_modelTop) && world.y > _modelTop) world.y = _modelTop;
+            return ScaleWorldPoint(world);
         }
         private static float PageDistance((int, int) key, Vector3 p)
         {
