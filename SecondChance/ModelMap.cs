@@ -44,7 +44,7 @@ namespace SecondChance
         public static ModelMap Load(string path, float cluster = 1f, float probeCluster = 2f)
         {
             var map = new ModelMap(cluster, probeCluster);
-            if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) => map.AddPart(v, nv, ix, ni, kind == StageModel.Kind.Probe ? map.ProbeCluster : map.Cluster))) return null;
+            if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) => map.AddPart(v, nv, ix, kind == StageModel.Kind.Probe && map.ProbeCluster > 0 ? map.DropHiddenRaw(v, ix, ni) : ni, kind == StageModel.Kind.Probe ? map.ProbeCluster : map.Cluster))) return null;
             map.Finish();
             return map;
         }
@@ -60,6 +60,110 @@ namespace SecondChance
         private int[] counts = new int[0];
         private long[] nodes = new long[0];
 
+        // Stacked probe layers (v0.7.178): the ray-built Sulfur Pools ground
+        // has up to three floors within ~1m at one spot. Snapped to 2m nodes
+        // they were averaged together and their long strips crossed each
+        // other, drawing fine dark horizontal stripes. Floors of a probe part
+        // lying just under another floor of it are left out before snapping
+        // (same rule as RemoveHiddenFloors, on the scanned triangles).
+        public int HiddenRaw { get; private set; }
+        private readonly Dictionary<long, int> rawCellOf = new Dictionary<long, int>();
+        private int[] rawStart = new int[0], rawList = new int[0], rawFill = new int[0];
+        private bool[] rawUp = new bool[0], rawDrop = new bool[0];
+        public int DropHiddenRaw(float[] v, int[] indices, int indexCount)
+        {
+            if (!DropHiddenProbeFloors) return indexCount;
+            int n = indexCount / 3;
+            if (n < 2) return indexCount;
+            if (rawUp.Length < n) { rawUp = new bool[Math.Max(n, rawUp.Length * 2)]; rawDrop = new bool[rawUp.Length]; }
+            rawCellOf.Clear();
+            float inv = 1f / HiddenCell;
+            // Pass 1: cells per up-facing triangle, counted.
+            var cellCount = new List<int>();
+            for (int t = 0; t < n; t++)
+            {
+                int a = indices[t * 3] * 3, b = indices[t * 3 + 1] * 3, c = indices[t * 3 + 2] * 3;
+                rawUp[t] = Facing(v, a, b, c, out _, out _, out _) > 0;
+                if (!rawUp[t]) continue;
+                int ax = (int)Math.Floor(Math.Min(v[a], Math.Min(v[b], v[c])) * inv), bx = (int)Math.Floor(Math.Max(v[a], Math.Max(v[b], v[c])) * inv);
+                int az = (int)Math.Floor(Math.Min(v[a + 2], Math.Min(v[b + 2], v[c + 2])) * inv), bz = (int)Math.Floor(Math.Max(v[a + 2], Math.Max(v[b + 2], v[c + 2])) * inv);
+                if ((long)(bx - ax + 1) * (bz - az + 1) > 4096) { rawUp[t] = false; continue; }
+                for (int z = az; z <= bz; z++)
+                    for (int x = ax; x <= bx; x++)
+                    {
+                        long key = ((long)x << 32) ^ (uint)z;
+                        if (!rawCellOf.TryGetValue(key, out int id)) { id = cellCount.Count; rawCellOf.Add(key, id); cellCount.Add(0); }
+                        cellCount[id]++;
+                    }
+            }
+            int cells = cellCount.Count;
+            if (rawStart.Length < cells + 1) rawStart = new int[Math.Max(cells + 1, rawStart.Length * 2)];
+            if (rawFill.Length < cells) rawFill = new int[rawStart.Length];
+            rawStart[0] = 0;
+            for (int i = 0; i < cells; i++) { rawStart[i + 1] = rawStart[i] + cellCount[i]; rawFill[i] = rawStart[i]; }
+            if (rawList.Length < rawStart[cells]) rawList = new int[Math.Max(rawStart[cells], rawList.Length * 2)];
+            // Pass 2: fill the cell lists.
+            for (int t = 0; t < n; t++)
+            {
+                if (!rawUp[t]) continue;
+                int a = indices[t * 3] * 3, b = indices[t * 3 + 1] * 3, c = indices[t * 3 + 2] * 3;
+                int ax = (int)Math.Floor(Math.Min(v[a], Math.Min(v[b], v[c])) * inv), bx = (int)Math.Floor(Math.Max(v[a], Math.Max(v[b], v[c])) * inv);
+                int az = (int)Math.Floor(Math.Min(v[a + 2], Math.Min(v[b + 2], v[c + 2])) * inv), bz = (int)Math.Floor(Math.Max(v[a + 2], Math.Max(v[b + 2], v[c + 2])) * inv);
+                for (int z = az; z <= bz; z++)
+                    for (int x = ax; x <= bx; x++)
+                        rawList[rawFill[rawCellOf[((long)x << 32) ^ (uint)z]]++] = t;
+            }
+            // Pass 3: a floor whose middle and corners all have another floor
+            // HiddenFloorMin..HiddenFloorMax above is dropped.
+            int dropped = 0;
+            for (int t = 0; t < n; t++)
+            {
+                rawDrop[t] = false;
+                if (!rawUp[t]) continue;
+                int a = indices[t * 3] * 3, b = indices[t * 3 + 1] * 3, c = indices[t * 3 + 2] * 3;
+                float mx = (v[a] + v[b] + v[c]) / 3f, my = (v[a + 1] + v[b + 1] + v[c + 1]) / 3f, mz = (v[a + 2] + v[b + 2] + v[c + 2]) / 3f;
+                bool hidden = true;
+                for (int k = -1; k <= 2 && hidden; k++)
+                {
+                    float x = mx, y = my, z = mz;
+                    if (k >= 0) { int q = k == 0 ? a : k == 1 ? b : c; x = v[q] * 0.98f + mx * 0.02f; y = v[q + 1] * 0.98f + my * 0.02f; z = v[q + 2] * 0.98f + mz * 0.02f; }
+                    hidden = RawCoveredAbove(v, indices, t, x, y, z, inv);
+                }
+                if (hidden) { rawDrop[t] = true; dropped++; }
+            }
+            if (dropped == 0) return indexCount;
+            HiddenRaw += dropped;
+            int w = 0;
+            for (int t = 0; t < n; t++)
+            {
+                if (rawDrop[t]) continue;
+                if (w != t) { indices[w * 3] = indices[t * 3]; indices[w * 3 + 1] = indices[t * 3 + 1]; indices[w * 3 + 2] = indices[t * 3 + 2]; }
+                w++;
+            }
+            return w * 3;
+        }
+        public static bool DropHiddenProbeFloors = true;        private bool RawCoveredAbove(float[] v, int[] indices, int self, float x, float y, float z, float inv)
+        {
+            long key = ((long)(int)Math.Floor(x * inv) << 32) ^ (uint)(int)Math.Floor(z * inv);
+            if (!rawCellOf.TryGetValue(key, out int id)) return false;
+            for (int s = rawStart[id]; s < rawStart[id + 1]; s++)
+            {
+                int u = rawList[s];
+                if (u == self) continue;
+                int a = indices[u * 3] * 3, b = indices[u * 3 + 1] * 3, c = indices[u * 3 + 2] * 3;
+                float ax = v[a], az = v[a + 2], bx = v[b], bz = v[b + 2], qx = v[c], qz = v[c + 2];
+                float area = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+                if (Math.Abs(area) < 1e-6f) continue;
+                float w0 = ((bx - x) * (qz - z) - (bz - z) * (qx - x)) / area;
+                float w1 = ((qx - x) * (az - z) - (qz - z) * (ax - x)) / area;
+                float w2 = 1 - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                float gap = w0 * v[a + 1] + w1 * v[b + 1] + w2 * v[c + 1] - y;
+                if (gap >= HiddenFloorMin && gap <= HiddenFloorMax) return true;
+            }
+            return false;
+        }
+
         public void AddPart(float[] v, int vertexCount, int[] indices, int indexCount, float cluster)
         {
             if (finished != null) throw new InvalidOperationException("finished");
@@ -69,7 +173,9 @@ namespace SecondChance
                 for (int i = 0; i + 2 < indexCount; i += 3)
                 {
                     int a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
-                    Add(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2], Facing(v, a, b, c, out _, out _, out _));
+                    sbyte f = Facing(v, a, b, c, out float ox, out float oy, out float oz);
+                    scanNormal = PackNormal(ox, oy, oz);
+                    Add(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2], f);
                 }
                 return;
             }
@@ -114,6 +220,7 @@ namespace SecondChance
                 // can tip a wall until it faces down. One that snapping turned
                 // over is a fold, not a surface, and is dropped.
                 sbyte facing = Facing(v, indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3, out float ox, out float oy, out float oz);
+                scanNormal = PackNormal(ox, oy, oz);
                 double ux = sums[b * 3] - sums[a * 3], uy = sums[b * 3 + 1] - sums[a * 3 + 1], uz = sums[b * 3 + 2] - sums[a * 3 + 2];
                 double wx = sums[c * 3] - sums[a * 3], wy = sums[c * 3 + 1] - sums[a * 3 + 1], wz = sums[c * 3 + 2] - sums[a * 3 + 2];
                 double sx = uy * wz - uz * wy, sy = uz * wx - ux * wz, sz = ux * wy - uy * wx;
@@ -199,6 +306,26 @@ namespace SecondChance
         }
         public static float OverhangLean = 0.1f;
         private sbyte[] facings = new sbyte[1024];
+        // Shading normal per triangle as scanned (v0.7.178). Snapping to grid
+        // nodes moves corners up to a metre, which tipped the long thin
+        // ray-built strips by different amounts: flat Sulfur Pools ground drew
+        // as dark wedge stripes. Each triangle, and every piece cut from it,
+        // is shaded with the normal it was scanned with (10 bits per axis).
+        private int[] scanNormals = new int[1024];
+        private int scanNormal = PackNormal(0, 1, 0);
+        public static bool UseScanNormals = true;
+        public static int PackNormal(float x, float y, float z)
+        {
+            float l = (float)Math.Sqrt(x * x + y * y + z * z);
+            if (l <= 0) { x = 0; y = 1; z = 0; l = 1; }
+            int Q(float c) => Math.Clamp((int)Math.Round((c / l * 0.5f + 0.5f) * 1023f), 0, 1023);
+            return Q(x) | Q(y) << 10 | Q(z) << 20;
+        }
+        public static void UnpackNormal(int p, out float x, out float y, out float z)
+        {
+            x = (p & 1023) / 1023f * 2f - 1f; y = (p >> 10 & 1023) / 1023f * 2f - 1f; z = (p >> 20 & 1023) / 1023f * 2f - 1f;
+            float l = (float)Math.Sqrt(x * x + y * y + z * z); if (l > 0) { x /= l; y /= l; z /= l; }
+        }
 
         private void Add(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, sbyte facing = 0)
         {
@@ -207,6 +334,8 @@ namespace SecondChance
             if (tris.Length < (count + 1) * 9) Array.Resize(ref tris, tris.Length * 2);
             if (facings.Length < count + 1) Array.Resize(ref facings, facings.Length * 2);
             facings[count] = facing;
+            if (scanNormals.Length < count + 1) Array.Resize(ref scanNormals, scanNormals.Length * 2);
+            scanNormals[count] = scanNormal;
             int o = count * 9;
             tris[o] = ax; tris[o + 1] = ay; tris[o + 2] = az; tris[o + 3] = bx; tris[o + 4] = by; tris[o + 5] = bz; tris[o + 6] = cx; tris[o + 7] = cy; tris[o + 8] = cz;
             int x0 = CellOf(Math.Min(ax, Math.Min(bx, cx))), x1 = CellOf(Math.Max(ax, Math.Max(bx, cx)));
@@ -250,7 +379,7 @@ namespace SecondChance
             finished = new Dictionary<(int, int), int[]>(pages.Count);
             foreach (var pair in pages) finished[pair.Key] = pair.Value.ToArray();
             pages.Clear();
-            Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count);
+            Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count); Array.Resize(ref scanNormals, count);
             BuildRoofGrid();
             clusterOf.Clear(); vertexCluster = new int[0]; sums = new double[0]; counts = new int[0]; nodes = new long[0];
         }
@@ -270,10 +399,11 @@ namespace SecondChance
             // Scratch: unsorted pieces and their sort keys.
             internal readonly List<float> Pieces = new List<float>();
             internal readonly List<sbyte> PieceFacing = new List<sbyte>();
+            internal readonly List<int> PieceNormal = new List<int>();
             internal int[] Keys = new int[0], Order = new int[0];
             public void Clear()
             {
-                Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); SlabRoof.Clear(); Pieces.Clear(); PieceFacing.Clear();
+                Vertices.Clear(); Normals.Clear(); SlabValue.Clear(); SlabFirstTriangle.Clear(); SlabRoof.Clear(); Pieces.Clear(); PieceFacing.Clear(); PieceNormal.Clear();
                 TriangleCount = 0; RoofTriangles = 0;
                 MinX = MinY = MinZ = float.MaxValue; MaxX = MaxY = MaxZ = float.MinValue;
             }
@@ -339,8 +469,9 @@ namespace SecondChance
                     if (corners[bit] != 0 && InCutCorner(corners[bit], cx, cz, mx, mz)) continue;
                     for (int k = 0; k < 9; k++) page.Pieces.Add(tris[o + k]);
                     page.PieceFacing.Add(facings[entry]);
+                    page.PieceNormal.Add(scanNormals[entry]);
                 }
-                else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing);
+                else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing, page.PieceNormal);
             }
             RemoveHiddenFloors(page);
             if (SplitFloorsAtSlabs) SplitAtSlabs(page);
@@ -367,7 +498,7 @@ namespace SecondChance
                     page.SlabFirstTriangle.Add(page.TriangleCount);
                 }
                 if (page.Keys[t] >> 29 != 0) page.RoofTriangles++;
-                Append(page.Pieces, page.Order[t] * 9, page);
+                Append(page.Pieces, page.Order[t] * 9, page, UseScanNormals ? page.PieceNormal[page.Order[t]] : -1);
             }
             SmoothNormals(page);
         }
@@ -421,11 +552,12 @@ namespace SecondChance
             for (int t = 0; t < n; t++)
             {
                 if (hiddenDrop[t]) continue;
-                if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; page.PieceFacing[w] = page.PieceFacing[t]; }
+                if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; page.PieceFacing[w] = page.PieceFacing[t]; page.PieceNormal[w] = page.PieceNormal[t]; }
                 w++;
             }
             p.RemoveRange(w * 9, p.Count - w * 9);
             page.PieceFacing.RemoveRange(w, page.PieceFacing.Count - w);
+            page.PieceNormal.RemoveRange(w, page.PieceNormal.Count - w);
         }
         private bool CoveredAbove(List<float> p, List<sbyte> facing, int self, float x, float y, float z, float x0, float z0, int side)
         {
@@ -466,12 +598,13 @@ namespace SecondChance
         public int SlabSplits { get; private set; }
         private readonly List<float> splitPieces = new List<float>();
         private readonly List<sbyte> splitFacing = new List<sbyte>();
+        private readonly List<int> splitNormal = new List<int>();
         private readonly float[] band = new float[3 * 3 * 4];
         private void SplitAtSlabs(Page page)
         {
             var p = page.Pieces;
             int n = p.Count / 9;
-            splitPieces.Clear(); splitFacing.Clear();
+            splitPieces.Clear(); splitFacing.Clear(); splitNormal.Clear();
             bool any = false;
             for (int t = 0; t < n; t++)
             {
@@ -484,6 +617,7 @@ namespace SecondChance
                 {
                     for (int k = 0; k < 9; k++) splitPieces.Add(p[o + k]);
                     splitFacing.Add(page.PieceFacing[t]);
+                    splitNormal.Add(page.PieceNormal[t]);
                     continue;
                 }
                 any = true; SlabSplits++;
@@ -514,12 +648,14 @@ namespace SecondChance
                         splitPieces.Add(band[k * 3]); splitPieces.Add(band[k * 3 + 1]); splitPieces.Add(band[k * 3 + 2]);
                         splitPieces.Add(band[k * 3 + 3]); splitPieces.Add(band[k * 3 + 4]); splitPieces.Add(band[k * 3 + 5]);
                         splitFacing.Add(1);
+                        splitNormal.Add(page.PieceNormal[t]);
                     }
                 }
             }
             if (!any) return;
             p.Clear(); p.AddRange(splitPieces);
             page.PieceFacing.Clear(); page.PieceFacing.AddRange(splitFacing);
+            page.PieceNormal.Clear(); page.PieceNormal.AddRange(splitNormal);
         }
         // Where edge (a,b) meets the plane y = h, from the edge's endpoints in a
         // fixed order (whichever comes first by x, z, y), written to band[m].
@@ -559,6 +695,9 @@ namespace SecondChance
                 float ux = v[o + 3] - v[o], uy = v[o + 4] - v[o + 1], uz = v[o + 5] - v[o + 2];
                 float wx = v[o + 6] - v[o], wy = v[o + 7] - v[o + 1], wz = v[o + 8] - v[o + 2];
                 float ax = uy * wz - uz * wy, ay = uz * wx - ux * wz, az = ux * wy - uy * wx; // length = 2 x area
+                // The face's own shading normal (as scanned) weighted by area.
+                float area2 = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+                ax = nr[o] * area2; ay = nr[o + 1] * area2; az = nr[o + 2] * area2;
                 for (int k = 0; k < 3; k++) { int id = slot[t * 3 + k]; smoothSum[id * 3] += ax; smoothSum[id * 3 + 1] += ay; smoothSum[id * 3 + 2] += az; }
             }
             for (int c = 0; c < corners; c++)
@@ -586,7 +725,7 @@ namespace SecondChance
             return false;
         }
         // A big triangle clipped to each accepted cell of the page it overlaps.
-        private void ClipBig(int index, int px, int pz, int mask, int[] corners, List<float> output, List<sbyte> outputFacing)
+        private void ClipBig(int index, int px, int pz, int mask, int[] corners, List<float> output, List<sbyte> outputFacing, List<int> outputNormal)
         {
             int o = index * 9;
             float minX = Math.Min(tris[o], Math.Min(tris[o + 3], tris[o + 6])), maxX = Math.Max(tris[o], Math.Max(tris[o + 3], tris[o + 6]));
@@ -615,6 +754,7 @@ namespace SecondChance
                     output.Add(poly[k * 3]); output.Add(poly[k * 3 + 1]); output.Add(poly[k * 3 + 2]);
                     output.Add(poly[k * 3 + 3]); output.Add(poly[k * 3 + 4]); output.Add(poly[k * 3 + 5]);
                     outputFacing.Add(facings[index]);
+                    outputNormal.Add(scanNormals[index]);
                 }
             }
         }
@@ -636,12 +776,13 @@ namespace SecondChance
             }
             poly.Clear(); poly.AddRange(polyOut);
         }
-        private static void Append(List<float> t, int o, Page page)
+        private static void Append(List<float> t, int o, Page page, int scan)
         {
             float ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
             float vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
             float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz); if (l > 0) { nx /= l; ny /= l; nz /= l; }
+            if (scan >= 0) UnpackNormal(scan, out nx, out ny, out nz);
             for (int i = 0; i < 9; i++) page.Vertices.Add(t[o + i]);
             for (int i = 0; i < 3; i++)
             {
@@ -812,6 +953,11 @@ namespace SecondChance
         // drop: ground wholly above it is left out too. An upper level of the
         // stage far overhead (Sundered Grove's plateau, 200m up the cliff
         // behind the ledge) pressed onto the plateau hid half the tilted map.
+        // The drop sits DropAboveFlatten times the flatten height over the
+        // survivor: at 2x (80m) mesa tops just over 80m up on Abandoned
+        // Aqueduct and Siren's Call turned into black holes (v0.7.177 tour),
+        // so it is 4x (160m), still under that 200m plateau.
+        public const float DropAboveFlatten = 4f;
         public static bool Flatten(List<float> v, int o, float top, float[] out9, float drop, out float nx, out float ny, out float nz)
         {
             if (v[o + 1] > drop && v[o + 4] > drop && v[o + 7] > drop)

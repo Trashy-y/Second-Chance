@@ -1,0 +1,22 @@
+# Rescan the two incomplete stage models (solusweb one box, voidraid tiny)
+# after giving each stage time to finish loading, with OBJ dumps and captures.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage solusweb
+wait 12
+colliders
+modelscan 0.5 obj
+wait 6
+console sc_map_model
+capture solusweb
+trystage voidraid
+wait 12
+colliders
+modelscan 0.5 obj
+wait 6
+console sc_map_model
+capture voidraid
+quit

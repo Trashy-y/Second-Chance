@@ -39,7 +39,13 @@ static class Program
                     int o = t * 9;
                     float nx = nrm[o], ny = nrm[o + 1], nz = nrm[o + 2];
                     for (int k = 0; k < 9; k++) buf[k] = v[o + k];
-                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, py + 2 * flatAbove, out _, out _, out _)) { }
+                    if (dbgX >= 0)
+                    {
+                        float wx0 = dbgX / scale - half + px, wz0 = half - dbgZ / scale + pz;
+                        if (Math.Min(v[o], Math.Min(v[o + 3], v[o + 6])) <= wx0 && Math.Max(v[o], Math.Max(v[o + 3], v[o + 6])) >= wx0 && Math.Min(v[o + 2], Math.Min(v[o + 5], v[o + 8])) <= wz0 && Math.Max(v[o + 2], Math.Max(v[o + 5], v[o + 8])) >= wz0)
+                            Console.WriteLine("near tri y " + v[o + 1].ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz);
+                    }
+                    if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) { }
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
@@ -67,6 +73,7 @@ static class Program
                             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
                             float y = w0 * dep[0] + w1 * dep[1] + w2 * dep[2];
                             int idx = sz * N + sx;
+                            if (sx == dbgX && sz == dbgZ) Console.WriteLine("cover depth " + y.ToString("F1") + " top " + top[idx].ToString("F1") + " rgb " + rgb.ToString("x6"));
                             if (y > top[idx]) { top[idx] = y; color[idx] = rgb; if (sx == dbgX && sz == dbgZ) Console.WriteLine("dbg y " + (w0 * buf[1] + w1 * buf[4] + w2 * buf[7]).ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz + " v " + v[o] + "," + v[o + 1] + "," + v[o + 2] + " / " + v[o + 3] + "," + v[o + 4] + "," + v[o + 5] + " / " + v[o + 6] + "," + v[o + 7] + "," + v[o + 8]); }
                         }
                 }
@@ -180,12 +187,54 @@ static class Program
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;
         }
+        if (args.Length >= 6 && args[0] == "--spikes")
+        {
+            // Tall thin triangles (over 15m tall, under 2.5m across) in a box
+            // x0 x1 z0 z1: in the raw model, then in the built map pages.
+            float bx0 = float.Parse(args[2]), bx1 = float.Parse(args[3]), bz0 = float.Parse(args[4]), bz1 = float.Parse(args[5]);
+            float spikeTop = args.Length > 6 ? float.Parse(args[6]) : float.MinValue;
+            bool Spike(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz)
+            {
+                float x0 = Math.Min(ax, Math.Min(bx, cx)), x1 = Math.Max(ax, Math.Max(bx, cx)), z0 = Math.Min(az, Math.Min(bz, cz)), z1 = Math.Max(az, Math.Max(bz, cz));
+                float h = Math.Max(ay, Math.Max(by, cy)) - Math.Min(ay, Math.Min(by, cy));
+                float ymax = Math.Max(ay, Math.Max(by, cy)); return ymax > spikeTop && x1 > bx0 && x0 < bx1 && z1 > bz0 && z0 < bz1 && h > 15 && Math.Max(x1 - x0, z1 - z0) < 2.5f;
+            }
+            int rawHits = 0, partNo = -1;
+            StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) =>
+            {
+                partNo++;
+                for (int i = 0; i + 2 < ni; i += 3)
+                {
+                    int a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+                    if (!Spike(v[a], v[a + 1], v[a + 2], v[b], v[b + 1], v[b + 2], v[c], v[c + 1], v[c + 2])) continue;
+                    if (++rawHits <= 8) Console.WriteLine("raw " + k + " " + name + " part " + partNo + " (" + v[a].ToString("F1") + "," + v[a + 1].ToString("F1") + "," + v[a + 2].ToString("F1") + ") (" + v[b].ToString("F1") + "," + v[b + 1].ToString("F1") + "," + v[b + 2].ToString("F1") + ") (" + v[c].ToString("F1") + "," + v[c + 1].ToString("F1") + "," + v[c + 2].ToString("F1") + ")");
+                }
+            });
+            var smap = ModelMap.Load(args[1]);
+            int mapHits = 0;
+            for (int pz = (int)Math.Floor(bz0 / ModelMap.PageSize); pz <= (int)Math.Floor(bz1 / ModelMap.PageSize); pz++)
+                for (int px = (int)Math.Floor(bx0 / ModelMap.PageSize); px <= (int)Math.Floor(bx1 / ModelMap.PageSize); px++)
+                {
+                    var page = new ModelMap.Page();
+                    smap.BuildPage(px, pz, null, page);
+                    var q = page.Vertices;
+                    for (int o = 0; o + 8 < q.Count; o += 9)
+                    {
+                        if (!Spike(q[o], q[o + 1], q[o + 2], q[o + 3], q[o + 4], q[o + 5], q[o + 6], q[o + 7], q[o + 8])) continue;
+                        if (++mapHits <= 30) Console.WriteLine("map (" + q[o].ToString("F1") + "," + q[o + 1].ToString("F1") + "," + q[o + 2].ToString("F1") + ") (" + q[o + 3].ToString("F1") + "," + q[o + 4].ToString("F1") + "," + q[o + 5].ToString("F1") + ") (" + q[o + 6].ToString("F1") + "," + q[o + 7].ToString("F1") + "," + q[o + 8].ToString("F1") + ")");
+                    }
+                }
+            Console.WriteLine("raw spikes " + rawHits + " map spikes " + mapHits);
+            return 0;
+        }
         if (args.Length >= 4 && args[0] == "--column")
         {
             // Every model surface over one (x,z) point: part, height, facing.
             float qx = float.Parse(args[2]), qz = float.Parse(args[3]);
+            int partNo = -1;
             StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) =>
             {
+                partNo++;
                 for (int i = 0; i + 2 < ni; i += 3)
                 {
                     int a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
@@ -199,7 +248,9 @@ static class Program
                     float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
                     float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
                     float l = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
-                    Console.WriteLine(y.ToString("F1") + " ny " + (ny / l).ToString("F2") + " " + k + " " + name);
+                    Console.WriteLine(y.ToString("F1") + " ny " + (ny / l).ToString("F2") + " " + k + " " + name + " part " + partNo + " tris " + ni / 3);
+                    if (Environment.GetEnvironmentVariable("MAPDBG_VERBOSE") != null)
+                        foreach (int q in new[] { a, b, c }) Console.WriteLine("   v (" + v[q].ToString("F2") + ", " + v[q + 1].ToString("F3") + ", " + v[q + 2].ToString("F2") + ")");
                 }
             });
             return 0;
@@ -209,7 +260,12 @@ static class Program
             // Top-down picture of what the model map would draw around a spot
             // (all cells known): band colours, shaded by slope; magenta = the
             // top surface faces down (culled in game, shows as a hole); black = nothing.
-            var map = ModelMap.Load(args[1]);
+            bool raw = Environment.GetEnvironmentVariable("MAPDBG_RAW") != null;
+            if (Environment.GetEnvironmentVariable("MAPDBG_NOHIDE") != null) ModelMap.DropHiddenProbeFloors = false;
+            if (Environment.GetEnvironmentVariable("MAPDBG_FACENORMALS") != null) ModelMap.UseScanNormals = false;
+            float probeC = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_PROBE") ?? "2", System.Globalization.CultureInfo.InvariantCulture);
+            var map = raw ? ModelMap.Load(args[1], 0, 0) : ModelMap.Load(args[1], 1, probeC);
+            Console.WriteLine("map triangles " + map.Triangles + " hidden raw " + map.HiddenRaw);
             float px = float.Parse(args[2]), py = float.Parse(args[3]), pz = float.Parse(args[4]), half = float.Parse(args[5]);
             float cut = args.Length > 7 ? float.Parse(args[7]) : 12f;
             MapRender(map, px, py, pz, half, cut, args[6]);
@@ -405,6 +461,23 @@ static class Program
             bool at284 = false, at0 = false, at29 = false;
             for (int i = 1; i < page.Vertices.Count; i += 3) { float y = page.Vertices[i]; at284 |= Math.Abs(y - 2.84f) < 1e-3; at0 |= Math.Abs(y) < 1e-3; at29 |= Math.Abs(y - 2.9f) < 1e-3; }
             Check(!at284 && at0 && at29 && hid.HiddenFloors >= 1, "hidden floor left out (" + hid.HiddenFloors + " hidden; 2.84 " + at284 + ", 0 " + at0 + ", 2.9 " + at29 + ")");
+            // Shading follows the scanned slope, not the snapped one: snapping
+            // moves c from x 8.6 to 9, which would tip the face (Sulfur Pools stripes).
+            var tip = new ModelMap(1f, 1f);
+            tip.AddPart(new float[] { 0.4f, 0, 0.4f, 0.4f, 0, 8.4f, 8.6f, 6, 0.4f }, 3, new[] { 0, 1, 2 }, 3, 1f);
+            tip.Finish();
+            tip.BuildPage(0, 0, null, page);
+            float tnx = -48f / MathF.Sqrt(48f * 48f + 65.6f * 65.6f);
+            bool tipOk = page.TriangleCount > 0;
+            for (int i = 0; i < page.Normals.Count; i += 3) tipOk &= Math.Abs(page.Normals[i] - tnx) < 0.005f;
+            Check(tipOk, "scanned normal kept after snapping (" + (page.TriangleCount > 0 ? page.Normals[0].ToString("F3") : "none") + " vs " + tnx.ToString("F3") + ")");
+            // A probe floor 0.5m under another floor of the same part is dropped
+            // before snapping (stacked Sulfur Pools layers).
+            var pv = new float[] { 0, 1, 0, 0, 1, 10, 10, 1, 0, 2, 0.5f, 2, 2, 0.5f, 5, 5, 0.5f, 2 };
+            var pi = new[] { 0, 1, 2, 3, 4, 5 };
+            var probeHid = new ModelMap();
+            int kept = probeHid.DropHiddenRaw(pv, pi, 6);
+            Check(kept == 3 && probeHid.HiddenRaw == 1 && pi[0] == 0, "probe floor under a floor dropped (" + kept / 3 + " kept)");
             // Stacked floors at y=0, 10 and 40 in one cell: page slabs and runs.
             var stack = new ModelMap(0f, 0f);
             foreach (float y in new[] { 40f, 0f, 10f })

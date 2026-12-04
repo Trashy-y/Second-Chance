@@ -234,7 +234,7 @@ namespace SecondChance
 
         private void StartModelPage(int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + ModelFlattenAbove, Vertices = _modelVertexPool };
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
             job.Task = Task.Run(() =>
             {
