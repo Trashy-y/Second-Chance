@@ -1,4 +1,4 @@
-# Cap check (v0.7.182): Simulacrum Titanic Plains rock hollow; where the pit/cap fill lands.
+# Cap check (v0.7.183): Simulacrum Titanic Plains rock hollow; pit/cap push distance.
 timeout 20
 window 1280 720
 mute
@@ -10,5 +10,16 @@ groundnode
 wait 4
 expanded 0
 flat 0
-capture itg-tilted
+capture itg-push20
+console sc_map_model push 0
+wait 5
+capture itg-push0
+console sc_map_model push 2
+wait 5
+capture itg-push2
+console sc_map_model push 8
+wait 5
+capture itg-push8
+console sc_map_model push 20
+wait 5
 console sc_map_model

@@ -237,7 +237,7 @@ namespace SecondChance
 
         // Pits are pushed this far behind along the camera's view (scene
         // units; the camera sits 36.9 from the map and clips at 200).
-        public const float PitPushScene = 20f;
+        public static float PitPushScene = 20f;
         private Vector3 ModelPitShift()
         {
             if (!_minimapCamera || !_modelMapRoot) return Vector3.zero;
@@ -537,6 +537,8 @@ namespace SecondChance
                 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float near)
                 && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
             { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
+            else if (action == "push" && args.Count >= 2 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float push))
+                PitPushScene = push; // pages with pits go stale and rebuild (PitShift)
             else if (action == "dump") p.DumpModelPages();
             else if (action == "light") { Debug.Log("[MINIMAP] Stage light: " + p.StageLightReport() + " | level " + p._minimapStageLight.ToString("F3") + " boost " + p._minimapLightBoost.ToString("F2")); return; }
             else if (action == "path" && args.Count >= 2 && p._minimapCamera)
