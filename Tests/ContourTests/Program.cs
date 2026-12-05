@@ -59,7 +59,7 @@ class Program
         Check(RadarSweep.Visible(0,1,0.01,0),"page intersecting beam is kept");
         Check(RadarSweep.Visible(0,0,1,0),"page surrounding player stays drawable");
         Check(RadarSweep.Visible(0.01,1,0.05,0),"conservative page extent keeps the entering edge");
-        Check(MapElevation.Band(6)>MapElevation.Band(0) && MapElevation.Band(-6)<MapElevation.Band(0),"small hills above and below the survivor have distinct colors");
+        Check(MapElevation.Band(10)>MapElevation.Band(0) && MapElevation.Band(-10)<MapElevation.Band(0) && MapElevation.Band(6)==MapElevation.Band(0),"a small incline keeps the survivor colour; hills above and below the survivor have distinct colors");
         bool heightMonotone=true,hueMatches=true;float previousPosition=-1,previousHue=361;
         for(int i=-1200;i<=1200;i++){
             float y=i/10f,position=MapElevation.HeightPosition(y);var floorTint=MapElevation.Tint(position,false);var iconTint=MapElevation.Tint(position,true);

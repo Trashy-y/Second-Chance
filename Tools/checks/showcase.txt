@@ -1,0 +1,73 @@
+# Showcase: a few stages with the model minimap, full-window captures.
+timeout 15
+window 1280 720
+mute
+start
+god
+trystage sulfurpools
+wait 10
+expanded 0
+flat 0
+screen sulfurpools
+wait 5
+expanded 1
+wait 2
+screen sulfurpools-expanded
+expanded 0
+wait 3
+trystage golemplains
+wait 10
+expanded 0
+flat 0
+screen golemplains
+wait 5
+expanded 1
+wait 2
+screen golemplains-expanded
+expanded 0
+wait 3
+trystage foggyswamp
+wait 10
+expanded 0
+flat 0
+screen foggyswamp
+wait 5
+expanded 1
+wait 2
+screen foggyswamp-expanded
+expanded 0
+wait 3
+trystage blackbeach
+wait 10
+expanded 0
+flat 0
+screen blackbeach
+wait 5
+expanded 1
+wait 2
+screen blackbeach-expanded
+expanded 0
+wait 3
+trystage wispgraveyard
+wait 10
+expanded 0
+flat 0
+screen wispgraveyard
+wait 5
+expanded 1
+wait 2
+screen wispgraveyard-expanded
+expanded 0
+wait 3
+trystage rootjungle
+wait 10
+expanded 0
+flat 0
+screen rootjungle
+wait 5
+expanded 1
+wait 2
+screen rootjungle-expanded
+expanded 0
+wait 3
+quit

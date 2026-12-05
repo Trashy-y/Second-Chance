@@ -11,7 +11,7 @@ namespace SecondChance
         public const int DimFillMaterial=ContourMaterial+Bands;
         public const int MaterialCount=DimFillMaterial+Bands;
         public const float DimValue=0.55f;
-        public const int SurvivorBand=Bands/2; // |relative height| < 4m.
+        public const int SurvivorBand=Bands/2; // |relative height| < 8m (v0.7.188: was 4m; a small incline read as far off the ground).
         // Readability: the survivor's own height reads brightest; neighbours
         // stay clear; distant heights recede. Hue (height) is unchanged.
         // Returns (color value multiplier, emission multiplier).
@@ -24,8 +24,8 @@ namespace SecondChance
         public static bool IsContour(int material)=>material>=ContourMaterial && material<DimFillMaterial;
         public static bool IsDimFill(int material)=>material>=DimFillMaterial && material<MaterialCount;
         public const float VerticalScale=0.06f;
-        private static readonly float[] boundaries={-96,-60,-36,-20,-10,-4,4,10,20,36,60,96};
-        private static readonly float[] heights={0,4,10,20,36,60,96};
+        private static readonly float[] boundaries={-96,-64,-44,-28,-16,-8,8,16,28,44,64,96};
+        private static readonly float[] heights={0,8,16,28,44,64,96};
         // Three tones, one knot per band: blue below (darker with depth), a
         // bright teal for the survivor's own level, warm grey above (receding
         // with height). Fewer hues read faster than the former rainbow.
@@ -72,7 +72,7 @@ namespace SecondChance
         public static int Band(float relativeY)
         {
             float height=Math.Abs(relativeY);
-            int step=height<4?0:height<10?1:height<20?2:height<36?3:height<60?4:height<96?5:6;
+            int step=height<8?0:height<16?1:height<28?2:height<44?3:height<64?4:height<96?5:6;
             return 6+(relativeY<0?-step:step);
         }
     }

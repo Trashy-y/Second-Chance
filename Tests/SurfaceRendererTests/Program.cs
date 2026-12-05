@@ -81,7 +81,7 @@ class Program {
    foreach(int i in slopeMesh.Triangles[bandIndex])correctBands &= slopeMesh.Vertices[i].y>=MapElevation.LowerBoundary(band)-0.0001 && slopeMesh.Vertices[i].y<=MapElevation.LowerBoundary(band+1)+0.0001;
   }
   Check(Math.Abs(area-144)<0.001,"height-band clipping retains the full floor area across both source triangles without overlap or holes");
-  Check(correctBands && slopeMesh.subMeshCount==4,"slope colors meet at actual height planes instead of the source triangle diagonal");
+  Check(correctBands && slopeMesh.subMeshCount==3,"slope colors meet at actual height planes instead of the source triangle diagonal");
   bool covered=true;
   for(float x=0.25f;x<12;x+=0.5f)for(float z=0.25f;z<12;z+=0.5f){
    bool hit=false;int expected=MapElevation.Band(x*2);

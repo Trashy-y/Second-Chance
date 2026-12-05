@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.187";
+        public const string PluginVersion = "0.7.188";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -790,7 +790,8 @@ namespace SecondChance
                     bool stageModelMap = ModelMapActive && _minimapPointsHolder;
                     ShowModelMap(stageModelMap);
                     if (stageModelMap)
-                        UpdateModelMap(body.footPosition, _minimapCamera.orthographicSize >= 9f ? MinimapRenderRadius : 145f);
+                        UpdateModelMap(body.footPosition, _minimapCamera.orthographicSize >= 9f ? MinimapRenderRadius : 145f,
+                            !body.characterMotor || body.characterMotor.isGrounded);
                     else
                     {
 

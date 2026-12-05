@@ -183,8 +183,22 @@ namespace SecondChance
         }
 
         // Every frame while the model map is on: fog of war, pages, colours.
-        private void UpdateModelMap(Vector3 player, float radius)
+        // The height the map is coloured, cut and flattened for (v0.7.188).
+        // Following the survivor's foot every 0.5m re-coloured and re-cut the
+        // map on every slope and jump (triangles flickering between bands
+        // while walking). The level moves only on the ground, and only once
+        // the survivor is LevelHold metres off it; a long fall moves it too.
+        public const float LevelHold = 3f, LevelFall = 12f, TopHold = 8f;
+        private float _modelLevel = float.NaN;
+        private float ModelLevel(float footY, bool grounded)
         {
+            float d = Mathf.Abs(footY - _modelLevel);
+            if (float.IsNaN(_modelLevel) || d > LevelFall || (grounded && d > LevelHold)) _modelLevel = Mathf.Round(footY * 2f) / 2f;
+            return _modelLevel;
+        }
+        private void UpdateModelMap(Vector3 foot, float radius, bool grounded = true)
+        {
+            var player = new Vector3(foot.x, ModelLevel(foot.y, grounded), foot.z);
             if (!_modelMapRoot)
             {
                 _modelMapRoot = new GameObject("SecondChanceStageModelMap");
@@ -201,7 +215,7 @@ namespace SecondChance
             // discovered cells changed. Checked 5 times a second, or at once
             // when the fog of war opened.
             float wantTop = player.y + ModelFlattenAbove;
-            bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > 3f;
+            bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > TopHold;
             if (topMoved) _modelTop = Mathf.Round(wantTop);
             if (discovered || topMoved || Time.time >= _modelNextScan)
             {
@@ -247,7 +261,7 @@ namespace SecondChance
             }
             SyncModelMaterials();
             // Height colours and the cut follow the survivor without rebuilding.
-            float y = Mathf.Round(player.y * 2f) / 2f;
+            float y = player.y;
             foreach (var page in _modelPages.Values)
                 if (page.Object.activeSelf && (page.AppliedY != y || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
@@ -467,7 +481,7 @@ namespace SecondChance
         {
             foreach (var page in _modelPages.Values) DestroyModelPage(page);
             _modelPages.Clear(); _modelWanted.Clear();
-            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN;
+            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN; _modelLevel = float.NaN;
             ShowModelMap(false);
         }
 

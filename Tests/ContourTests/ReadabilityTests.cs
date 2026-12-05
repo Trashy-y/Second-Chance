@@ -5,7 +5,7 @@ static class ReadabilityTests
     public static void Run(Action<bool,string> check)
     {
         var own=MapElevation.Emphasis(MapElevation.SurvivorBand);
-        check(MapElevation.Band(0)==MapElevation.SurvivorBand && MapElevation.Band(3.9f)==MapElevation.SurvivorBand,"ground within 4m of the survivor is the survivor band");
+        check(MapElevation.Band(0)==MapElevation.SurvivorBand && MapElevation.Band(7.9f)==MapElevation.SurvivorBand,"ground within 8m of the survivor is the survivor band");
         bool falling=true;
         for(int d=1;d<=6;d++)
         {
