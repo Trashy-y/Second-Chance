@@ -1,0 +1,46 @@
+# Walking smoothness (v0.7.188): pages rebuilt while walking, captures mid-walk.
+timeout 12
+window 1280 720
+mute
+start
+god
+trystage sulfurpools
+wait 9
+expanded 0
+flat 0
+console sc_map_model
+screen sulfurpools-a
+walk 1 0 4
+screen sulfurpools-b
+walk 0 1 4
+screen sulfurpools-c
+walk -1 -1 4
+screen sulfurpools-d
+console sc_map_model
+trystage golemplains
+wait 9
+expanded 0
+flat 0
+console sc_map_model
+screen golemplains-a
+walk 1 0 4
+screen golemplains-b
+walk 0 1 4
+screen golemplains-c
+walk -1 -1 4
+screen golemplains-d
+console sc_map_model
+trystage foggyswamp
+wait 9
+expanded 0
+flat 0
+console sc_map_model
+screen foggyswamp-a
+walk 1 0 4
+screen foggyswamp-b
+walk 0 1 4
+screen foggyswamp-c
+walk -1 -1 4
+screen foggyswamp-d
+console sc_map_model
+quit

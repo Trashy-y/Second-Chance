@@ -41,7 +41,12 @@ namespace SecondChance
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0], SlabPit = new bool[0], SlabCap = new bool[0];
             public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, AppliedFlat = float.NaN;
-            public bool HasPits; public Vector3 PitShift;
+            public bool HasPits;
+            // Pits and caps live in a child mesh pushed away from the camera
+            // each frame (v0.7.188): baked into the page, every small turn of
+            // the map rebuilt every page with pits (Sulfur Pools while walking).
+            public GameObject PitObject; public Mesh PitMesh; public MeshRenderer PitRenderer; public int PitStart;
+            public bool GroundShown, PitsShown;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
         private readonly ModelMap.Page _modelPageScratch = new ModelMap.Page();
@@ -58,7 +63,6 @@ namespace SecondChance
         private sealed class ModelPageJob
         {
             public ModelMap Map; public int Px, Pz; public long Known; public float Top, Drop; public Task Task;
-            public Vector3 PitShift;
             public ModelVertex[] Vertices = new ModelVertex[0];
         }
         private ModelPageJob _modelJob;
@@ -235,7 +239,6 @@ namespace SecondChance
                         if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask && _modelJob.Top == _modelTop) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
                         bool stale = page != null && page.BuiltTop != _modelTop && (page.RawMaxY > Mathf.Min(page.BuiltTop, _modelTop) || page.HasPits);
-                        if (page != null && page.HasPits && page.PitShift != ModelPitShift()) stale = true;
                         if (page == null ? mask != 0 : page.Mask != mask || stale) _modelWanted.Add((px, pz));
                         else if (page != null && !page.Object.activeSelf) { page.Object.SetActive(true); _minimapSceneVersion++; }
                     }
@@ -260,6 +263,7 @@ namespace SecondChance
                 StartModelPage(key.Item1, key.Item2, KnownMask(key.Item1, key.Item2));
             }
             SyncModelMaterials();
+            PlacePitObjects(false);
             // Height colours and the cut follow the survivor without rebuilding.
             float y = player.y;
             foreach (var page in _modelPages.Values)
@@ -303,13 +307,19 @@ namespace SecondChance
         private Vector3 ModelPitShift()
         {
             if (!_minimapCamera || !_modelMapRoot) return Vector3.zero;
-            Vector3 s = _modelMapRoot.transform.InverseTransformVector(_minimapCamera.transform.forward * PitPushScene);
-            // Rounded so the same view always gives the same shift.
-            return new Vector3(Mathf.Round(s.x), Mathf.Round(s.y), Mathf.Round(s.z));
+            return _modelMapRoot.transform.InverseTransformVector(_minimapCamera.transform.forward * PitPushScene);
+        }
+        private Vector3 _modelPitShiftApplied = new Vector3(float.NaN, 0, 0);
+        private void PlacePitObjects(bool force)
+        {
+            var shift = ModelPitShift();
+            if (!force && shift == _modelPitShiftApplied) return;
+            _modelPitShiftApplied = shift; _minimapSceneVersion++;
+            foreach (var page in _modelPages.Values) if (page.PitObject) page.PitObject.transform.localPosition = shift;
         }
         private void StartModelPage(int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, PitShift = ModelPitShift(), Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Vertices = _modelVertexPool };
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
             job.Task = Task.Run(() =>
             {
@@ -330,7 +340,7 @@ namespace SecondChance
                         // A cap (ModelMap.PlaceCap) is stored at its wall's foot.
                         if (t >= caps) ModelMap.PlaceCap(v, o, data.CapTop[t - caps], job.Top - ModelFlattenAbove, ModelFlattenAbove, flat);
                         else ModelMap.PressPit(v, o, job.Top - ModelFlattenAbove - ModelMap.PitBelow, flat);
-                        for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]) + job.PitShift, Normal = Vector3.up };
+                        for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = Vector3.up };
                         continue;
                     }
                     if (ModelMap.Flatten(v, o, job.Top, flat, job.Drop, out float fx, out float fy, out float fz))
@@ -396,21 +406,49 @@ namespace SecondChance
             if (_modelIdentity.Length < n) { _modelIdentity = new int[Mathf.Max(n, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
             // Mesh users are notified: the crack-fill renderer shares this mesh,
             // and left with stale buffers it crashed the game (v0.7.160).
-            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            page.Mesh.Clear();
-            page.Mesh.SetVertexBufferParams(n, ModelVertexLayout);
-            page.Mesh.SetVertexBufferData(job.Vertices, 0, 0, n, 0, quiet);
-            page.Mesh.SetIndexBufferParams(n, IndexFormat.UInt32);
-            page.Mesh.SetIndexBufferData(_modelIdentity, 0, 0, n, quiet);
-            page.Mesh.subMeshCount = 1;
-            page.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, n), quiet);
-            var min = new Vector3(data.MinX, Mathf.Min(data.MinY, job.Top), data.MinZ); var max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, job.Top), data.MaxZ);
-            page.HasPits = data.PitTriangles > 0; page.PitShift = job.PitShift;
-            for (int i = (data.TriangleCount - data.PitTriangles) * 3; i < n; i++) { min = Vector3.Min(min, job.Vertices[i].Position); max = Vector3.Max(max, job.Vertices[i].Position); }
-            page.Mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
+            page.HasPits = data.PitTriangles > 0;
+            page.PitStart = data.TriangleCount - data.PitTriangles;
+            int m = page.PitStart * 3;
+            Upload(page.Mesh, job.Vertices, 0, m, job.Top, data);
+            if (page.HasPits)
+            {
+                if (!page.PitObject)
+                {
+                    page.PitObject = new GameObject("Pits"); page.PitMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    page.PitObject.transform.SetParent(page.Object.transform, false);
+                    page.PitObject.transform.localPosition = ModelPitShift();
+                    page.PitObject.AddComponent<MeshFilter>().sharedMesh = page.PitMesh;
+                    page.PitRenderer = page.PitObject.AddComponent<MeshRenderer>();
+                    page.PitRenderer.shadowCastingMode = ShadowCastingMode.Off; page.PitRenderer.receiveShadows = false;
+                }
+                Upload(page.PitMesh, job.Vertices, m, n - m, float.NaN, null);
+            }
+            else if (page.PitMesh) page.PitMesh.Clear();
             page.AppliedY = float.NaN;
-            ApplyModelRuns(page, Mathf.Round(playerY * 2f) / 2f, cut);
+            ApplyModelRuns(page, playerY, cut);
             page.Object.SetActive(true);
+        }
+        // Mesh users are notified: the crack-fill renderer shares the page
+        // mesh, and left with stale buffers it crashed the game (v0.7.160).
+        private void Upload(Mesh mesh, ModelVertex[] vertices, int start, int count, float top, ModelMap.Page data)
+        {
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            mesh.Clear();
+            if (count == 0) return;
+            mesh.SetVertexBufferParams(count, ModelVertexLayout);
+            mesh.SetVertexBufferData(vertices, start, 0, count, 0, quiet);
+            mesh.SetIndexBufferParams(count, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(_modelIdentity, 0, 0, count, quiet);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, count), quiet);
+            Vector3 min, max;
+            if (data != null) { min = new Vector3(data.MinX, Mathf.Min(data.MinY, top), data.MinZ); max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, top), data.MaxZ); }
+            else
+            {
+                min = max = vertices[start].Position;
+                for (int i = start + 1; i < start + count; i++) { min = Vector3.Min(min, vertices[i].Position); max = Vector3.Max(max, vertices[i].Position); }
+            }
+            mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
         }
         private readonly List<SubMeshDescriptor> _modelSubMeshes = new List<SubMeshDescriptor>();
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
@@ -418,27 +456,45 @@ namespace SecondChance
         {
             page.AppliedY = playerY; page.AppliedCut = cut;
             ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap);
-            if (_modelRuns.Count == 0) { ShowPage(page, false); _minimapSceneVersion++; return; }
+            // Ground runs go to the page mesh, pit/cap runs (the tail from
+            // PitStart) to the pit mesh, a run across the split cut in two.
+            int split = page.PitStart * 3;
+            _modelGroundRuns.Clear(); _modelPitRuns.Clear();
+            foreach (var run in _modelRuns)
+            {
+                int end = run.Start + run.Count;
+                if (run.Start < split) _modelGroundRuns.Add((run.Start, Mathf.Min(end, split) - run.Start, run.Band));
+                if (end > split) { int s = Mathf.Max(run.Start, split); _modelPitRuns.Add((s - split, end - s, run.Band)); }
+            }
+            bool ground = SetModelRuns(page.Mesh, _modelGroundRuns, page.Renderer, page.Fill);
+            bool pits = page.PitMesh && SetModelRuns(page.PitMesh, _modelPitRuns, page.PitRenderer, null);
+            page.GroundShown = ground; page.PitsShown = pits;
+            ShowPage(page, true);
+            _minimapSceneVersion++;
+        }
+        private readonly List<(int Start, int Count, int Band)> _modelGroundRuns = new List<(int, int, int)>(), _modelPitRuns = new List<(int, int, int)>();
+        private bool SetModelRuns(Mesh mesh, List<(int Start, int Count, int Band)> runs, MeshRenderer renderer, MeshRenderer fill)
+        {
+            if (runs.Count == 0) return false;
             // Exact key, one char per run: the old 4 bits per run in a ulong
             // overflowed past 15 runs, and pages then took another page's
             // colours as whole 48m blocks (live v0.7.172).
             _modelKey.Clear();
-            foreach (var run in _modelRuns) _modelKey.Append((char)('A' + run.Band));
+            foreach (var run in runs) _modelKey.Append((char)('A' + run.Band));
             string key = _modelKey.ToString();
             if (!_modelMaterialSets.TryGetValue(key, out var materials))
             {
-                materials = new Material[_modelRuns.Count];
-                for (int i = 0; i < materials.Length; i++) materials[i] = ModelBandMaterial(_modelRuns[i].Band);
+                materials = new Material[runs.Count];
+                for (int i = 0; i < materials.Length; i++) materials[i] = ModelBandMaterial(runs[i].Band);
                 _modelMaterialSets.Add(key, materials);
             }
             // All at once: set one by one, a new range overlapped an old one
             // (Unity warned of shared index ranges).
             _modelSubMeshes.Clear();
-            foreach (var run in _modelRuns) _modelSubMeshes.Add(new SubMeshDescriptor(run.Start, run.Count));
-            page.Mesh.SetSubMeshes(_modelSubMeshes, RunFlags);
-            page.Renderer.sharedMaterials = materials; page.Fill.sharedMaterials = materials;
-            ShowPage(page, true);
-            _minimapSceneVersion++;
+            foreach (var run in runs) _modelSubMeshes.Add(new SubMeshDescriptor(run.Start, run.Count));
+            mesh.SetSubMeshes(_modelSubMeshes, RunFlags);
+            renderer.sharedMaterials = materials; if (fill) fill.sharedMaterials = materials;
+            return true;
         }
 
         // The model map draws both sides of its triangles: the ray-rebuilt
@@ -447,7 +503,11 @@ namespace SecondChance
         // copies of the band materials, kept in step with the style.
         public const float ModelFillDrop = 0.6f;
         private bool _modelFill = true;
-        private void ShowPage(ModelMapPage page, bool shown) { page.Renderer.enabled = shown; page.Fill.enabled = shown && _modelFill; }
+        private void ShowPage(ModelMapPage page, bool shown)
+        {
+            page.Renderer.enabled = shown && page.GroundShown; page.Fill.enabled = shown && page.GroundShown && _modelFill;
+            if (page.PitRenderer) page.PitRenderer.enabled = shown && page.PitsShown;
+        }
         private Material[] _modelBandMaterials;
         private float _modelMaterialsSynced = -1f;
         private bool _modelTwoSided = true;
@@ -476,6 +536,7 @@ namespace SecondChance
         {
             if (page.Object) Destroy(page.Object);
             if (page.Mesh) Destroy(page.Mesh);
+            if (page.PitMesh) Destroy(page.PitMesh);
         }
         private void ClearModelPages()
         {
@@ -513,14 +574,7 @@ namespace SecondChance
             if (_minimapCamera) sb.Append(", cam fwd " + _minimapCamera.transform.forward.ToString("F3") + " ortho " + _minimapCamera.orthographic + " size " + _minimapCamera.orthographicSize.ToString("F1"));
             if (first != null)
             {
-                sb.Append(", page shift " + first.PitShift.ToString("F0") + " bounds " + first.Mesh.bounds.ToString("F0") + " subs " + first.Mesh.subMeshCount + " mats " + first.Renderer.sharedMaterials.Length + " enabled " + first.Renderer.enabled);
-                var verts = first.Mesh.vertices; int pitStart = (first.Triangles - CountPit(first)) * 3;
-                if (_minimapCamera && pitStart >= 0 && pitStart < verts.Length)
-                {
-                    Vector3 w = first.Object.transform.TransformPoint(verts[pitStart]);
-                    Vector3 w0 = first.Object.transform.TransformPoint(verts[pitStart] - first.PitShift);
-                    sb.Append(", pit v local " + verts[pitStart].ToString("F0") + " viewport " + _minimapCamera.WorldToViewportPoint(w).ToString("F3") + " unshifted " + _minimapCamera.WorldToViewportPoint(w0).ToString("F3"));
-                }
+                sb.Append(", pit mesh shift " + (first.PitObject ? first.PitObject.transform.localPosition.ToString("F0") : "none") + " pit tris " + CountPit(first) + " subs " + (first.PitMesh ? first.PitMesh.subMeshCount : 0) + " enabled " + (first.PitRenderer && first.PitRenderer.enabled));
             }
             return sb.ToString();
         }
@@ -602,7 +656,7 @@ namespace SecondChance
                 && float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float far))
             { p._minimapCamera.nearClipPlane = near; p._minimapCamera.farClipPlane = far; p._minimapSceneVersion++; }
             else if (action == "push" && args.Count >= 2 && float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float push))
-                PitPushScene = push; // pages with pits go stale and rebuild (PitShift)
+            { PitPushScene = push; p.PlacePitObjects(true); }
             else if (action == "dump") p.DumpModelPages();
             else if (action == "light") { Debug.Log("[MINIMAP] Stage light: " + p.StageLightReport() + " | level " + p._minimapStageLight.ToString("F3") + " boost " + p._minimapLightBoost.ToString("F2")); return; }
             else if (action == "path" && args.Count >= 2 && p._minimapCamera)
