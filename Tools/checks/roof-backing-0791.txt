@@ -1,0 +1,86 @@
+# v0.7.191: roof backing in game on the cliff-ringed stages, and how long Sundered Grove takes to fill.
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 5
+tp -168.28 38.50 -77.36
+expanded 0
+flat 0
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+capture rootjungle-tilted
+trystage lakesnight
+wait 4
+tp -92.86 0.6 60.01
+wait 3
+expanded 0
+flat 0
+capture lakesnight-tilted
+console sc_map_model
+trystage snowyforest
+wait 4
+tp -15.30 20.80 204.41
+wait 3
+expanded 0
+flat 0
+capture snowyforest-tilted
+console sc_map_model
+trystage villagenight
+wait 4
+tp 151.13 32.74 150.37
+wait 3
+expanded 0
+flat 0
+capture villagenight-tilted
+console sc_map_model
+trystage blackbeach
+wait 4
+tp -44.85 -195.18 -251.52
+wait 3
+expanded 0
+flat 0
+capture blackbeach-tilted
+console sc_map_model
+trystage dampcavesimple
+wait 4
+tp 127.61 -173.10 -2.18
+wait 3
+expanded 0
+flat 0
+capture dampcavesimple-tilted
+console sc_map_model
+trystage itfrozenwall
+wait 4
+tp 30.90 1.38 -44.27
+wait 3
+expanded 0
+flat 0
+capture itfrozenwall-tilted
+console sc_map_model
+trystage mire
+wait 4
+tp 156.26 -10.92 51.01
+wait 3
+expanded 0
+flat 0
+capture mire-tilted
+console sc_map_model
+quit
