@@ -201,6 +201,26 @@ static class Program
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;
         }
+        // --pagetime <model> x z: builds the pages in view of x,z from the cache, one by one.
+        if (args.Length >= 4 && args[0] == "--pagetime")
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var pm = ModelMap.LoadWithCache(args[1], Environment.GetEnvironmentVariable("MAPDBG_CACHE") ?? ModelMap.CacheFormat);
+            float cx = float.Parse(args[2], inv), cz = float.Parse(args[3], inv); var pp = new ModelMap.Page();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var w = System.Diagnostics.Stopwatch.StartNew(); double worst = 0; int n = 0; long tris = 0, caps = 0, pits = 0, roofs = 0;
+                for (int px = ModelMap.PageOf(ModelMap.CellOf(cx - 100)); px <= ModelMap.PageOf(ModelMap.CellOf(cx + 100)); px++)
+                    for (int pz = ModelMap.PageOf(ModelMap.CellOf(cz - 100)); pz <= ModelMap.PageOf(ModelMap.CellOf(cz + 100)); pz++)
+                    {
+                        if (!pm.HasPage(px, pz)) continue;
+                        double t0 = w.Elapsed.TotalMilliseconds; pm.BuildPage(px, pz, null, pp);
+                        worst = Math.Max(worst, w.Elapsed.TotalMilliseconds - t0); n++; tris += pp.TriangleCount; caps += pp.CapTriangles; pits += pp.PitTriangles; roofs += pp.RoofTriangles;
+                    }
+                Console.WriteLine(Path.GetFileNameWithoutExtension(args[1]) + " cached " + pm.FromCache + " map " + pm.Triangles + " pages " + n + " in " + w.Elapsed.TotalMilliseconds.ToString("F0") + "ms worst " + worst.ToString("F0") + "ms triangles " + tris + " pits+caps " + pits + " caps " + caps + " roofs " + roofs);
+            }
+            return 0;
+        }
         // --buildcache <model>: prepares its map cache as the game would.
         if (args.Length >= 2 && args[0] == "--buildcache")
         {
@@ -708,6 +728,17 @@ static class Program
             if (ground) continue;
             ModelMap.KeepSolidWalls = false; lean.BuildPage(0, 0, null, lp); ModelMap.KeepSolidWalls = true;
             Check(lp.RoofTriangles > 0, "the same wall was cut before the rule (" + lp.RoofTriangles + ")");
+        }
+        // The flag also has to survive the cache (v0.7.191: it did not, so the
+        // game never drew the backing).
+        foreach (string scene in new[] { "lakesnight", "golemplains" })
+        {
+            string cf = Path.Combine(Path.GetTempPath(), scene + ".scmapcache");
+            var src = new ModelMap(0f, 0f);
+            src.AddPart(new float[] { 0, 0, 0, 0, 0, 20, 20, 0, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            src.Finish(); src.SaveCache(cf, "k");
+            var back = ModelMap.LoadCache(cf, "k"); File.Delete(cf);
+            Check(back != null && back.HighCaps == (scene == "lakesnight"), "cached map knows its stage " + scene);
         }
         // High caps stages keep a cut roof behind everything, at its height.
         foreach (bool high in new[] { false, true })

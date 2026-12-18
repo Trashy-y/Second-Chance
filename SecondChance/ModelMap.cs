@@ -54,7 +54,7 @@ namespace SecondChance
         }
         public static ModelMap Load(string path, float cluster = 1f, float probeCluster = 2f, float probeError = ProbeError)
         {
-            var map = new ModelMap(cluster, probeCluster) { HighCaps = UseHighCaps && HighCapStages.Contains(System.IO.Path.GetFileNameWithoutExtension(path)) };
+            var map = new ModelMap(cluster, probeCluster) { HighCaps = IsHighCapStage(path) };
             ProbeSimplifier simplifier = null;
             if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) =>
             {
@@ -128,7 +128,7 @@ namespace SecondChance
                 using (var r = new System.IO.BinaryReader(System.IO.File.OpenRead(path)))
                 {
                     if (r.ReadInt32() != CacheMagic || r.ReadString() != key) return null;
-                    var map = new ModelMap(r.ReadSingle(), r.ReadSingle());
+                    var map = new ModelMap(r.ReadSingle(), r.ReadSingle()) { HighCaps = IsHighCapStage(path) };
                     map.SourceTriangles = r.ReadInt32(); map.Collapsed = r.ReadInt32(); map.BigTriangles = r.ReadInt32(); map.HiddenRaw = r.ReadInt32();
                     int n = r.ReadInt32();
                     map.count = n;
@@ -1272,6 +1272,8 @@ namespace SecondChance
         // rule told the two apart, so these were picked by comparing renders.
         private static readonly HashSet<string> HighCapStages = new HashSet<string> { "snowyforest", "lakesnight", "villagenight", "blackbeach", "dampcavesimple", "itfrozenwall", "mire" };
         public static bool UseHighCaps = true;
+        // By the model's or its cache's file name, which is the scene.
+        public static bool IsHighCapStage(string path) => UseHighCaps && HighCapStages.Contains(System.IO.Path.GetFileNameWithoutExtension(path));
         public bool HighCaps { get; set; } // before Finish
         private const float SolidFoot = -100000f; // stands on the ground
         // On those stages a cut roof is also drawn behind everything, where
