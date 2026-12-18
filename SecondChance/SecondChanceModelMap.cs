@@ -102,8 +102,8 @@ namespace SecondChance
         // Called when a stage is detected: drop the old model, start loading this one.
         // Every stage's processed-map cache is built at startup on one
         // low-priority thread (v0.7.185), so even a first visit loads from
-        // the cache; it stops while a run is going (the stage's own load
-        // then builds that stage's cache).
+        // the cache; it stops while a run is going (a stage with
+        // no cache yet then shows the quick 2m map, v0.7.190).
         private volatile bool _modelWarmPaused;
         private void StartModelCacheWarmup()
         {
@@ -112,7 +112,7 @@ namespace SecondChance
                 try
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    int built = ModelMap.WarmCaches(ModelFolder, PluginVersion, () => _modelWarmPaused);
+                    int built = ModelMap.WarmCaches(ModelFolder, ModelMap.CacheFormat, () => _modelWarmPaused);
                     if (built > 0) Logger.LogInfo("[MINIMAP] Built " + built + " stage model caches in " + watch.Elapsed.TotalSeconds.ToString("F1") + "s");
                 }
                 catch (Exception e) { Logger.LogWarning("[MINIMAP] Model cache warm-up failed: " + e.Message); }
@@ -149,7 +149,7 @@ namespace SecondChance
             _modelMapLoadScene = scene;
             _modelMapLoadWatch = System.Diagnostics.Stopwatch.StartNew();
             _modelMapStatus = scene + ": loading";
-            _modelMapLoad = Task.Run(() => ModelMap.LoadWithCache(path, PluginVersion));
+            _modelMapLoad = Task.Run(() => ModelMap.LoadWithCache(path, ModelMap.CacheFormat));
         }
 
         private void PollStageModel()

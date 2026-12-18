@@ -1,0 +1,18 @@
+# Free walk: the user plays; Sulfur Pools 15 min, then Titanic Plains 15 min.
+timeout 45
+window 1280 720
+start
+god
+trystage sulfurpools
+wait 10
+expanded 0
+flat 0
+screen sulfurpools
+wait 900
+trystage golemplains
+wait 10
+expanded 0
+flat 0
+screen golemplains
+wait 900
+quit

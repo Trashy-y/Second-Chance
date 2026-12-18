@@ -1,0 +1,62 @@
+# The four stages fixed in v0.7.190 plus three more with cliff fills, at fixed spots (run before and after).
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 5
+tp -168.28 38.50 -77.36
+wait 4
+expanded 0
+flat 0
+capture rootjungle-tilted
+console sc_map_model
+trystage lakesnight
+wait 5
+tp -92.86 0.6 60.01
+wait 4
+expanded 0
+flat 0
+capture lakesnight-tilted
+console sc_map_model
+trystage snowyforest
+wait 5
+tp -15.30 20.80 204.41
+wait 4
+expanded 0
+flat 0
+capture snowyforest-tilted
+console sc_map_model
+trystage voidstage
+wait 5
+tp -135.53 14.14 -234.14
+wait 4
+expanded 0
+flat 0
+capture voidstage-tilted
+console sc_map_model
+trystage villagenight
+wait 5
+tp 151.13 32.74 150.37
+wait 4
+expanded 0
+flat 0
+capture villagenight-tilted
+console sc_map_model
+trystage blackbeach
+wait 5
+tp -44.85 -195.18 -251.52
+wait 4
+expanded 0
+flat 0
+capture blackbeach-tilted
+console sc_map_model
+trystage dampcavesimple
+wait 5
+tp 127.61 -173.10 -2.18
+wait 4
+expanded 0
+flat 0
+capture dampcavesimple-tilted
+console sc_map_model
+quit

@@ -42,10 +42,31 @@ namespace SecondChance
 
         public ModelMap(float cluster = 1f, float probeCluster = 2f) { Cluster = cluster; ProbeCluster = probeCluster; }
 
-        public static ModelMap Load(string path, float cluster = 1f, float probeCluster = 2f)
+        // Probe parts are simplified to within this many metres of the scan
+        // (v0.7.190); 0 = the old, quicker 2m clustering.
+        public const float ProbeError = 0.05f;
+        // "... -x": the axis a probe part's rays ran along, or -1.
+        private static int ProbeAxis(string name)
         {
-            var map = new ModelMap(cluster, probeCluster);
-            if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) => map.AddPart(v, nv, ix, kind == StageModel.Kind.Probe && map.ProbeCluster > 0 ? map.DropHiddenRaw(v, ix, ni) : ni, kind == StageModel.Kind.Probe ? map.ProbeCluster : map.Cluster))) return null;
+            int n = name == null ? 0 : name.Length;
+            if (n < 2 || name[n - 2] != '-' && name[n - 2] != '+') return -1;
+            return name[n - 1] == 'x' ? 0 : name[n - 1] == 'y' ? 1 : name[n - 1] == 'z' ? 2 : -1;
+        }
+        public static ModelMap Load(string path, float cluster = 1f, float probeCluster = 2f, float probeError = ProbeError)
+        {
+            var map = new ModelMap(cluster, probeCluster) { HighCaps = UseHighCaps && HighCapStages.Contains(System.IO.Path.GetFileNameWithoutExtension(path)) };
+            ProbeSimplifier simplifier = null;
+            if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) =>
+            {
+                bool probe = kind == StageModel.Kind.Probe;
+                if (probe && map.ProbeCluster > 0) ni = map.DropHiddenRaw(v, ix, ni);
+                int axis = probe && probeError > 0 ? ProbeAxis(name) : -1;
+                if (axis < 0) { map.AddPart(v, nv, ix, ni, probe ? map.ProbeCluster : map.Cluster); return; }
+                simplifier = simplifier ?? new ProbeSimplifier();
+                simplifier.Run(v, nv, ix, ni, axis, probeError);
+                map.AddPart(simplifier.Vertices, simplifier.VertexCount, simplifier.Indices, simplifier.TriangleCount * 3, 0);
+                map.SourceTriangles += ni / 3 - simplifier.TriangleCount;
+            })) return null;
             map.Finish();
             return map;
         }
@@ -154,6 +175,9 @@ namespace SecondChance
             var a = new float[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, a, 0, n * 4); return a;
         }
         public bool FromCache { get; private set; }
+        // Change when a prepared map would come out different: the caches are
+        // rebuilt then, not on every mod update.
+        public const string CacheFormat = "map-190";
         private static string CacheKey(string path, string version)
         {
             var info = new System.IO.FileInfo(path);
@@ -168,6 +192,15 @@ namespace SecondChance
                     return r.ReadInt32() == CacheMagic && r.ReadString() == key;
             }
             catch (Exception) { return false; }
+        }
+        // Builds one model's cache unless it is current (offline tool).
+        public static bool BuildCache(string path, string version)
+        {
+            string key = CacheKey(path, version), cache = System.IO.Path.ChangeExtension(path, ".scmapcache");
+            if (CacheCurrent(cache, key)) return false;
+            var map = Load(path);
+            if (map == null) return false;
+            map.SaveCache(cache, key); return true;
         }
         // Builds the missing caches of every model in dir, one after another
         // (run on a low-priority thread at startup so a first visit loads
@@ -197,9 +230,10 @@ namespace SecondChance
             string cache = System.IO.Path.ChangeExtension(path, ".scmapcache");
             var map = LoadCache(cache, key);
             if (map != null) return map;
-            map = Load(path);
-            if (map != null) try { map.SaveCache(cache, key); } catch (Exception) { }
-            return map;
+            // Simplifying a big stage takes several seconds, so without a cache
+            // the stage starts on the quick 2m map (v0.7.190); WarmCaches
+            // builds the fine one at the next start of the game.
+            return Load(path, 1f, 2f, 0f);
         }
         public static int PageOf(int cell) => (int)Math.Floor((double)cell / PageCells);
         public static int CellOf(float v) => (int)Math.Floor(v / CellSize);
@@ -671,6 +705,14 @@ namespace SecondChance
                 var p = page.Pieces; page.CapFoot.Clear();
                 for (int t = 0; t < ground; t++)
                 {
+                    if (page.Keys[t] == 1 && HighCaps)
+                    {
+                        // Roof backing (v0.7.190): see RoofBack.
+                        page.CapFoot.Add(RoofBack);
+                        for (int k = 0; k < 9; k++) p.Add(p[t * 9 + k]);
+                        page.PieceNormal.Add(page.PieceNormal[t]);
+                        continue;
+                    }
                     if (page.Keys[t] != 0 || page.PieceFacing[t] != 1) continue;
                     int o = t * 9;
                     float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
@@ -712,7 +754,7 @@ namespace SecondChance
                     page.CapTriangles++;
                     page.CapTop.Add((page.Pieces[page.Order[t] * 9 + 1] + page.Pieces[page.Order[t] * 9 + 4] + page.Pieces[page.Order[t] * 9 + 7]) / 3f);
                     float footY = page.CapFoot[page.Order[t] - capStart];
-                    for (int k = page.Vertices.Count - 8; k < page.Vertices.Count; k += 3) page.Vertices[k] = footY;
+                    for (int k = page.Vertices.Count - 8; k < page.Vertices.Count; k += 3) page.Vertices[k] = footY == RoofBack ? page.Vertices[k] + RoofBack : footY;
                 }
             }
             SmoothNormals(page);
@@ -1189,6 +1231,7 @@ namespace SecondChance
                     foot[nq] = foot[q]; queue.Enqueue(nq);
                 }
             }
+            if (HighCaps) for (int q = 0; q < cells; q++) if (!float.IsNaN(foot[q])) foot[q] = SolidFoot;
             lowGrid = low; capFootGrid = foot;
             floorsY = null; start = null;
         }
@@ -1223,6 +1266,19 @@ namespace SecondChance
         // 130m over the pool), so caps reach to RoofReach.
         public const float CapReach = RoofReach;
         public static float CapSpread = 12f, CapGrowStep = 1.5f;
+        // Stages ringed by cliffs (v0.7.190): every cap shows, however high
+        // its wall's foot and top are. Elsewhere that drew ghosts of canopies
+        // and islands on the void (Treeborn Colony, Iron Alluvium), and no
+        // rule told the two apart, so these were picked by comparing renders.
+        private static readonly HashSet<string> HighCapStages = new HashSet<string> { "snowyforest", "lakesnight", "villagenight", "blackbeach", "dampcavesimple", "itfrozenwall", "mire" };
+        public static bool UseHighCaps = true;
+        public bool HighCaps { get; set; } // before Finish
+        private const float SolidFoot = -100000f; // stands on the ground
+        // On those stages a cut roof is also drawn behind everything, where
+        // it really is: over a cave in the outer cliff the tilted map looked
+        // through the missing roof past the stage's edge (lakesnight). Stored
+        // among the caps with this added to its heights.
+        private const float RoofBack = -200000f;
         // A cap shows only while its wall's foot is at most this far over
         // the survivor (a canopy 150m up has no wall reaching down).
         public static float CapFootAbove = 10f;
@@ -1232,6 +1288,17 @@ namespace SecondChance
         // are checked: lower ones stand on their own walls.
         public static void PlaceCap(IReadOnlyList<float> v, int o, float topY, float playerY, float flattenAbove, float[] outBuf)
         {
+            if (v[o + 1] < (RoofBack + SolidFoot) / 2)
+            {
+                bool all = true; float drop = playerY + DropAboveFlatten * flattenAbove;
+                for (int k = 0; k < 9; k++)
+                {
+                    float c = v[o + k]; if (k % 3 == 1) { c -= RoofBack; if (c <= drop) all = false; c = Math.Min(c, playerY + flattenAbove); }
+                    outBuf[k] = c;
+                }
+                if (all) for (int k = 3; k < 9; k++) outBuf[k] = outBuf[k % 3];
+                return;
+            }
             PressPit(v, o, playerY - PitBelow, outBuf);
             if (topY > playerY + flattenAbove && v[o + 1] > playerY + CapFootAbove) for (int k = 3; k < 9; k++) outBuf[k] = outBuf[k % 3];
         }
@@ -1265,6 +1332,11 @@ namespace SecondChance
             if (cx < 0 || cz < 0 || cx >= roofW || cz >= roofH) return float.NaN;
             int c = cz * roofW + cx;
             return y - lowGrid[c] < RoofRoom ? capFootGrid[c] : float.NaN;
+        }
+        public string ColumnReport(float x, float z) // offline tool
+        {
+            int c = (int)Math.Floor((z - roofZ0) / roofColumn) * roofW + (int)Math.Floor((x - roofX0) / roofColumn);
+            return "lowest floor " + lowGrid[c] + " roof from " + roofGrid[c] + " cap foot " + capFootGrid[c] + " pit " + pitGrid[c];
         }
         public bool IsCap(float x, float y, float z) => !float.IsNaN(CapFoot(x, y, z));
         // A pit piece pressed flat to height y, facing up.
@@ -1313,7 +1385,26 @@ namespace SecondChance
         // keys[t] = 1 for a roof piece, 0 otherwise.
         private void ClassifyRoofs(List<float> p, int n, int[] keys)
         {
-            for (int t = 0; t < n; t++) keys[t] = RoofVotes(p, t * 9, out _) != 0 ? 1 : 0;
+            for (int t = 0; t < n; t++) keys[t] = RoofVotes(p, t * 9, out bool steep) != 0 && !(KeepSolidWalls && steep && SolidBehind(p, t * 9)) ? 1 : 0;
+        }
+        // A leaning wall with rock or nothing behind it (v0.7.190) is the side
+        // of a cliff or the stage's outer wall, not a roof: cutting it showed
+        // only the black outside (lakesnight). Lower ground behind
+        // it means it hangs free (a canopy, bridge or arch) and may be cut.
+        public static bool KeepSolidWalls = true;
+        private static readonly float[] BehindSteps = { 2f, 4f, 7f, 11f };
+        private bool SolidBehind(List<float> p, int o)
+        {
+            if (lowGrid == null) return false;
+            Normal(p, o, out float nx, out _, out float nz);
+            float h = (float)Math.Sqrt(nx * nx + nz * nz); if (h <= 0) return false;
+            float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
+            foreach (float d in BehindSteps)
+            {
+                int cx = (int)Math.Floor((mx - nx / h * d - roofX0) / roofColumn), cz = (int)Math.Floor((mz - nz / h * d - roofZ0) / roofColumn);
+                if (cx >= 0 && cz >= 0 && cx < roofW && cz < roofH && lowGrid[cz * roofW + cx] < my - RoofRoom) return false;
+            }
+            return true;
         }
         // Which of a piece's samples sit at a roof: bit 0 the middle, bits 1-3
         // the corners (a fifth of the way in). A roof if any is. A steep wall

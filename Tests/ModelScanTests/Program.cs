@@ -144,6 +144,8 @@ static class Program
         if (Environment.GetEnvironmentVariable("MAPDBG_CAPFA") is string fa) ModelMap.CapFootAbove = float.Parse(fa);
         if (Environment.GetEnvironmentVariable("MAPDBG_CAPSTEP") is string cg) ModelMap.CapGrowStep = float.Parse(cg, System.Globalization.CultureInfo.InvariantCulture);
         if (Environment.GetEnvironmentVariable("MAPDBG_CAPSPREAD") is string cs) ModelMap.CapSpread = float.Parse(cs, System.Globalization.CultureInfo.InvariantCulture);
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOHIGHCAP") != null) ModelMap.UseHighCaps = false;
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOSOLID") != null) ModelMap.KeepSolidWalls = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOOVERHANG") != null) ModelMap.OverhangRoofs = false;
         if (args.Length == 2 && args[0] == "--parts")
         {
@@ -197,6 +199,33 @@ static class Program
                             page.Normals[o + k * 3].ToString("F2") + ", " + page.Normals[o + k * 3 + 1].ToString("F2") + ", " + page.Normals[o + k * 3 + 2].ToString("F2") + ")");
             }
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
+            return 0;
+        }
+        // --buildcache <model>: prepares its map cache as the game would.
+        if (args.Length >= 2 && args[0] == "--buildcache")
+        {
+            var w = System.Diagnostics.Stopwatch.StartNew(); bool built = ModelMap.BuildCache(args[1], ModelMap.CacheFormat);
+            Console.WriteLine(System.IO.Path.GetFileNameWithoutExtension(args[1]) + (built ? " built in " : " current or unreadable, ") + w.Elapsed.TotalSeconds.ToString("F1") + "s");
+            return 0;
+        }
+        // --simplify <model> <error>: triangles and time through each pass.
+        if (args.Length >= 3 && args[0] == "--simplify")
+        {
+            var sum = new long[10]; var times = new int[10]; long start = 0, conformed = 0, end = 0, borders = 0; double ms = 0;
+            ProbeSimplifier.Trace = (pass, before, after) => { sum[pass] += before - after; times[pass]++; };
+            var simp = new ProbeSimplifier();
+            StageModel.LoadParts(args[1], (k, name, v, nv, ix, ni) =>
+            {
+                if (k != StageModel.Kind.Probe) return;
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                char c = name[name.Length - 1];
+                simp.Run(v, nv, ix, ni, c == 'x' ? 0 : c == 'y' ? 1 : 2, float.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
+                ms += w.Elapsed.TotalMilliseconds; start += ni / 3; conformed += simp.ConformedTriangles; end += simp.TriangleCount;
+                var uses = new Dictionary<(int, int), int>();
+                for (int i = 0; i < simp.TriangleCount * 3; i++) { int a = simp.Indices[i], b = simp.Indices[i / 3 * 3 + (i + 1) % 3]; var key = (Math.Min(a, b), Math.Max(a, b)); uses.TryGetValue(key, out int u); uses[key] = u + 1; }
+                foreach (int u in uses.Values) if (u == 1) borders++;
+            });
+            Console.WriteLine(System.IO.Path.GetFileNameWithoutExtension(args[1]) + " error " + args[2] + ": " + start + " -> conformed " + conformed + " -> " + end + " (" + borders + " border edges) in " + ms.ToString("F0") + " ms; removed per pass " + string.Join(", ", sum) + "; runs " + string.Join(", ", times));
             return 0;
         }
         if (args.Length >= 2 && args[0] == "--loadtime")
@@ -321,7 +350,9 @@ static class Program
             if (Environment.GetEnvironmentVariable("MAPDBG_NOHIDE") != null) ModelMap.DropHiddenProbeFloors = false;
             if (Environment.GetEnvironmentVariable("MAPDBG_FACENORMALS") != null) ModelMap.UseScanNormals = false;
             float probeC = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_PROBE") ?? "2", System.Globalization.CultureInfo.InvariantCulture);
-            var map = Environment.GetEnvironmentVariable("MAPDBG_CACHE") is string ck ? ModelMap.LoadWithCache(args[1], ck) : raw ? ModelMap.Load(args[1], 0, 0) : ModelMap.Load(args[1], 1, probeC);
+            var map = Environment.GetEnvironmentVariable("MAPDBG_CACHE") is string ck ? ModelMap.LoadWithCache(args[1], ck) : raw ? ModelMap.Load(args[1], 0, 0, 0) : ModelMap.Load(args[1], 1, probeC, float.Parse(Environment.GetEnvironmentVariable("MAPDBG_ERR") ?? "0.05", System.Globalization.CultureInfo.InvariantCulture));
+            if (Environment.GetEnvironmentVariable("MAPDBG_COLUMN") is string col)
+                foreach (string at in col.Split(";")) { var q = at.Split(","); Console.WriteLine("column " + at + ": " + map.ColumnReport(float.Parse(q[0]), float.Parse(q[1]))); }
             if (map.FromCache) Console.WriteLine("from cache");
             Console.WriteLine("map triangles " + map.Triangles + " hidden raw " + map.HiddenRaw);
             float px = float.Parse(args[2]), py = float.Parse(args[3]), pz = float.Parse(args[4]), half = float.Parse(args[5]);
@@ -626,6 +657,76 @@ static class Program
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, 25f, out _, out _, out _) && flat9[3] == flat9[0] && flat9[6] == flat9[0], "a level far overhead is left out");
             ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
+        }
+        // Probe parts simplified close to the scan (v0.7.190).
+        {
+            Func<float, float, float> hills = (u, v) => 2f * MathF.Sin(u * 0.3f) * MathF.Cos(v * 0.2f);
+            var p = Probe(81, 0.5f, (u, v) => new[] { H(hills(u, v)) });
+            var simp = new ProbeSimplifier();
+            simp.Run(p.Vertices.ToArray(), p.VertexCount, p.Indices.ToArray(), p.Indices.Count, 2, 0.05);
+            var sv = simp.Vertices; var si = simp.Indices; double worst = 0, area = 0;
+            var uses = new Dictionary<(int, int), int>(); int tipped = 0;
+            for (int t = 0; t < simp.TriangleCount; t++)
+            {
+                int a = si[t * 3] * 3, b = si[t * 3 + 1] * 3, c = si[t * 3 + 2] * 3;
+                for (int i = 1; i < 8; i++) for (int j = 1; j + i < 8; j++)
+                {
+                    float x = i / 8f, y = j / 8f, z = 1 - x - y;
+                    worst = Math.Max(worst, Math.Abs(sv[a + 2] * x + sv[b + 2] * y + sv[c + 2] * z - hills(sv[a] * x + sv[b] * y + sv[c] * z, sv[a + 1] * x + sv[b + 1] * y + sv[c + 1] * z)));
+                }
+                double flat = ((sv[b] - sv[a]) * (sv[c + 1] - sv[a + 1]) - (sv[b + 1] - sv[a + 1]) * (sv[c] - sv[a])) / 2; area += Math.Abs(flat);
+                if (flat > 0) tipped++;
+                for (int e = 0; e < 3; e++) { int q0 = si[t * 3 + e], q1 = si[t * 3 + (e + 1) % 3]; var k = (Math.Min(q0, q1), Math.Max(q0, q1)); uses.TryGetValue(k, out int n); uses[k] = n + 1; }
+            }
+            int inside = 0, over = 0;
+            foreach (var kv in uses)
+            {
+                if (kv.Value > 2) over++;
+                if (kv.Value != 1) continue;
+                int a = kv.Key.Item1 * 3, b = kv.Key.Item2 * 3;
+                bool Rim(float m, float n) => m < 0.3f && n < 0.3f || m > 39.7f && n > 39.7f;
+                if (!Rim(sv[a], sv[b]) && !Rim(sv[a + 1], sv[b + 1])) inside++;
+            }
+            Check(simp.TriangleCount < p.TriangleCount / 2, "simplified (" + simp.TriangleCount + " of " + p.TriangleCount + ")");
+            Check(worst < 0.3, "stays near the scan " + worst.ToString("F3"));
+            Check(inside == 0 && over == 0, "no cracks inside (" + inside + " open edges, " + over + " shared by three)");
+            Check(Math.Abs(area - 1600) < 8 && (tipped == 0 || tipped == simp.TriangleCount), "covers the scan once (" + area.ToString("F1") + "m2, " + tipped + " turned)");
+        }
+        // A leaning wall with nothing behind it stays; one with ground behind
+        // it is a roof's side and is cut (v0.7.190).
+        foreach (bool ground in new[] { false, true })
+        {
+            var lean = new ModelMap(0f, 0f);
+            // Floor in front, ending under the lean (z 4), or going on behind.
+            float far = ground ? 40f : 4f;
+            lean.AddPart(new float[] { 0, 0, -10, 0, 0, far, 40, 0, far, 40, 0, -10 }, 4, new[] { 0, 1, 2, 0, 2, 3 }, 6, 0f);
+            // Wall from (z 6, y 4) up to (z 3, y 20), facing -z and a little down.
+            lean.AddPart(new float[] { 0, 4, 6, 40, 4, 6, 40, 20, 3, 0, 20, 3 }, 4, new[] { 0, 2, 1, 0, 3, 2 }, 6, 0f);
+            lean.Finish();
+            var lp = new ModelMap.Page(); lean.BuildPage(0, 0, null, lp);
+            Check(ground ? lp.RoofTriangles > 0 : lp.RoofTriangles == 0, "leaning wall " + (ground ? "over ground is cut" : "of a cliff stays") + " (" + lp.RoofTriangles + ")");
+            if (ground) continue;
+            ModelMap.KeepSolidWalls = false; lean.BuildPage(0, 0, null, lp); ModelMap.KeepSolidWalls = true;
+            Check(lp.RoofTriangles > 0, "the same wall was cut before the rule (" + lp.RoofTriangles + ")");
+        }
+        // High caps stages keep a cut roof behind everything, at its height.
+        foreach (bool high in new[] { false, true })
+        {
+            var cave = new ModelMap(0f, 0f) { HighCaps = high };
+            cave.AddPart(new float[] { 0, 0, 0, 0, 0, 20, 20, 0, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            cave.AddPart(new float[] { 0, 15, 0, 0, 15, 20, 20, 15, 0 }, 3, new[] { 0, 2, 1 }, 3, 0f);
+            cave.AddPart(new float[] { 0, 16, 0, 0, 16, 20, 20, 16, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
+            cave.Finish();
+            var cp = new ModelMap.Page(); cave.BuildPage(0, 0, null, cp);
+            Check(high ? cp.CapTriangles > 0 && cp.CapTriangles == cp.RoofTriangles : cp.CapTriangles == 0, "cut roof backing " + high + " (" + cp.CapTriangles + " of " + cp.RoofTriangles + ")");
+            if (!high || cp.CapTriangles == 0) continue;
+            var o9 = new float[9]; int at = (cp.TriangleCount - cp.CapTriangles) * 9;
+            ModelMap.PlaceCap(cp.Vertices, at, 16, 0, 40, o9);
+            Check(Math.Abs(o9[1] - 16) < 0.05 && Math.Abs(o9[4] - 16) < 0.05, "backing at the roof's height " + o9[1]);
+            ModelMap.PlaceCap(cp.Vertices, at, 16, 0, 10, o9);
+            Check(o9[1] == 10, "backing pressed onto the plateau " + o9[1]);
+            ModelMap.PlaceCap(cp.Vertices, at, 16, -200, 40, o9);
+            Check(o9[3] == o9[0] && o9[6] == o9[0], "backing far overhead left out");
         }
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
         return failed == 0 ? 0 : 1;
