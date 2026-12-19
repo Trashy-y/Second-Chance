@@ -1,0 +1,30 @@
+# Minimap frame cost while walking (v0.7.192).
+window 1920 1080
+mute
+start
+god
+trystage rootjungle
+wait 4
+tp -168.28 38.50 -77.36
+wait 4
+expanded 0
+flat 0
+frames rootjungle 3 4
+console sc_map_model
+trystage voidstage
+wait 4
+tp -135.53 14.14 -234.14
+wait 4
+expanded 0
+flat 0
+frames voidstage 3 4
+console sc_map_model
+trystage golemplains
+wait 4
+tp 22.22 -155 -133.38
+wait 4
+expanded 0
+flat 0
+frames golemplains 3 4
+console sc_map_model
+quit

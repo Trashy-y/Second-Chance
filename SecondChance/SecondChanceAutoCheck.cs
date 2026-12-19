@@ -394,6 +394,9 @@ namespace SecondChance
                     }
                     break;
                 }
+                case "frames":
+                    yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
+                    break;
                 case "flat":
                     _minimapFlatView.Value = step[1] == "1";
                     RefreshMinimapView();
@@ -605,6 +608,56 @@ namespace SecondChance
                     break;
                 default:
                     throw new InvalidOperationException("unknown command " + step[0]);
+            }
+        }
+
+        // What the minimap costs (v0.7.192): frame times with the map off, on,
+        // and on without its crack fill, taking turns while the survivor paces
+        // to and fro. The frame cap is lifted for this measurement only (not
+        // through the saved settings).
+        private IEnumerator MeasureFrames(string label, int rounds, float seconds)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
+            bool enabled = _minimapEnabled.Value, fill = _modelFill;
+            var modes = new[] { "off", "on", "nofill" };
+            var times = new[] { new List<float>(), new List<float>(), new List<float>() };
+            var collections = new int[3];
+            try
+            {
+                for (int r = 0; r < rounds; r++)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int mode = (k + r) % 3; // another order each round
+                        _minimapEnabled.Value = mode != 0; ApplyMinimapRuntimeState(mode != 0);
+                        _modelFill = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                        float begin = Time.realtimeSinceStartup, settle = 2f; int gc = 0; bool counting = false;
+                        while (Time.realtimeSinceStartup - begin < settle + seconds)
+                        {
+                            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+                            float t = Time.realtimeSinceStartup - begin;
+                            var body = LocalBody();
+                            if (body && body.characterMotor) body.characterMotor.rootMotion += new Vector3(t < (settle + seconds) / 2 ? 7f : -7f, 0, 0) * Time.deltaTime;
+                            yield return null;
+                            if (t < settle) continue;
+                            if (!counting) { counting = true; gc = GC.CollectionCount(0); continue; }
+                            times[mode].Add(Time.unscaledDeltaTime * 1000f);
+                        }
+                        collections[mode] += GC.CollectionCount(0) - gc;
+                    }
+            }
+            finally
+            {
+                QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap;
+                _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
+                _modelFill = fill; foreach (var page in _modelPages.Values) ShowPage(page, true);
+            }
+            for (int m = 0; m < 3; m++)
+            {
+                var s = times[m]; s.Sort(); if (s.Count == 0) continue;
+                double sum = 0; int slow = 0; foreach (float x in s) { sum += x; if (x > 33.3f) slow++; }
+                AutoLog("frames " + label + " " + modes[m] + ": mean " + (sum / s.Count).ToString("F2", inv) + "ms median " + s[s.Count / 2].ToString("F2", inv) + " p95 " + s[(int)(s.Count * 0.95)].ToString("F2", inv) +
+                    " p99 " + s[(int)(s.Count * 0.99)].ToString("F2", inv) + " max " + s[s.Count - 1].ToString("F1", inv) + " over33ms " + slow + " of " + s.Count + " gc " + collections[m]);
             }
         }
 
