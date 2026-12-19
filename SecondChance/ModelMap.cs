@@ -160,7 +160,7 @@ namespace SecondChance
                     }
                     if (r.ReadInt32() != CacheMagic) return null;
                     map.RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
-                    map.FromCache = true;
+                    map.FromCache = true; map.MeasurePages();
                     return map;
                 }
             }
@@ -590,6 +590,7 @@ namespace SecondChance
             var roofWatch = System.Diagnostics.Stopwatch.StartNew();
             BuildRoofGrid();
             RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
+            MeasurePages();
             clusterOf.Clear(); vertexCluster = new int[0]; sums = new double[0]; counts = new int[0]; nodes = new long[0];
         }
 
@@ -705,7 +706,7 @@ namespace SecondChance
                 var p = page.Pieces; page.CapFoot.Clear();
                 for (int t = 0; t < ground; t++)
                 {
-                    if (page.Keys[t] == 1 && HighCaps)
+                    if (page.Keys[t] == 1 && (HighCaps || BackRoofs))
                     {
                         // Roof backing (v0.7.190): see RoofBack.
                         page.CapFoot.Add(RoofBack);
@@ -1280,6 +1281,8 @@ namespace SecondChance
         // it really is: over a cave in the outer cliff the tilted map looked
         // through the missing roof past the stage's edge (lakesnight). Stored
         // among the caps with this added to its heights.
+        // v0.7.193: on every stage (only the high caps drew ghosts).
+        public static bool BackRoofs = true;
         private const float RoofBack = -200000f;
         // A cap shows only while its wall's foot is at most this far over
         // the survivor (a canopy 150m up has no wall reaching down).
@@ -1557,9 +1560,61 @@ namespace SecondChance
         // survivor at playerY. Roof slabs whose middle is more than cutAbove
         // over them are left out; open ground always shows. Neighbouring
         // ranges of one band are merged. Start and Count are in indices.
-        public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity) =>
-            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs, flattenAbove, page.SlabPit, page.SlabCap);
-        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity, IReadOnlyList<bool> slabPit = null, IReadOnlyList<bool> slabCap = null)
+        public static void Runs(Page page, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity, float drawBelow = float.PositiveInfinity) =>
+            Runs(page.SlabValue, page.SlabRoof, page.SlabFirstTriangle, page.TriangleCount, playerY, cutAbove, runs, flattenAbove, page.SlabPit, page.SlabCap, drawBelow);
+        // What the map camera sees (v0.7.193): Half is half the picture in
+        // metres, the camera looks down at an angle (Sin, Cos of it), heights
+        // are stretched by Vertical. A point dy over the survivor and dz north
+        // of them is drawn dy*Vertical*Cos + dz*Sin up the picture, so on the
+        // tilted map deep ground far north is in view while ground beside and
+        // south of the survivor is not.
+        public struct View
+        {
+            public float Half, Sin, Cos, Vertical;
+            public static View Tilted(float half, float degrees, float vertical) =>
+                new View { Half = half, Sin = (float)Math.Sin(degrees * Math.PI / 180), Cos = (float)Math.Cos(degrees * Math.PI / 180), Vertical = vertical };
+        }
+        // No page farther than this is drawn (the map reveals 256m around).
+        public const float ViewReach = 300f;
+        private readonly Dictionary<(int, int), (float, float)> pageHeights = new Dictionary<(int, int), (float, float)>();
+        // While loading, on the worker, so walking never waits for it.
+        private void MeasurePages() { foreach (var key in finished.Keys) PageHeights(key.Item1, key.Item2); }
+        private (float Min, float Max) PageHeights(int px, int pz)
+        {
+            if (pageHeights.TryGetValue((px, pz), out var h)) return h;
+            float min = float.MaxValue, max = float.MinValue;
+            if (finished.TryGetValue((px, pz), out var list))
+                foreach (int entry in list)
+                {
+                    int o = (entry >= 0 ? entry : ~entry) * 9;
+                    for (int k = 1; k < 9; k += 3) { float y = tris[o + k]; if (y < min) min = y; if (y > max) max = y; }
+                }
+            return pageHeights[(px, pz)] = (min, max);
+        }
+        // Can anything of this page be in the picture (with margin metres to
+        // spare)? Ground over flattenAbove is pressed down to it, pits and
+        // caps lie at the survivor's feet.
+        public bool PageInView(int px, int pz, float x, float y, float z, View view, float flattenAbove, float margin)
+        {
+            float x0 = px * PageSize - x, z0 = pz * PageSize - z, x1 = x0 + PageSize, z1 = z0 + PageSize, edge = view.Half + margin;
+            if (x0 > edge || x1 < -edge) return false;
+            float nx = Math.Max(0, Math.Max(x0, -x1)), nz = Math.Max(0, Math.Max(z0, -z1));
+            if (nx * nx + nz * nz > ViewReach * ViewReach) return false;
+            var h = PageHeights(px, pz);
+            float lo = Math.Min(-PitBelow, Math.Min(h.Min - y, flattenAbove)), hi = Math.Max(0, Math.Min(h.Max - y, flattenAbove)), up = view.Vertical * view.Cos;
+            return hi * up + z1 * view.Sin >= -edge && lo * up + z0 * view.Sin <= edge;
+        }
+        // How far under the survivor ground of a page can be and still be in
+        // the picture: deeper than this, even at the page's north edge, it
+        // falls off the lower edge. Sundered Grove's cliffs go down 1000m and
+        // were nearly all drawn for nothing. Straight down there is no limit.
+        public static float DrawBelow(View view, int pz, float z, float margin)
+        {
+            float up = view.Vertical * view.Cos;
+            if (up < 0.05f) return float.PositiveInfinity;
+            return Math.Max(0, view.Half + margin + ((pz + 1) * PageSize - z) * view.Sin) / up + SlabHeight;
+        }
+        public static void Runs(IReadOnlyList<int> slabValue, IReadOnlyList<bool> slabRoof, IReadOnlyList<int> slabFirstTriangle, int triangleCount, float playerY, float cutAbove, List<(int Start, int Count, int Band)> runs, float flattenAbove = float.PositiveInfinity, IReadOnlyList<bool> slabPit = null, IReadOnlyList<bool> slabCap = null, float drawBelow = float.PositiveInfinity)
         {
             runs.Clear();
             int n = slabValue.Count;
@@ -1567,6 +1622,7 @@ namespace SecondChance
             {
                 float rel = (slabValue[s] + 0.5f) * SlabHeight - playerY;
                 bool pit = slabPit != null && s < slabPit.Count && slabPit[s];
+                if (!pit && rel < -drawBelow) continue;
                 bool cap = pit && slabCap != null && s < slabCap.Count && slabCap[s];
                 if (pit ? rel < PitAbove || rel > (cap ? CapReach : PitReach) : slabRoof[s] && rel > cutAbove) continue;
                 // Ground above the cut is drawn flattened onto the plateau

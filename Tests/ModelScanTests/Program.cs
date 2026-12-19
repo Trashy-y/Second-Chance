@@ -10,9 +10,11 @@ static class Program
     static int passed, failed;
     static void Check(bool ok, string what) { if (ok) passed++; else { failed++; Console.WriteLine("FAIL " + what); } }
 
-    static void MapRender(ModelMap map, float px, float py, float pz, float half, float cut, string outPath)
+    static void MapRender(ModelMap map, float px, float py, float pz, float half, float cut, string outPath) => SaveMap(RenderMap(map, px, py, pz, half, cut, 1), outPath);
+    const int N = 512;
+    static int PagesDrawn; static long TrisDrawn;
+    static int[] RenderMap(ModelMap map, float px, float py, float pz, float half, float cut, int pages)
     {
-        const int N = 512;
         int dbgX = int.Parse(Environment.GetEnvironmentVariable("MAPDBG_X") ?? "-1"), dbgZ = int.Parse(Environment.GetEnvironmentVariable("MAPDBG_Z") ?? "-1");
         float scale = N / (2 * half);
         var top = new float[N * N]; var color = new int[N * N];
@@ -24,15 +26,22 @@ static class Program
         var buf = new float[9]; var sxs = new float[3]; var sys = new float[3]; var dep = new float[3];
         var page = new ModelMap.Page();
         int[] bandRgb = { 0x0a1a5a, 0x10307a, 0x17459a, 0x1e5fb8, 0x2a7fd0, 0x3aa6e0, 0x40c8e8, 0x8a8a96, 0x9a9aa8, 0xb0b0bc, 0xc8c8d0, 0xe0e0e6, 0xffffff };
+        var view = new ModelMap.View { Half = half, Sin = sin, Cos = cos, Vertical = vs };
         int p0x = (int)Math.Floor((px - half) / ModelMap.PageSize), p1x = (int)Math.Floor((px + half) / ModelMap.PageSize);
-        int p0z = (int)Math.Floor((pz - half) / ModelMap.PageSize), p1z = (int)Math.Floor((pz + half) / ModelMap.PageSize);
+        int p0z = (int)Math.Floor((pz - 300) / ModelMap.PageSize), p1z = (int)Math.Floor((pz + 300) / ModelMap.PageSize);
         for (int qx = p0x; qx <= p1x; qx++)
             for (int qz = p0z; qz <= p1z; qz++)
             {
-                map.BuildPage(qx, qz, null, page);
+                if (pages == 1 && !map.PageInView(qx, qz, px, py, pz, view, flatAbove, 0)) continue;
+                if (pages != 1)
+                {
+                    float ex = Math.Max(0, Math.Max(qx * ModelMap.PageSize - px, px - (qx + 1) * ModelMap.PageSize)), ez = Math.Max(0, Math.Max(qz * ModelMap.PageSize - pz, pz - (qz + 1) * ModelMap.PageSize));
+                    float far = pages == 0 ? 145 : ModelMap.ViewReach; if (ex * ex + ez * ez > far * far) continue;
+                }
+                map.BuildPage(qx, qz, null, page); PagesDrawn++;
                 var v = page.Vertices; var nrm = page.Normals;
                 var runs = new List<(int Start, int Count, int Band)>();
-                ModelMap.Runs(page, py, cut, runs, flatAbove);
+                ModelMap.Runs(page, py, cut, runs, flatAbove, pages == 1 ? ModelMap.DrawBelow(view, qz, pz, 0) : float.PositiveInfinity); foreach (var q in runs) TrisDrawn += q.Count / 3;
                 foreach (var run in runs)
                 for (int t = run.Start / 3; t < (run.Start + run.Count) / 3; t++)
                 {
@@ -81,6 +90,10 @@ static class Program
                         }
                 }
             }
+        return color;
+    }
+    static void SaveMap(int[] color, string outPath)
+    {
         // Survivor marker.
         int mx = N / 2, mz = N / 2;
         for (int d = -4; d <= 4; d++) { color[mz * N + mx + d] = 0xff4040; color[(mz + d) * N + mx] = 0xff4040; }
@@ -135,6 +148,7 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (Environment.GetEnvironmentVariable("MAPDBG_NOBACK") != null) ModelMap.BackRoofs = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOSPLIT") != null) ModelMap.SplitFloorsAtSlabs = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOCOVER") != null) ModelMap.RemoveCoveredFloors = false;
         if (Environment.GetEnvironmentVariable("MAPDBG_NOROOFSPLIT") != null) ModelMap.SplitRoofEdges = false;
@@ -201,23 +215,79 @@ static class Program
             Console.WriteLine("page tris " + page.TriangleCount + " roof " + page.RoofTriangles + " roofbase " + map.RoofBase(qx, qz) + " column " + map.RoofColumnSize);
             return 0;
         }
+        // --audit <model> x y z spots outFolder: stands on spread-out floor near
+        // the height of x,y,z and compares the map with the uncut scan there.
+        if (args.Length >= 7 && args[0] == "--audit")
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; string stage = Path.GetFileNameWithoutExtension(args[1]);
+            float sx = float.Parse(args[2], inv), sy = float.Parse(args[3], inv), sz = float.Parse(args[4], inv); int want = int.Parse(args[5]);
+            var floors = new List<(float x, float y, float z)>();
+            StageModel.LoadParts(args[1], (kind, name, v, nv, ix, ni) =>
+            {
+                for (int i = 0; i + 2 < ni; i += 3)
+                {
+                    int a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+                    float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+                    float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+                    if (l < 1f || ny < 0.85f * l) continue; // half a square metre or more, nearly level
+                    float y = (v[a + 1] + v[b + 1] + v[c + 1]) / 3;
+                    if (Math.Abs(y - sy) < 45) floors.Add(((v[a] + v[b] + v[c]) / 3, y, (v[a + 2] + v[b + 2] + v[c + 2]) / 3));
+                }
+            });
+            // Farthest-point picks, but within 300m of the known spot (backdrops lie farther out).
+            floors.RemoveAll(f => (f.x - sx) * (f.x - sx) + (f.z - sz) * (f.z - sz) > 300f * 300f);
+            var spots = new List<(float x, float y, float z)> { (sx, sy, sz) };
+            var near = new float[floors.Count]; Array.Fill(near, float.MaxValue);
+            while (spots.Count < want && floors.Count > 0)
+            {
+                var last = spots[spots.Count - 1]; int best = 0;
+                for (int i = 0; i < floors.Count; i++) { var f = floors[i]; float d = (f.x - last.x) * (f.x - last.x) + (f.z - last.z) * (f.z - last.z); if (d < near[i]) near[i] = d; if (near[i] > near[best]) best = i; }
+                if (near[best] < 30 * 30) break;
+                spots.Add(floors[best]);
+            }
+            var fine = ModelMap.LoadWithCache(args[1], ModelMap.CacheFormat); var raw = ModelMap.Load(args[1], 0, 0, 0);
+            for (int k = 0; k < spots.Count; k++)
+            {
+                var p = spots[k];
+                PagesDrawn = 0; TrisDrawn = 0; var old = RenderMap(fine, p.x, p.y, p.z, 100, 12, 0); int oldPages = PagesDrawn; long oldTris = TrisDrawn;
+                PagesDrawn = 0; TrisDrawn = 0; var a = RenderMap(fine, p.x, p.y, p.z, 100, 12, 1); int newPages = PagesDrawn; long newTris = TrisDrawn;
+                var all = RenderMap(fine, p.x, p.y, p.z, 100, 12, 2); int oldHoles = 0;
+                var r = RenderMap(raw, p.x, p.y, p.z, 100, 1e9f, 2);
+                int holes = 0, ghosts = 0, lost = 0, drawn = 0; var diff = new int[N * N];
+                for (int i = 0; i < a.Length; i++)
+                {
+                    if (old[i] == 0 && r[i] != 0) oldHoles++;
+                    if (a[i] != all[i]) lost++; if (r[i] != 0) drawn++;
+                    diff[i] = a[i] == 0 && r[i] != 0 ? 0xff2020 : a[i] != 0 && r[i] == 0 ? 0xffe020 : a[i];
+                    if (a[i] == 0 && r[i] != 0) holes++; else if (a[i] != 0 && r[i] == 0) ghosts++;
+                }
+                Console.WriteLine("audit " + stage + " " + k + " at " + p.x.ToString("F2", inv) + " " + p.y.ToString("F2", inv) + " " + p.z.ToString("F2", inv) + " holes " + (holes * 100.0 / a.Length).ToString("F2", inv) + " ghosts " + (ghosts * 100.0 / a.Length).ToString("F2", inv) + " lost " + lost + " cached " + fine.FromCache + " circle " + (oldHoles * 100.0 / a.Length).ToString("F2", inv) + " pages " + oldPages + " " + newPages + " tris " + oldTris + " " + newTris);
+                SaveMap(diff, Path.Combine(args[6], stage + "-" + k + ".png"));
+            }
+            return 0;
+        }
         // --pagetime <model> x z: builds the pages in view of x,z from the cache, one by one.
         if (args.Length >= 4 && args[0] == "--pagetime")
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var pm = ModelMap.LoadWithCache(args[1], Environment.GetEnvironmentVariable("MAPDBG_CACHE") ?? ModelMap.CacheFormat);
             float cx = float.Parse(args[2], inv), cz = float.Parse(args[3], inv); var pp = new ModelMap.Page();
+            float cy = args.Length > 4 ? float.Parse(args[4], inv) : 0; long shown = 0, kept = 0; var rr = new List<(int Start, int Count, int Band)>();
+            float below = 337;
             for (int pass = 0; pass < 2; pass++)
             {
                 var w = System.Diagnostics.Stopwatch.StartNew(); double worst = 0; int n = 0; long tris = 0, caps = 0, pits = 0, roofs = 0;
-                for (int px = ModelMap.PageOf(ModelMap.CellOf(cx - 100)); px <= ModelMap.PageOf(ModelMap.CellOf(cx + 100)); px++)
-                    for (int pz = ModelMap.PageOf(ModelMap.CellOf(cz - 100)); pz <= ModelMap.PageOf(ModelMap.CellOf(cz + 100)); pz++)
+                for (int px = ModelMap.PageOf(ModelMap.CellOf(cx - 145)); px <= ModelMap.PageOf(ModelMap.CellOf(cx + 145)); px++)
+                    for (int pz = ModelMap.PageOf(ModelMap.CellOf(cz - 145)); pz <= ModelMap.PageOf(ModelMap.CellOf(cz + 145)); pz++)
                     {
                         if (!pm.HasPage(px, pz)) continue;
                         double t0 = w.Elapsed.TotalMilliseconds; pm.BuildPage(px, pz, null, pp);
                         worst = Math.Max(worst, w.Elapsed.TotalMilliseconds - t0); n++; tris += pp.TriangleCount; caps += pp.CapTriangles; pits += pp.PitTriangles; roofs += pp.RoofTriangles;
+                        if (pass > 0) continue;
+                        ModelMap.Runs(pp, cy, 12f, rr, 40f); foreach (var q in rr) shown += q.Count / 3;
+                        ModelMap.Runs(pp, cy, 12f, rr, 40f, below); foreach (var q in rr) kept += q.Count / 3;
                     }
-                Console.WriteLine(Path.GetFileNameWithoutExtension(args[1]) + " cached " + pm.FromCache + " map " + pm.Triangles + " pages " + n + " in " + w.Elapsed.TotalMilliseconds.ToString("F0") + "ms worst " + worst.ToString("F0") + "ms triangles " + tris + " pits+caps " + pits + " caps " + caps + " roofs " + roofs);
+                Console.WriteLine(Path.GetFileNameWithoutExtension(args[1]) + " cached " + pm.FromCache + " map " + pm.Triangles + " pages " + n + " in " + w.Elapsed.TotalMilliseconds.ToString("F0") + "ms worst " + worst.ToString("F0") + "ms triangles " + tris + " pits+caps " + pits + " caps " + caps + " roofs " + roofs + " | shown " + shown + " within " + below.ToString("F0") + "m below " + kept);
             }
             return 0;
         }
@@ -630,10 +700,11 @@ static class Program
             roof.Finish();
             Check(roof.RoofBase(2, 2) == 5f && float.IsPositiveInfinity(roof.RoofBase(33, 2)), "roof map (" + roof.RoofBase(2, 2) + ", " + roof.RoofBase(33, 2) + ")");
             roof.BuildPage(0, 0, null, page);
-            Check(page.TriangleCount == 3 && page.RoofTriangles == 1, "canopy found as roof, its underside left out (" + page.RoofTriangles + ")");
+            Check(page.TriangleCount == 4 && page.CapTriangles == 1 && page.RoofTriangles == 1, "canopy found as roof, its underside left out (" + page.RoofTriangles + ")");
             ModelMap.Runs(page, 0f, 3f, runs);
-            int shown = 0; foreach (var run in runs) shown += run.Count;
-            Check(shown == 6 && runs[0].Start == 0, "canopy cut, floor and hilltop kept " + string.Join(",", runs));
+            // The canopy's backing (drawn behind everything) is the last triangle.
+            int shown = 0, behind = 0; foreach (var run in runs) if (run.Start >= 9) behind += run.Count; else shown += run.Count;
+            Check(shown == 6 && behind == 3 && runs[0].Start == 0, "canopy cut, floor and hilltop kept " + string.Join(",", runs));
             {
                 // A big top at 6 reaching from over the canopy out over open
                 // ground: only the part over the canopy is a roof (v0.7.179).
@@ -740,10 +811,35 @@ static class Program
             var back = ModelMap.LoadCache(cf, "k"); File.Delete(cf);
             Check(back != null && back.HighCaps == (scene == "lakesnight"), "cached map knows its stage " + scene);
         }
-        // High caps stages keep a cut roof behind everything, at its height.
+        // Pages by what the tilted camera sees (v0.7.193).
+        {
+            var m = new ModelMap(0f, 0f);
+            void Tile(int px, int pz, float y) { float x = px * ModelMap.PageSize + 10, z = pz * ModelMap.PageSize + 10; m.AddPart(new float[] { x, y, z, x, y, z + 20, x + 20, y, z }, 3, new[] { 0, 1, 2 }, 3, 0f); }
+            Tile(0, 0, 0); Tile(0, 4, 0); Tile(0, 4 + 100, 0); Tile(3, 0, 0); Tile(1, 4, -200); Tile(0, -4, 0); Tile(1, -4, 90);
+            m.Finish();
+            var tilt = ModelMap.View.Tilted(100, 49.4f, 1.2f); var flat = ModelMap.View.Tilted(100, 90, 1.2f);
+            bool Seen(int px, int pz, ModelMap.View v) => m.PageInView(px, pz, 0, 0, 0, v, 40, 0);
+            Check(Seen(0, 0, tilt) && Seen(0, 0, flat), "own page in view");
+            Check(!Seen(0, 4, tilt) && Seen(1, 4, tilt), "far north only when deep");
+            Check(!Seen(0, 4, flat) && !Seen(1, 4, flat), "straight down depth does not matter");
+            Check(!Seen(3, 0, tilt), "beside the picture left out");
+            Check(!Seen(0, -4, tilt) && !Seen(1, -4, flat), "far south left out");
+            Check(Seen(1, -4, tilt), "high ground just south in view");
+            Check(!Seen(0, 104, tilt), "beyond the reach left out");
+            float south = ModelMap.DrawBelow(tilt, -2, 0, 0), north = ModelMap.DrawBelow(tilt, 4, 0, 0);
+            Check(south < north && south > 0 && float.IsInfinity(ModelMap.DrawBelow(flat, 0, 0, 0)), "depth limit " + south + " " + north);
+            // Ground at the limit lies on the lower edge of the picture.
+            float deep = -(north - ModelMap.SlabHeight);
+            Check(Math.Abs(deep * 1.2f * tilt.Cos + 5 * ModelMap.PageSize * tilt.Sin + 100) < 0.1f, "depth limit is the lower edge");
+            var runs = new List<(int Start, int Count, int Band)>();
+            ModelMap.Runs(new[] { -200, 0 }, new[] { false, false }, new[] { 0, 5 }, 9, 0, 12, runs, 40, null, null, 150 * ModelMap.SlabHeight);
+            Check(runs.Count == 1 && runs[0].Start == 15 && runs[0].Count == 12, "deep slab not drawn");
+        }
+        // A cut roof stays behind everything, at its height (all stages since
+        // v0.7.193), unless that is switched off.
         foreach (bool high in new[] { false, true })
         {
-            var cave = new ModelMap(0f, 0f) { HighCaps = high };
+            ModelMap.BackRoofs = high; var cave = new ModelMap(0f, 0f);
             cave.AddPart(new float[] { 0, 0, 0, 0, 0, 20, 20, 0, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
             cave.AddPart(new float[] { 0, 15, 0, 0, 15, 20, 20, 15, 0 }, 3, new[] { 0, 2, 1 }, 3, 0f);
             cave.AddPart(new float[] { 0, 16, 0, 0, 16, 20, 20, 16, 0 }, 3, new[] { 0, 1, 2 }, 3, 0f);
@@ -759,6 +855,7 @@ static class Program
             ModelMap.PlaceCap(cp.Vertices, at, 16, -200, 40, o9);
             Check(o9[3] == o9[0] && o9[6] == o9[0], "backing far overhead left out");
         }
+        ModelMap.BackRoofs = true;
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
         return failed == 0 ? 0 : 1;
     }

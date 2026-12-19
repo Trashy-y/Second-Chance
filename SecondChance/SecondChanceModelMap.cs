@@ -40,7 +40,8 @@ namespace SecondChance
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0], SlabPit = new bool[0], SlabCap = new bool[0];
-            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, AppliedFlat = float.NaN;
+            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, RawMinY, AppliedFlat = float.NaN, AppliedBelow;
+            public int Pz;
             public bool HasPits;
             // Pits and caps live in a child mesh pushed away from the camera
             // each frame (v0.7.188): baked into the page, every small turn of
@@ -200,7 +201,17 @@ namespace SecondChance
             if (float.IsNaN(_modelLevel) || d > LevelFall || (grounded && d > LevelHold)) _modelLevel = Mathf.Round(footY * 2f) / 2f;
             return _modelLevel;
         }
-        private void UpdateModelMap(Vector3 foot, float radius, bool grounded = true)
+        // The map camera as ModelMap.View; spare metres around it, so pages
+        // are ready before they come into the picture.
+        private const float ViewSpare = 24f;
+        private ModelMap.View _modelView;
+        private float _modelFootZ;
+        private ModelMap.View ModelView(float vertical)
+        {
+            var forward = _minimapCamera.transform.forward;
+            return new ModelMap.View { Half = _minimapCamera.orthographicSize / MinimapWorldScale, Sin = -forward.y, Cos = Mathf.Sqrt(Mathf.Max(0f, 1f - forward.y * forward.y)), Vertical = vertical / MinimapWorldScale };
+        }
+        private void UpdateModelMap(Vector3 foot, bool grounded = true)
         {
             var player = new Vector3(foot.x, ModelLevel(foot.y, grounded), foot.z);
             if (!_modelMapRoot)
@@ -212,6 +223,8 @@ namespace SecondChance
             float vertical = _minimapHolographicStyle ? MapElevation.VerticalScale : MinimapVerticalScale;
             var scale = new Vector3(MinimapWorldScale, vertical, MinimapWorldScale);
             if (_modelMapRoot.transform.localScale != scale) { _modelMapRoot.transform.localScale = scale; _minimapSceneVersion++; }
+            _modelView = ModelView(vertical); _modelFootZ = player.z;
+            const float radius = ModelMap.ViewReach;
             bool discovered = _nativeTerrainContours.UpdateDiscovery(player, _minimapRevealRadius.Value, null);
             _modelWatch.Restart();
             float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
@@ -225,16 +238,13 @@ namespace SecondChance
             {
                 _modelNextScan = Time.time + 0.2f;
                 _modelWanted.Clear();
-                float reach = radius + ModelMap.PageSize;
                 int px0 = Mathf.FloorToInt((player.x - radius) / ModelMap.PageSize), px1 = Mathf.FloorToInt((player.x + radius) / ModelMap.PageSize);
                 int pz0 = Mathf.FloorToInt((player.z - radius) / ModelMap.PageSize), pz1 = Mathf.FloorToInt((player.z + radius) / ModelMap.PageSize);
                 for (int px = px0; px <= px1; px++)
                     for (int pz = pz0; pz <= pz1; pz++)
                     {
                         if (!_modelMap.HasPage(px, pz)) continue;
-                        float dx = Mathf.Max(0f, Mathf.Max(px * ModelMap.PageSize - player.x, player.x - (px + 1) * ModelMap.PageSize));
-                        float dz = Mathf.Max(0f, Mathf.Max(pz * ModelMap.PageSize - player.z, player.z - (pz + 1) * ModelMap.PageSize));
-                        if (dx * dx + dz * dz > radius * radius) continue;
+                        if (!_modelMap.PageInView(px, pz, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare)) continue;
                         long mask = KnownMask(px, pz);
                         if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask && _modelJob.Top == _modelTop) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
@@ -249,8 +259,8 @@ namespace SecondChance
                 foreach (var pair in _modelPages)
                 {
                     float d = Mathf.Sqrt(PageDistance(pair.Key, player));
-                    if (d > reach + 200f) _modelGone.Add(pair.Key);
-                    else if (d > reach && pair.Value.Object.activeSelf) { pair.Value.Object.SetActive(false); _minimapSceneVersion++; }
+                    if (d > radius + ModelMap.PageSize + 200f) _modelGone.Add(pair.Key);
+                    else if (pair.Value.Object.activeSelf && !_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare * 2f)) { pair.Value.Object.SetActive(false); _minimapSceneVersion++; }
                 }
                 foreach (var key in _modelGone) { DestroyModelPage(_modelPages[key]); _modelPages.Remove(key); }
             }
@@ -267,10 +277,11 @@ namespace SecondChance
             // Height colours and the cut follow the survivor without rebuilding.
             float y = player.y;
             foreach (var page in _modelPages.Values)
-                if (page.Object.activeSelf && (page.AppliedY != y || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
+                if (page.Object.activeSelf && (page.AppliedY != y || Mathf.Abs(DrawBelow(page, player.z) - page.AppliedBelow) > ViewSpare * 0.75f && page.RawMinY < y - Mathf.Min(page.AppliedBelow, DrawBelow(page, player.z)) || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
         }
+        private float DrawBelow(ModelMapPage page, float z) => Mathf.Min(1e6f, ModelMap.DrawBelow(_modelView, page.Pz, z, ViewSpare * 2f));
         // Map icons sit where their ground is drawn: ground more than
         // ModelFlattenAbove over the survivor is pressed onto the plateau
         // (ModelMap.Flatten), so an icon up there is pressed with it instead
@@ -398,7 +409,7 @@ namespace SecondChance
                 page.Fill.shadowCastingMode = ShadowCastingMode.Off; page.Fill.receiveShadows = false;
                 _modelPages.Add((job.Px, job.Pz), page);
             }
-            page.Mask = job.Known; page.Triangles = data.TriangleCount; page.BuiltTop = job.Top; page.RawMaxY = data.TriangleCount > 0 ? data.MaxY : float.NegativeInfinity;
+            page.Mask = job.Known; page.Triangles = data.TriangleCount; page.BuiltTop = job.Top; page.RawMaxY = data.TriangleCount > 0 ? data.MaxY : float.NegativeInfinity; page.RawMinY = data.MinY; page.Pz = job.Pz;
             page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray(); page.SlabPit = data.SlabPit.ToArray(); page.SlabCap = data.SlabCap.ToArray(); page.HasPits = data.PitTriangles > 0;
             int n = data.TriangleCount * 3;
             _modelPagesBuilt++; _minimapSceneVersion++;
@@ -454,8 +465,9 @@ namespace SecondChance
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
+            page.AppliedBelow = DrawBelow(page, _modelFootZ);
             page.AppliedY = playerY; page.AppliedCut = cut;
-            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap);
+            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap, page.AppliedBelow);
             // Ground runs go to the page mesh, pit/cap runs (the tail from
             // PitStart) to the pit mesh, a run across the split cut in two.
             int split = page.PitStart * 3;

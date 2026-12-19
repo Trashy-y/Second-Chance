@@ -1,0 +1,43 @@
+# v0.7.193: pages chosen by the tilted view; spots where the old 145m circle left half the picture empty.
+window 1280 720
+mute
+start
+god
+trystage voidraid
+wait 4
+tp -10.55 216.96 -437.19
+wait 3
+expanded 0
+flat 0
+capture voidraid-tilted
+console sc_map_model
+trystage helminthroost
+wait 4
+tp -726.47 12.05 294.67
+wait 3
+capture helminthroost-tilted
+console sc_map_model
+trystage solutionalhaunt
+wait 4
+tp 124.28 26.04 -51.53
+wait 3
+capture solutionalhaunt-tilted
+console sc_map_model
+trystage rootjungle
+wait 5
+tp -252.50 36.27 141.03
+wait 3
+capture rootjungle-tilted
+console sc_map_model
+expanded 1
+wait 3
+capture rootjungle-expanded
+console sc_map_model
+expanded 0
+trystage golemplains
+wait 4
+tp 3.19 -151.09 20.65
+wait 3
+capture golemplains-tilted
+console sc_map_model
+quit
