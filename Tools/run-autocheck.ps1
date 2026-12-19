@@ -18,6 +18,11 @@ $cfg = Join-Path $profile 'config\com.secondchance.ror2.cfg'
 $screenKey = 'HKCU\Software\Hopoo Games, LLC\Risk of Rain 2'
 
 if (Get-Process -Name 'Risk of Rain 2' -ErrorAction SilentlyContinue) { throw 'GAME RUNNING' }
+# The game needs about 4 GB of graphics memory. With another program holding
+# the card (2026-12-18: a local AI model server, 8.5 of 10 GB) the driver
+# reset itself, which hits that program too, and no profile ever signed in.
+$gpuFree = try { [int](& nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>$null | Select-Object -First 1) } catch { 0 }
+if ($gpuFree -gt 0 -and $gpuFree -lt 4000) { throw "GRAPHICS CARD BUSY: only $gpuFree MB free; not starting the game" }
 $Out = [IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force $Out | Out-Null
 
