@@ -1,0 +1,257 @@
+# v0.7.194: every stage in game, three spots each (batch 2 of 3). Compare with ModelScanTests --audit at the logged positions.
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage artifactworld
+wait 3
+tp 91.44 -12.29 -52.18
+wait 3
+capture artifactworld-0
+console sc_map_model
+tp 103.03 9.16 115.80
+wait 3
+capture artifactworld-1
+console sc_map_model
+tp -39.00 -15.30 12.00
+wait 3
+capture artifactworld-2
+console sc_map_model
+trystage artifactworld03
+wait 3
+tp -35.11 23.78 11.96
+wait 3
+capture artifactworld03-0
+console sc_map_model
+tp 248.73 42.43 106.88
+wait 3
+capture artifactworld03-1
+console sc_map_model
+tp -242.49 52.14 -32.14
+wait 3
+capture artifactworld03-2
+console sc_map_model
+trystage blackbeach2
+wait 3
+tp 159.54 2.37 107.30
+wait 3
+capture blackbeach2-0
+console sc_map_model
+tp -125.65 -3.48 14.35
+wait 3
+capture blackbeach2-1
+console sc_map_model
+tp 180.84 7.74 406.34
+wait 3
+capture blackbeach2-2
+console sc_map_model
+trystage conduitcanyon
+wait 3
+tp -365.59 46.96 -283.98
+wait 3
+capture conduitcanyon-0
+console sc_map_model
+tp -186.69 34.52 -43.32
+wait 3
+capture conduitcanyon-1
+console sc_map_model
+tp -567.47 13.25 -63.45
+wait 3
+capture conduitcanyon-2
+console sc_map_model
+trystage frozenwall
+wait 3
+tp -205.32 13.30 -71.42
+wait 3
+capture frozenwall-0
+console sc_map_model
+tp 54.53 27.50 78.41
+wait 3
+capture frozenwall-1
+console sc_map_model
+tp -257.18 -4.06 223.73
+wait 3
+capture frozenwall-2
+console sc_map_model
+trystage golemplains
+wait 3
+tp 124.45 -132.06 -253.75
+wait 3
+capture golemplains-0
+console sc_map_model
+tp 3.19 -151.09 20.65
+wait 3
+capture golemplains-1
+console sc_map_model
+tp 372.45 -95.65 -85.17
+wait 3
+capture golemplains-2
+console sc_map_model
+trystage habitat
+wait 3
+tp -121.59 30.48 65.06
+wait 3
+capture habitat-0
+console sc_map_model
+tp -88.30 -9.75 363.19
+wait 3
+capture habitat-1
+console sc_map_model
+tp 82.73 55.24 -152.54
+wait 3
+capture habitat-2
+console sc_map_model
+trystage ironalluvium
+wait 3
+tp 166.41 121.64 117.00
+wait 3
+capture ironalluvium-0
+console sc_map_model
+tp -81.42 108.52 -51.71
+wait 3
+capture ironalluvium-1
+console sc_map_model
+tp -27.66 106.05 143.43
+wait 3
+capture ironalluvium-2
+console sc_map_model
+trystage itdampcave
+wait 3
+tp 27.61 -176.68 -145.23
+wait 3
+capture itdampcave-0
+console sc_map_model
+tp -139.31 -147.79 -348.61
+wait 3
+capture itdampcave-1
+console sc_map_model
+tp 96.22 -145.95 -372.51
+wait 3
+capture itdampcave-2
+console sc_map_model
+trystage itgoolake
+wait 3
+tp 149.42 -118.46 62.70
+wait 3
+capture itgoolake-0
+console sc_map_model
+tp 235.62 -100.00 -164.65
+wait 3
+capture itgoolake-1
+console sc_map_model
+tp -14.58 -114.08 -109.70
+wait 3
+capture itgoolake-2
+console sc_map_model
+trystage lakes
+wait 3
+tp -57.98 0.01 -135.77
+wait 3
+capture lakes-0
+console sc_map_model
+tp 59.52 13.55 140.22
+wait 3
+capture lakes-1
+console sc_map_model
+tp 184.30 -29.32 -312.62
+wait 3
+capture lakes-2
+console sc_map_model
+trystage limbo
+wait 3
+tp -113.97 -13.62 -220.74
+wait 3
+capture limbo-0
+console sc_map_model
+tp -45.23 3.62 47.52
+wait 3
+capture limbo-1
+console sc_map_model
+tp 63.45 8.56 -59.65
+wait 3
+capture limbo-2
+console sc_map_model
+trystage moon2
+wait 3
+tp 1108.13 -283.00 1183.37
+wait 3
+capture moon2-0
+console sc_map_model
+tp 850.19 -289.81 1329.97
+wait 3
+capture moon2-1
+console sc_map_model
+tp 1183.89 -289.81 897.43
+wait 3
+capture moon2-2
+console sc_map_model
+trystage repurposedcrater
+wait 3
+tp -138.98 38.91 -177.35
+wait 3
+capture repurposedcrater-0
+console sc_map_model
+tp -194.40 2.60 117.41
+wait 3
+capture repurposedcrater-1
+console sc_map_model
+tp 65.29 11.71 -21.43
+wait 3
+capture repurposedcrater-2
+console sc_map_model
+trystage shipgraveyard
+wait 3
+tp 98.85 71.99 -181.63
+wait 3
+capture shipgraveyard-0
+console sc_map_model
+tp 45.54 68.46 113.59
+wait 3
+capture shipgraveyard-1
+console sc_map_model
+tp 269.98 89.99 30.25
+wait 3
+capture shipgraveyard-2
+console sc_map_model
+trystage solusweb
+wait 3
+tp 304.90 -363.49 -293.80
+wait 3
+capture solusweb-0
+console sc_map_model
+tp 121.52 -357.17 -184.35
+wait 3
+capture solusweb-1
+console sc_map_model
+tp 259.56 -351.67 -157.93
+wait 3
+capture solusweb-2
+console sc_map_model
+trystage ultima
+wait 3
+tp 7.50 44.09 490.00
+wait 3
+capture ultima-0
+console sc_map_model
+tp 43.30 12.89 276.50
+wait 3
+capture ultima-1
+console sc_map_model
+tp -42.69 43.22 600.59
+wait 3
+capture ultima-2
+console sc_map_model
+trystage voidraid
+wait 3
+tp -10.55 216.96 -437.19
+wait 3
+capture voidraid-0
+console sc_map_model
+tp 7.68 177.95 -408.97
+wait 3
+capture voidraid-1
+console sc_map_model
+quit

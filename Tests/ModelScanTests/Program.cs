@@ -28,20 +28,26 @@ static class Program
         int[] bandRgb = { 0x0a1a5a, 0x10307a, 0x17459a, 0x1e5fb8, 0x2a7fd0, 0x3aa6e0, 0x40c8e8, 0x8a8a96, 0x9a9aa8, 0xb0b0bc, 0xc8c8d0, 0xe0e0e6, 0xffffff };
         var view = new ModelMap.View { Half = half, Sin = sin, Cos = cos, Vertical = vs };
         int p0x = (int)Math.Floor((px - half) / ModelMap.PageSize), p1x = (int)Math.Floor((px + half) / ModelMap.PageSize);
-        int p0z = (int)Math.Floor((pz - 300) / ModelMap.PageSize), p1z = (int)Math.Floor((pz + 300) / ModelMap.PageSize);
+        int p0z = (int)Math.Floor((pz - 300) / ModelMap.PageSize), p1z = (int)Math.Floor((pz + Math.Max(300, map.NorthReach(py, new ModelMap.View { Half = half, Sin = sin, Cos = cos, Vertical = vs }, 0))) / ModelMap.PageSize);
         for (int qx = p0x; qx <= p1x; qx++)
             for (int qz = p0z; qz <= p1z; qz++)
             {
                 if (pages == 1 && !map.PageInView(qx, qz, px, py, pz, view, flatAbove, 0)) continue;
-                if (pages != 1)
+                if (pages == 1)
+                {
+                    // The game also needs the ground discovered: 256m along the ground, or on the picture.
+                    float ex = Math.Max(0, Math.Max(qx * ModelMap.PageSize - px, px - (qx + 1) * ModelMap.PageSize)), ez = Math.Max(0, Math.Max(qz * ModelMap.PageSize - pz, pz - (qz + 1) * ModelMap.PageSize));
+                    if (ex * ex + ez * ez > 256f * 256f && (Environment.GetEnvironmentVariable("MAPDBG_GROUNDREVEAL") != null || !map.RevealedInView(qx, qz, px, py, pz, view, 256))) continue;
+                }
+                if (pages == 0)
                 {
                     float ex = Math.Max(0, Math.Max(qx * ModelMap.PageSize - px, px - (qx + 1) * ModelMap.PageSize)), ez = Math.Max(0, Math.Max(qz * ModelMap.PageSize - pz, pz - (qz + 1) * ModelMap.PageSize));
-                    float far = pages == 0 ? 145 : ModelMap.ViewReach; if (ex * ex + ez * ez > far * far) continue;
+                    if (ex * ex + ez * ez > 145 * 145) continue;
                 }
                 map.BuildPage(qx, qz, null, page); PagesDrawn++;
                 var v = page.Vertices; var nrm = page.Normals;
                 var runs = new List<(int Start, int Count, int Band)>();
-                ModelMap.Runs(page, py, cut, runs, flatAbove, pages == 1 ? ModelMap.DrawBelow(view, qz, pz, 0) : float.PositiveInfinity); foreach (var q in runs) TrisDrawn += q.Count / 3;
+                ModelMap.Runs(page, py, cut, runs, flatAbove, pages == 1 ? ModelMap.DrawBelow(view, qz, pz, 0) : float.PositiveInfinity, pages == 1 ? ModelMap.DrawAbove(view, qz, pz, 0) : float.PositiveInfinity); foreach (var q in runs) TrisDrawn += q.Count / 3;
                 foreach (var run in runs)
                 for (int t = run.Start / 3; t < (run.Start + run.Count) / 3; t++)
                 {
@@ -54,9 +60,10 @@ static class Program
                         if (Math.Min(v[o], Math.Min(v[o + 3], v[o + 6])) <= wx0 && Math.Max(v[o], Math.Max(v[o + 3], v[o + 6])) >= wx0 && Math.Min(v[o + 2], Math.Min(v[o + 5], v[o + 8])) <= wz0 && Math.Max(v[o + 2], Math.Max(v[o + 5], v[o + 8])) >= wz0)
                             Console.WriteLine("near tri y " + v[o + 1].ToString("F1") + " ny " + ny.ToString("F2") + " band " + run.Band + " page " + qx + "," + qz);
                     }
+                    bool behind = false;
                     if (t >= page.TriangleCount - page.CapTriangles) ModelMap.PlaceCap(v, o, page.CapTop[t - (page.TriangleCount - page.CapTriangles)], py, flatAbove, buf);
                     else if (t >= page.TriangleCount - page.PitTriangles) ModelMap.PressPit(v, o, py - ModelMap.PitBelow, buf);
-                    else if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, Environment.GetEnvironmentVariable("MAPDBG_NODROP") != null ? float.PositiveInfinity : py + ModelMap.DropAboveFlatten * flatAbove, out _, out _, out _)) ModelMap.PlateauNormal(ref nx, ref ny, ref nz);
+                    else if (flatten && ModelMap.Flatten(v, o, py + flatAbove, buf, out _, out _, out _)) { ModelMap.PlateauNormal(ref nx, ref ny, ref nz); behind = ModelMap.Overhead(v, o, py + ModelMap.DropAboveFlatten * flatAbove); }
                     int band = Math.Clamp(run.Band, 0, bandRgb.Length - 1);
                     float facing = ny * sin - nz * cos;
                     if (facing < 0 && Environment.GetEnvironmentVariable("MAPDBG_BACK") == null) continue; // culled in game
@@ -68,7 +75,7 @@ static class Program
                         sxs[k] = (buf[k * 3] - px + half) * scale;
                         sys[k] = (half - (wy * cos + wz * sin)) * scale;
                         dep[k] = wy * sin - wz * cos; // larger = nearer the camera
-                        if (t >= page.TriangleCount - page.PitTriangles) dep[k] -= 10000f; // pits sit behind everything (game: ModelPitShift)
+                        if (t >= page.TriangleCount - page.PitTriangles) dep[k] -= 10000f; else if (behind) dep[k] -= 15000f; // pits sit behind everything (game: ModelPitShift)
                     }
                     float ax = sxs[0], az = sys[0], bx = sxs[1], bz = sys[1], cx = sxs[2], cz = sys[2];
                     int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(N - 1, (int)Math.Ceiling(Math.Max(ax, Math.Max(bx, cx))));
@@ -745,7 +752,7 @@ static class Program
             Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[4] == 20 && flat9[8] == 10, "a wall above the plateau is pressed onto it");
             var mesa = new List<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
-            Check(ModelMap.Flatten(mesa, 0, 20f, flat9, 25f, out _, out _, out _) && flat9[3] == flat9[0] && flat9[6] == flat9[0], "a level far overhead is left out");
+            Check(ModelMap.Overhead(mesa, 0, 25f) && !ModelMap.Overhead(mesa, 0, 35f), "a level far overhead goes behind the map");
             ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
         }
@@ -825,13 +832,20 @@ static class Program
             Check(!Seen(3, 0, tilt), "beside the picture left out");
             Check(!Seen(0, -4, tilt) && !Seen(1, -4, flat), "far south left out");
             Check(Seen(1, -4, tilt), "high ground just south in view");
-            Check(!Seen(0, 104, tilt), "beyond the reach left out");
+            Check(!Seen(0, 104, tilt), "level ground far north left out");
+            Check(m.RevealedInView(1, 7, 0, 200, 0, tilt, 256) == false && m.LowestGround == -200, "nothing there, lowest ground");
+            Check(m.RevealedInView(1, 4, 0, 0, 0, tilt, 64) && !m.RevealedInView(0, 4, 0, 0, 0, tilt, 64), "reveal radius measured on the picture for deep ground");
+            Check(m.NorthReach(0, tilt, 0) > 300 && m.NorthReach(0, flat, 0) <= 100.1f, "deep maps reach farther north");
             float south = ModelMap.DrawBelow(tilt, -2, 0, 0), north = ModelMap.DrawBelow(tilt, 4, 0, 0);
             Check(south < north && south > 0 && float.IsInfinity(ModelMap.DrawBelow(flat, 0, 0, 0)), "depth limit " + south + " " + north);
             // Ground at the limit lies on the lower edge of the picture.
             float deep = -(north - ModelMap.SlabHeight);
             Check(Math.Abs(deep * 1.2f * tilt.Cos + 5 * ModelMap.PageSize * tilt.Sin + 100) < 0.1f, "depth limit is the lower edge");
+            float over = ModelMap.DrawAbove(tilt, 4, 0, 0) - ModelMap.SlabHeight;
+            Check(Math.Abs(over * 1.2f * tilt.Cos + 4 * ModelMap.PageSize * tilt.Sin - 100) < 0.1f && float.IsInfinity(ModelMap.DrawAbove(flat, 4, 0, 0)), "height limit is the upper edge");
             var runs = new List<(int Start, int Count, int Band)>();
+            ModelMap.Runs(new[] { 0, 30 }, new[] { false, false }, new[] { 0, 5 }, 9, 0, 12, runs, 40, null, null, 1e6f, 10 * ModelMap.SlabHeight);
+            Check(runs.Count == 1 && runs[0].Start == 0 && runs[0].Count == 15, "slab over the picture not drawn");
             ModelMap.Runs(new[] { -200, 0 }, new[] { false, false }, new[] { 0, 5 }, 9, 0, 12, runs, 40, null, null, 150 * ModelMap.SlabHeight);
             Check(runs.Count == 1 && runs[0].Start == 15 && runs[0].Count == 12, "deep slab not drawn");
         }
@@ -853,7 +867,7 @@ static class Program
             ModelMap.PlaceCap(cp.Vertices, at, 16, 0, 10, o9);
             Check(o9[1] == 10, "backing pressed onto the plateau " + o9[1]);
             ModelMap.PlaceCap(cp.Vertices, at, 16, -200, 40, o9);
-            Check(o9[3] == o9[0] && o9[6] == o9[0], "backing far overhead left out");
+            Check(o9[1] == -160 && o9[4] == -160 && (o9[3] != o9[0] || o9[6] != o9[0]), "backing far overhead kept on the plateau");
         }
         ModelMap.BackRoofs = true;
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");

@@ -40,7 +40,7 @@ namespace SecondChance
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0], SlabPit = new bool[0], SlabCap = new bool[0];
-            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, RawMinY, AppliedFlat = float.NaN, AppliedBelow;
+            public float AppliedY = float.NaN, AppliedCut = float.NaN, BuiltTop = float.NaN, RawMaxY, RawMinY, AppliedFlat = float.NaN, AppliedBelow, AppliedAbove; public bool AnyBehind;
             public int Pz;
             public bool HasPits;
             // Pits and caps live in a child mesh pushed away from the camera
@@ -63,7 +63,7 @@ namespace SecondChance
         };
         private sealed class ModelPageJob
         {
-            public ModelMap Map; public int Px, Pz; public long Known; public float Top, Drop; public Task Task;
+            public ModelMap Map; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
         }
         private ModelPageJob _modelJob;
@@ -166,7 +166,7 @@ namespace SecondChance
                 Logger.LogWarning("[MINIMAP] Stage model " + _modelMapStatus);
                 return;
             }
-            _modelMap = task.Result; _modelMapScene = scene;
+            _modelMap = task.Result; _modelMapScene = scene; _modelRevealed.Clear();
             _modelMapStatus = scene + ": " + _modelMap.SourceTriangles + " model triangles -> " + _modelMap.Triangles + " map triangles, " + _modelMap.PageCount + " pages" + (_modelMap.FromCache ? " (cached)" : "") + ", ready in " +
                 _modelMapLoadWatch.Elapsed.TotalSeconds.ToString("F2") + "s";
             Logger.LogInfo("[MINIMAP] Stage model " + _modelMapStatus);
@@ -239,7 +239,7 @@ namespace SecondChance
             var scale = new Vector3(MinimapWorldScale, vertical, MinimapWorldScale);
             if (_modelMapRoot.transform.localScale != scale) { _modelMapRoot.transform.localScale = scale; _minimapSceneVersion++; }
             _modelView = ModelView(vertical); _modelFootZ = player.z;
-            const float radius = ModelMap.ViewReach;
+            float radius = _modelView.Half + ViewSpare, north = _modelMap.NorthReach(player.y, _modelView, ViewSpare), south = (radius + ModelFlattenAbove * _modelView.Vertical * _modelView.Cos) / _modelView.Sin;
             bool discovered = _nativeTerrainContours.UpdateDiscovery(player, _minimapRevealRadius.Value, null);
             _modelWatch.Restart();
             float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
@@ -254,12 +254,13 @@ namespace SecondChance
                 _modelNextScan = Time.time + 0.2f;
                 _modelWanted.Clear();
                 int px0 = Mathf.FloorToInt((player.x - radius) / ModelMap.PageSize), px1 = Mathf.FloorToInt((player.x + radius) / ModelMap.PageSize);
-                int pz0 = Mathf.FloorToInt((player.z - radius) / ModelMap.PageSize), pz1 = Mathf.FloorToInt((player.z + radius) / ModelMap.PageSize);
+                int pz0 = Mathf.FloorToInt((player.z - south) / ModelMap.PageSize), pz1 = Mathf.FloorToInt((player.z + north) / ModelMap.PageSize);
                 for (int px = px0; px <= px1; px++)
                     for (int pz = pz0; pz <= pz1; pz++)
                     {
                         if (!_modelMap.HasPage(px, pz)) continue;
                         if (!_modelMap.PageInView(px, pz, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare)) continue;
+                        if (!_modelRevealed.Contains((px, pz)) && _modelMap.RevealedInView(px, pz, player.x, player.y, player.z, _modelView, _minimapRevealRadius.Value)) _modelRevealed.Add((px, pz));
                         long mask = KnownMask(px, pz);
                         if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask && _modelJob.Top == _modelTop) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
@@ -273,8 +274,7 @@ namespace SecondChance
                 _modelGone.Clear();
                 foreach (var pair in _modelPages)
                 {
-                    float d = Mathf.Sqrt(PageDistance(pair.Key, player));
-                    if (d > radius + ModelMap.PageSize + 200f) _modelGone.Add(pair.Key);
+                    if (!_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, 300f)) _modelGone.Add(pair.Key);
                     else if (pair.Value.Object.activeSelf && !_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare * 2f)) { pair.Value.Object.SetActive(false); _minimapSceneVersion++; }
                 }
                 foreach (var key in _modelGone) { DestroyModelPage(_modelPages[key]); _modelPages.Remove(key); }
@@ -292,10 +292,11 @@ namespace SecondChance
             // Height colours and the cut follow the survivor without rebuilding.
             float y = player.y;
             foreach (var page in _modelPages.Values)
-                if (page.Object.activeSelf && (page.AppliedY != y || Mathf.Abs(DrawBelow(page, player.z) - page.AppliedBelow) > ViewSpare * 0.75f && page.RawMinY < y - Mathf.Min(page.AppliedBelow, DrawBelow(page, player.z)) || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
+                if (page.Object.activeSelf && (page.AppliedY != y || Mathf.Abs(DrawBelow(page, player.z) - page.AppliedBelow) > ViewSpare * 0.75f && page.RawMinY < y - Mathf.Min(page.AppliedBelow, DrawBelow(page, player.z)) || Mathf.Abs(DrawAbove(page, player.z) - page.AppliedAbove) > ViewSpare * 0.75f && page.RawMaxY > y + Mathf.Min(page.AppliedAbove, DrawAbove(page, player.z)) || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
         }
+        private float DrawAbove(ModelMapPage page, float z) => Mathf.Min(1e6f, ModelMap.DrawAbove(_modelView, page.Pz, z, ViewSpare * 2f));
         private float DrawBelow(ModelMapPage page, float z) => Mathf.Min(1e6f, ModelMap.DrawBelow(_modelView, page.Pz, z, ViewSpare * 2f));
         // Map icons sit where their ground is drawn: ground more than
         // ModelFlattenAbove over the survivor is pressed onto the plateau
@@ -313,8 +314,10 @@ namespace SecondChance
         }
         // Discovered cells of a page and the ring of cells around it
         // (ModelMap.RingBit); the ring decides where the fog edge is cut at 45 degrees.
+        private readonly HashSet<(int, int)> _modelRevealed = new HashSet<(int, int)>(); // stays revealed, like the cells
         private long KnownMask(int px, int pz)
         {
+            if (_modelRevealed.Contains((px, pz))) return -1L; // every cell and the ring
             long mask = 0;
             int baseX = px * ModelMap.PageCells, baseZ = pz * ModelMap.PageCells;
             for (int z = -1; z <= ModelMap.PageCells; z++)
@@ -341,11 +344,15 @@ namespace SecondChance
             var shift = ModelPitShift();
             if (!force && shift == _modelPitShiftApplied) return;
             _modelPitShiftApplied = shift; _minimapSceneVersion++;
-            foreach (var page in _modelPages.Values) if (page.PitObject) page.PitObject.transform.localPosition = shift;
+            foreach (var page in _modelPages.Values) 
+            {
+                if (page.PitObject) page.PitObject.transform.localPosition = shift;
+                if (page.AnyBehind) page.BuiltTop = float.NaN; // rebuilt for the new view angle
+            }
         }
         private void StartModelPage(int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Vertices = _modelVertexPool };
+            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Behind = ModelPitShift() * 1.5f, Vertices = _modelVertexPool };
             var data = _modelPageScratch;
             job.Task = Task.Run(() =>
             {
@@ -369,15 +376,18 @@ namespace SecondChance
                         for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = Vector3.up };
                         continue;
                     }
-                    if (ModelMap.Flatten(v, o, job.Top, flat, job.Drop, out float fx, out float fy, out float fz))
+                    if (ModelMap.Flatten(v, o, job.Top, flat, out float fx, out float fy, out float fz))
                     {
+                        // Far overhead: behind the map and its pits.
+                        var behind = Vector3.zero;
+                        if (ModelMap.Overhead(v, o, job.Drop)) { behind = job.Behind; job.AnyBehind = true; }
                         // The original normal, softened (ModelMap.PlateauNormal):
                         // the plateau still hints at the ground pressed into it.
                         for (int k = 0; k < 3; k++)
                         {
                             float sx = nr[o + k * 3], sy = nr[o + k * 3 + 1], sz = nr[o + k * 3 + 2];
                             ModelMap.PlateauNormal(ref sx, ref sy, ref sz);
-                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = new Vector3(sx, sy, sz) };
+                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]) + behind, Normal = new Vector3(sx, sy, sz) };
                         }
                     }
                     else
@@ -436,6 +446,8 @@ namespace SecondChance
             page.PitStart = data.TriangleCount - data.PitTriangles;
             int m = page.PitStart * 3;
             Upload(page.Mesh, job.Vertices, 0, m, job.Top, data);
+            page.AnyBehind = job.AnyBehind;
+            if (job.AnyBehind) { var b = page.Mesh.bounds; b.Encapsulate(b.min + job.Behind); b.Encapsulate(b.max + job.Behind); page.Mesh.bounds = b; }
             if (page.HasPits)
             {
                 if (!page.PitObject)
@@ -480,9 +492,9 @@ namespace SecondChance
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
         private void ApplyModelRuns(ModelMapPage page, float playerY, float cut)
         {
-            page.AppliedBelow = DrawBelow(page, _modelFootZ);
+            page.AppliedBelow = DrawBelow(page, _modelFootZ); page.AppliedAbove = DrawAbove(page, _modelFootZ);
             page.AppliedY = playerY; page.AppliedCut = cut;
-            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap, page.AppliedBelow);
+            ModelMap.Runs(page.SlabValue, page.SlabRoof, page.SlabFirst, page.Triangles, playerY, cut, _modelRuns, page.AppliedFlat = ModelFlattenAbove, page.SlabPit, page.SlabCap, page.AppliedBelow, page.AppliedAbove);
             // Ground runs go to the page mesh, pit/cap runs (the tail from
             // PitStart) to the pit mesh, a run across the split cut in two.
             int split = page.PitStart * 3;

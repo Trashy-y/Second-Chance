@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.194";
+        public const string PluginVersion = "0.7.195";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1919,6 +1919,9 @@ namespace SecondChance
             _minimapCamera.backgroundColor = new Color(0.045f, 0.05f, 0.055f, 0.92f);
             _minimapCamera.nearClipPlane = 0.1f;
             _minimapCamera.farClipPlane = 200f;
+            // The stage's baked occluders do not apply to the miniature: with them
+            // whole pages next to the survivor went missing on Distant Roost (v0.7.195).
+            _minimapCamera.useOcclusionCulling = false;
             _minimapCamera.allowHDR = false;
             _minimapCamera.allowMSAA = true;
 

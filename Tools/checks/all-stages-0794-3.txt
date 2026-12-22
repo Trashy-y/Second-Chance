@@ -1,0 +1,261 @@
+# v0.7.194: every stage in game, three spots each (batch 3 of 3). Compare with ModelScanTests --audit at the logged positions.
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage artifactworld01
+wait 3
+tp -20.00 0.01 -36.50
+wait 3
+capture artifactworld01-0
+console sc_map_model
+tp 189.00 2.10 -8.68
+wait 3
+capture artifactworld01-1
+console sc_map_model
+tp 64.35 -19.36 126.42
+wait 3
+capture artifactworld01-2
+console sc_map_model
+trystage bazaar
+wait 3
+tp 5.74 -6.67 1.84
+wait 3
+capture bazaar-0
+console sc_map_model
+tp -181.05 7.34 -60.53
+wait 3
+capture bazaar-1
+console sc_map_model
+tp -61.64 -28.55 -101.62
+wait 3
+capture bazaar-2
+console sc_map_model
+trystage champrush
+wait 3
+tp 130.01 -230.00 736.39
+wait 3
+capture champrush-0
+console sc_map_model
+tp -111.73 -190.90 573.40
+wait 3
+capture champrush-1
+console sc_map_model
+tp 214.13 -218.23 485.03
+wait 3
+capture champrush-2
+console sc_map_model
+trystage dampcavesimple
+wait 3
+tp 127.61 -173.10 -2.18
+wait 3
+capture dampcavesimple-0
+console sc_map_model
+tp 32.78 -178.49 -286.79
+wait 3
+capture dampcavesimple-1
+console sc_map_model
+tp -162.63 -156.69 52.85
+wait 3
+capture dampcavesimple-2
+console sc_map_model
+trystage fungal
+wait 3
+tp -75.47 33.30 -90.86
+wait 3
+capture fungal-0
+console sc_map_model
+tp 116.44 22.37 139.71
+wait 3
+capture fungal-1
+console sc_map_model
+tp 219.25 30.83 -144.64
+wait 3
+capture fungal-2
+console sc_map_model
+trystage golemplains2
+wait 3
+tp -172.80 39.92 -35.35
+wait 3
+capture golemplains2-0
+console sc_map_model
+tp 121.27 6.88 -94.36
+wait 3
+capture golemplains2-1
+console sc_map_model
+tp -110.48 80.58 -324.58
+wait 3
+capture golemplains2-2
+console sc_map_model
+trystage habitatfall
+wait 3
+tp -90.57 26.61 1.08
+wait 3
+capture habitatfall-0
+console sc_map_model
+tp 173.05 10.07 -139.65
+wait 3
+capture habitatfall-1
+console sc_map_model
+tp 91.10 1.59 127.67
+wait 3
+capture habitatfall-2
+console sc_map_model
+trystage ironalluvium2
+wait 3
+tp 157.51 39.29 69.51
+wait 3
+capture ironalluvium2-0
+console sc_map_model
+tp -113.75 30.23 -58.51
+wait 3
+capture ironalluvium2-1
+console sc_map_model
+tp 211.57 22.29 362.73
+wait 3
+capture ironalluvium2-2
+console sc_map_model
+trystage itfrozenwall
+wait 3
+tp 30.90 1.38 -44.27
+wait 3
+capture itfrozenwall-0
+console sc_map_model
+tp 263.80 17.36 -46.16
+wait 3
+capture itfrozenwall-1
+console sc_map_model
+tp 83.19 -3.70 178.57
+wait 3
+capture itfrozenwall-2
+console sc_map_model
+trystage itmoon
+wait 3
+tp -1.10 4.13 6.50
+wait 3
+capture itmoon-0
+console sc_map_model
+tp 71.33 9.84 -186.07
+wait 3
+capture itmoon-1
+console sc_map_model
+tp -182.93 9.76 -81.94
+wait 3
+capture itmoon-2
+console sc_map_model
+trystage lakesnight
+wait 3
+tp -12.39 0.57 -135.19
+wait 3
+capture lakesnight-0
+console sc_map_model
+tp 129.47 26.98 129.03
+wait 3
+capture lakesnight-1
+console sc_map_model
+tp 259.56 4.96 -258.17
+wait 3
+capture lakesnight-2
+console sc_map_model
+trystage meridian
+wait 3
+tp -172.65 -188.06 321.16
+wait 3
+capture meridian-0
+console sc_map_model
+tp 57.00 -157.16 130.26
+wait 3
+capture meridian-1
+console sc_map_model
+tp -187.85 -185.29 51.67
+wait 3
+capture meridian-2
+console sc_map_model
+trystage mysteryspace
+wait 3
+tp 30.39 -2.82 4.85
+wait 3
+capture mysteryspace-0
+console sc_map_model
+tp 79.53 -47.81 172.64
+wait 3
+capture mysteryspace-1
+console sc_map_model
+tp 34.77 -13.99 94.94
+wait 3
+capture mysteryspace-2
+console sc_map_model
+trystage rootjungle
+wait 3
+tp -168.28 38.50 -77.36
+wait 7
+capture rootjungle-0
+console sc_map_model
+tp 131.38 16.65 -91.58
+wait 7
+capture rootjungle-1
+console sc_map_model
+tp 14.79 -6.18 134.03
+wait 7
+capture rootjungle-2
+console sc_map_model
+trystage skymeadow
+wait 3
+tp -78.50 102.68 -203.35
+wait 3
+capture skymeadow-0
+console sc_map_model
+tp 206.91 67.06 -295.54
+wait 3
+capture skymeadow-1
+console sc_map_model
+tp -193.52 73.33 73.57
+wait 3
+capture skymeadow-2
+console sc_map_model
+trystage solutionalhaunt
+wait 3
+tp 203.42 -10.72 126.63
+wait 3
+capture solutionalhaunt-0
+console sc_map_model
+tp 316.15 -8.11 -41.39
+wait 3
+capture solutionalhaunt-1
+console sc_map_model
+tp 26.95 25.17 214.10
+wait 3
+capture solutionalhaunt-2
+console sc_map_model
+trystage village
+wait 3
+tp -133.07 20.00 -225.73
+wait 3
+capture village-0
+console sc_map_model
+tp 96.13 -18.79 -32.17
+wait 3
+capture village-1
+console sc_map_model
+tp -362.32 49.95 -418.61
+wait 3
+capture village-2
+console sc_map_model
+trystage voidstage
+wait 3
+tp -135.53 14.14 -234.14
+wait 3
+capture voidstage-0
+console sc_map_model
+tp -185.99 39.34 61.58
+wait 3
+capture voidstage-1
+console sc_map_model
+tp 158.15 7.34 -172.93
+wait 3
+capture voidstage-2
+console sc_map_model
+quit

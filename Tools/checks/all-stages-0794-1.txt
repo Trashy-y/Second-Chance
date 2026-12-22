@@ -1,0 +1,275 @@
+# v0.7.194: every stage in game, three spots each (batch 1 of 3). Compare with ModelScanTests --audit at the logged positions.
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage ancientloft
+wait 3
+tp 189.22 19.30 28.40
+wait 3
+capture ancientloft-0
+console sc_map_model
+tp -13.04 60.16 249.95
+wait 3
+capture ancientloft-1
+console sc_map_model
+tp -71.82 50.01 -117.71
+wait 3
+capture ancientloft-2
+console sc_map_model
+trystage artifactworld02
+wait 3
+tp 25.58 42.61 3.39
+wait 3
+capture artifactworld02-0
+console sc_map_model
+tp -263.39 61.15 -7.17
+wait 3
+capture artifactworld02-1
+console sc_map_model
+tp 197.08 53.40 -102.12
+wait 3
+capture artifactworld02-2
+console sc_map_model
+trystage blackbeach
+wait 3
+tp -44.85 -195.18 -251.52
+wait 3
+capture blackbeach-0
+console sc_map_model
+tp 168.44 -228.83 -41.49
+wait 3
+capture blackbeach-1
+console sc_map_model
+tp -338.30 -200.54 -200.83
+wait 3
+capture blackbeach-2
+console sc_map_model
+trystage computationalexchange
+wait 3
+tp -0.38 -8.71 40.13
+wait 3
+capture computationalexchange-0
+console sc_map_model
+tp 46.83 33.19 -228.46
+wait 3
+capture computationalexchange-1
+console sc_map_model
+tp -66.94 -9.81 -109.60
+wait 3
+capture computationalexchange-2
+console sc_map_model
+trystage foggyswamp
+wait 3
+tp -3.37 -150.06 -262.77
+wait 3
+capture foggyswamp-0
+console sc_map_model
+tp 24.34 -149.88 35.89
+wait 3
+capture foggyswamp-1
+console sc_map_model
+tp 282.86 -158.54 -352.44
+wait 3
+capture foggyswamp-2
+console sc_map_model
+trystage goldshores
+wait 3
+tp -101.24 -7.83 -15.38
+wait 3
+capture goldshores-0
+console sc_map_model
+tp 112.17 -13.79 195.27
+wait 3
+capture goldshores-1
+console sc_map_model
+tp 163.60 -11.27 -75.76
+wait 3
+capture goldshores-2
+console sc_map_model
+trystage goolake
+wait 3
+tp 47.03 -106.14 -279.56
+wait 3
+capture goolake-0
+console sc_map_model
+tp 193.25 -118.65 -17.66
+wait 3
+capture goolake-1
+console sc_map_model
+tp -196.27 -67.66 -104.95
+wait 3
+capture goolake-2
+console sc_map_model
+trystage helminthroost
+wait 3
+tp -529.18 44.39 69.01
+wait 3
+capture helminthroost-0
+console sc_map_model
+tp -726.47 12.05 294.67
+wait 3
+capture helminthroost-1
+console sc_map_model
+tp -403.19 3.27 279.11
+wait 3
+capture helminthroost-2
+console sc_map_model
+trystage itancientloft
+wait 3
+tp 43.50 40.05 -69.52
+wait 3
+capture itancientloft-0
+console sc_map_model
+tp -121.38 55.12 -274.33
+wait 3
+capture itancientloft-1
+console sc_map_model
+tp 273.29 39.42 -91.18
+wait 3
+capture itancientloft-2
+console sc_map_model
+trystage itgolemplains
+wait 3
+tp 40.00 -157.17 -101.81
+wait 3
+capture itgolemplains-0
+console sc_map_model
+tp -107.15 -121.51 -305.75
+wait 3
+capture itgolemplains-1
+console sc_map_model
+tp 132.99 -154.85 -313.97
+wait 3
+capture itgolemplains-2
+console sc_map_model
+trystage itskymeadow
+wait 3
+tp -127.14 29.40 59.73
+wait 3
+capture itskymeadow-0
+console sc_map_model
+tp -17.23 51.54 277.41
+wait 3
+capture itskymeadow-1
+console sc_map_model
+tp -228.11 69.89 248.03
+wait 3
+capture itskymeadow-2
+console sc_map_model
+trystage lemuriantemple
+wait 3
+tp 45.35 -31.70 99.30
+wait 3
+capture lemuriantemple-0
+console sc_map_model
+tp -59.74 -7.24 -181.55
+wait 3
+capture lemuriantemple-1
+console sc_map_model
+tp 217.05 -55.64 -119.99
+wait 3
+capture lemuriantemple-2
+console sc_map_model
+trystage mire
+wait 3
+tp 156.26 -10.92 51.01
+wait 3
+capture mire-0
+console sc_map_model
+tp -138.72 31.55 105.63
+wait 3
+capture mire-1
+console sc_map_model
+tp 6.99 -11.03 -209.13
+wait 3
+capture mire-2
+console sc_map_model
+trystage nest
+wait 3
+tp -286.37 104.71 -4.58
+wait 3
+capture nest-0
+console sc_map_model
+tp 13.59 62.10 -8.52
+wait 3
+capture nest-1
+console sc_map_model
+tp -139.62 93.39 -193.19
+wait 3
+capture nest-2
+console sc_map_model
+trystage sanctum
+wait 3
+tp 135.11 90.02 90.28
+wait 3
+capture sanctum-0
+console sc_map_model
+tp -163.44 52.18 119.61
+wait 3
+capture sanctum-1
+console sc_map_model
+tp -5.68 46.48 -174.56
+wait 3
+capture sanctum-2
+console sc_map_model
+trystage snowyforest
+wait 3
+tp -15.30 20.80 204.41
+wait 3
+capture snowyforest-0
+console sc_map_model
+tp 52.59 16.42 -87.81
+wait 3
+capture snowyforest-1
+console sc_map_model
+tp 281.63 51.81 161.73
+wait 3
+capture snowyforest-2
+console sc_map_model
+trystage sulfurpools
+wait 3
+tp 96.59 4.33 42.36
+wait 3
+capture sulfurpools-0
+console sc_map_model
+tp -186.09 4.77 -58.04
+wait 3
+capture sulfurpools-1
+console sc_map_model
+tp 34.58 -14.71 -228.04
+wait 3
+capture sulfurpools-2
+console sc_map_model
+trystage villagenight
+wait 3
+tp 151.13 32.74 150.37
+wait 3
+capture villagenight-0
+console sc_map_model
+tp -137.02 18.97 233.85
+wait 3
+capture villagenight-1
+console sc_map_model
+tp 189.68 19.37 -147.07
+wait 3
+capture villagenight-2
+console sc_map_model
+trystage wispgraveyard
+wait 3
+tp 42.34 18.89 327.55
+wait 3
+capture wispgraveyard-0
+console sc_map_model
+tp 6.30 25.93 29.72
+wait 3
+capture wispgraveyard-1
+console sc_map_model
+tp -251.47 62.10 269.44
+wait 3
+capture wispgraveyard-2
+console sc_map_model
+quit
