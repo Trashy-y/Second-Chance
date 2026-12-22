@@ -205,6 +205,21 @@ namespace SecondChance
         // are ready before they come into the picture.
         private const float ViewSpare = 24f;
         private ModelMap.View _modelView;
+        internal int MapRedrawEvery = 1; private bool _modelHiddenForTest;
+        // Draw calls the model map makes: one per height band run, the crack
+        // fill repeats the page's, pits and caps their own.
+        private int ModelDrawCalls()
+        {
+            int n = 0;
+            foreach (var page in _modelPages.Values)
+            {
+                if (!page.Object || !page.Object.activeSelf) continue;
+                if (page.Renderer.enabled) n += page.Mesh.subMeshCount;
+                if (page.Fill.enabled) n += page.Mesh.subMeshCount;
+                if (page.PitRenderer && page.PitRenderer.enabled) n += page.PitMesh.subMeshCount;
+            }
+            return n;
+        }
         private float _modelFootZ;
         private ModelMap.View ModelView(float vertical)
         {
@@ -219,7 +234,7 @@ namespace SecondChance
                 _modelMapRoot = new GameObject("SecondChanceStageModelMap");
                 _modelMapRoot.transform.SetParent(_minimapPointsHolder, false);
             }
-            _modelMapRoot.SetActive(true);
+            _modelMapRoot.SetActive(!_modelHiddenForTest);
             float vertical = _minimapHolographicStyle ? MapElevation.VerticalScale : MinimapVerticalScale;
             var scale = new Vector3(MinimapWorldScale, vertical, MinimapWorldScale);
             if (_modelMapRoot.transform.localScale != scale) { _modelMapRoot.transform.localScale = scale; _minimapSceneVersion++; }

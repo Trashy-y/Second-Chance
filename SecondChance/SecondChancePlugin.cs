@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.193";
+        public const string PluginVersion = "0.7.194";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -967,6 +967,8 @@ namespace SecondChance
                     Vector3 pivot = _minimapTranslationPivot ? _minimapTranslationPivot.localPosition : Vector3.zero;
                     bool redraw = _minimapRenderGate.ShouldRender(pivot.x, pivot.y, pivot.z,
                         _minimapCamera.orthographicSize, _minimapSceneVersion, Time.unscaledTime, 0.001f);
+                    // Test: redraw only every MapRedrawEvery frames while it moves.
+                    if (redraw && MapRedrawEvery > 1 && Time.frameCount % MapRedrawEvery != 0) { redraw = false; _minimapRenderGate.Invalidate(); }
                     _minimapCamera.enabled = redraw;
                     if (!_minimapRouteFailed)
                     {

@@ -620,17 +620,18 @@ namespace SecondChance
             var inv = CultureInfo.InvariantCulture;
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
             bool enabled = _minimapEnabled.Value, fill = _modelFill;
-            var modes = new[] { "off", "on", "nofill" };
-            var times = new[] { new List<float>(), new List<float>(), new List<float>() };
-            var collections = new int[3];
+            var modes = new[] { "off", "on", "nofill", "nomodel", "half" };
+            int nm = modes.Length; var times = new List<float>[nm]; for (int m = 0; m < nm; m++) times[m] = new List<float>();
+            var collections = new int[nm]; int draws = 0;
             try
             {
                 for (int r = 0; r < rounds; r++)
-                    for (int k = 0; k < 3; k++)
+                    for (int k = 0; k < nm; k++)
                     {
-                        int mode = (k + r) % 3; // another order each round
+                        int mode = (k + r) % nm; // another order each round
                         _minimapEnabled.Value = mode != 0; ApplyMinimapRuntimeState(mode != 0);
                         _modelFill = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                        _modelHiddenForTest = mode == 3; MapRedrawEvery = mode == 4 ? 2 : 1;
                         float begin = Time.realtimeSinceStartup, settle = 2f; int gc = 0; bool counting = false;
                         while (Time.realtimeSinceStartup - begin < settle + seconds)
                         {
@@ -639,7 +640,9 @@ namespace SecondChance
                             var body = LocalBody();
                             if (body && body.characterMotor) body.characterMotor.rootMotion += new Vector3(t < (settle + seconds) / 2 ? 7f : -7f, 0, 0) * Time.deltaTime;
                             yield return null;
+                            if (_modelMapRoot && _modelMapRoot.activeSelf == _modelHiddenForTest) _modelMapRoot.SetActive(!_modelHiddenForTest);
                             if (t < settle) continue;
+                            if (mode == 1) draws = Math.Max(draws, ModelDrawCalls());
                             if (!counting) { counting = true; gc = GC.CollectionCount(0); continue; }
                             times[mode].Add(Time.unscaledDeltaTime * 1000f);
                         }
@@ -651,8 +654,10 @@ namespace SecondChance
                 QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap;
                 _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
                 _modelFill = fill; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                _modelHiddenForTest = false; MapRedrawEvery = 1;
             }
-            for (int m = 0; m < 3; m++)
+            AutoLog("frames " + label + " model draw calls " + draws);
+            for (int m = 0; m < nm; m++)
             {
                 var s = times[m]; s.Sort(); if (s.Count == 0) continue;
                 double sum = 0; int slow = 0; foreach (float x in s) { sum += x; if (x > 33.3f) slow++; }
