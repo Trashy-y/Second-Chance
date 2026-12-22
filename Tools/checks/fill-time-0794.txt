@@ -1,0 +1,39 @@
+# v0.7.194: how fast Sundered Grove's map fills after stage start and after a teleport.
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+expanded 0
+flat 0
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+tp -165.01 46.29 156.83
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+wait 1
+console sc_map_model
+capture rootjungle-settled
+quit
