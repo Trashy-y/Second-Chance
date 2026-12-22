@@ -1,0 +1,25 @@
+# v0.7.195: how far back the background layer can sit before it disappears
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage shipgraveyard
+wait 3
+tp 269.98 89.99 30.25
+wait 3
+console sc_map_model push 20
+wait 1
+capture p20
+console sc_map_model push 23
+wait 1
+capture p23
+console sc_map_model push 26
+wait 1
+capture p26
+console sc_map_model push 30
+wait 1
+capture p30
+quit

@@ -752,6 +752,7 @@ static class Program
             Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[4] == 20 && flat9[8] == 10, "a wall above the plateau is pressed onto it");
             var mesa = new List<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
+            Check(!ModelMap.Backwards(0, 0, 0, 0, 0, 9, 9, 0, 0, 0, 1, 0) && ModelMap.Backwards(0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 1, 0), "a triangle wound against its surface is turned");
             Check(ModelMap.Overhead(mesa, 0, 25f) && !ModelMap.Overhead(mesa, 0, 35f), "a level far overhead goes behind the map");
             ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");

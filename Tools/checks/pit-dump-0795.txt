@@ -1,0 +1,15 @@
+# v0.7.195: dump loaded pages where overhead ground is missing
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage ancientloft
+wait 3
+tp -13.04 60.16 249.95
+wait 3
+console sc_map_model dump
+console sc_map_model
+quit

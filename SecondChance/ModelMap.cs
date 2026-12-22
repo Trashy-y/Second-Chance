@@ -1508,6 +1508,14 @@ namespace SecondChance
         // Aqueduct and Siren's Call turned into black holes (v0.7.177 tour),
         // so it is 4x (160m), still under that 200m plateau.
         public const float DropAboveFlatten = 4f;
+        // The game draws only a triangle's front, whatever _Cull says, and some
+        // stage pieces are stored wound against their surface: true when the
+        // corners a, b, c must be turned to face along n (v0.7.196).
+        public static bool Backwards(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float nx, float ny, float nz)
+        {
+            float ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
+            return (uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz < 0;
+        }
         public static bool Overhead(IReadOnlyList<float> v, int o, float drop) => v[o + 1] > drop && v[o + 4] > drop && v[o + 7] > drop;
         public static bool Flatten(List<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz)
         {

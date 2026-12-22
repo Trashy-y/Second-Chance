@@ -1,0 +1,41 @@
+# v0.7.195: why the background layer (pits, roof backing) is missing at some spots
+timeout 20
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage ancientloft
+wait 3
+tp -13.04 60.16 249.95
+wait 3
+capture ancientloft-base
+console sc_map_model push 0
+wait 1
+capture ancientloft-push0
+console sc_map_model push 5
+wait 1
+capture ancientloft-push5
+console sc_map_model push 20
+console sc_map_model clip 0.1 1000
+wait 1
+capture ancientloft-clip
+console sc_map_model clip 0.1 200
+trystage shipgraveyard
+wait 3
+tp 269.98 89.99 30.25
+wait 3
+capture shipgraveyard-base
+console sc_map_model push 0
+wait 1
+capture shipgraveyard-push0
+console sc_map_model push 5
+wait 1
+capture shipgraveyard-push5
+console sc_map_model push 20
+console sc_map_model clip 0.1 1000
+wait 1
+capture shipgraveyard-clip
+console sc_map_model clip 0.1 200
+quit

@@ -398,6 +398,13 @@ namespace SecondChance
                                 Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]),
                             };
                 }
+                for (int i = 0; i < n; i += 3)
+                {
+                    Vector3 a = job.Vertices[i].Position, b = job.Vertices[i + 1].Position, c = job.Vertices[i + 2].Position;
+                    Vector3 face = job.Vertices[i].Normal + job.Vertices[i + 1].Normal + job.Vertices[i + 2].Normal;
+                    if (ModelMap.Backwards(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, face.x, face.y, face.z))
+                        (job.Vertices[i + 1], job.Vertices[i + 2]) = (job.Vertices[i + 2], job.Vertices[i + 1]);
+                }
             });
             _modelJob = job;
         }
@@ -663,6 +670,21 @@ namespace SecondChance
                         sb.Append("f ").Append(based + i).Append(' ').Append(based + i + 1).Append(' ').Append(based + i + 2).Append('\n');
                 }
                 based += verts.Length; pages++;
+                if (!page.PitMesh) continue;
+                verts = page.PitMesh.vertices;
+                sb.Append("o pits_").Append(kv.Key.Item1).Append('_').Append(kv.Key.Item2).Append(" shown ").Append(page.PitRenderer.enabled).Append(' ').Append(page.PitRenderer.isVisible).Append(" bounds ").Append(page.PitMesh.bounds.ToString()).Append(" slabs");
+                for (int s = 0; s < page.SlabValue.Length; s++) if (page.SlabPit[s]) sb.Append(' ').Append(page.SlabValue[s]).Append(page.SlabCap[s] ? "c" : "p");
+                sb.Append('\n');
+                foreach (var v in verts) sb.Append("v ").Append(v.x.ToString("R", inv)).Append(' ').Append(v.y.ToString("R", inv)).Append(' ').Append(v.z.ToString("R", inv)).Append('\n');
+                mats = page.PitRenderer.sharedMaterials;
+                for (int s = 0; s < page.PitMesh.subMeshCount; s++)
+                {
+                    var d = page.PitMesh.GetSubMesh(s);
+                    sb.Append("g band ").Append(s < mats.Length && mats[s] ? mats[s].name : "?").Append(' ').Append(d.indexStart).Append(' ').Append(d.indexCount).Append('\n');
+                    for (int i = d.indexStart; i + 2 < d.indexStart + d.indexCount; i += 3)
+                        sb.Append("f ").Append(based + i).Append(' ').Append(based + i + 1).Append(' ').Append(based + i + 2).Append('\n');
+                }
+                based += verts.Length;
             }
             string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "stage";
             string path = System.IO.Path.Combine(BepInEx.Paths.CachePath, "SecondChance", "mapdump-" + scene + ".obj");
