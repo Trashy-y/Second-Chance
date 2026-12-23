@@ -447,6 +447,11 @@ namespace SecondChance
                     AutoLog("markercheck " + step[1] + ": things " + seen + " shown " + shown + " off " + off + " worst side " + worstSide.ToString("F2") + "m ground " + worstGround.ToString("F2") + "m px " + worstPx.ToString("F2"));
                     break;
                 }
+                case "light":
+                    // light <0|1>: colour-neutral map light off/on.
+                    LightProbeWanted = step[1] == "1"; _minimapLightBoost = 0f; _minimapFillLight.color = Color.white; _nextMinimapLightCheck = 0f; StartLightProbe();
+                    yield return new WaitForSecondsRealtime(3f); AutoLog(LightProbeReport());
+                    break;
                 case "ramp":
                     // ramp <0|1> [glow]: smooth height colours off/on.
                     ModelRampWanted = step[1] == "1"; if (step.Length > 2) ModelRampGlow = F(2);

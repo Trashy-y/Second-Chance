@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.201";
+        public const string PluginVersion = "0.7.202";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1983,7 +1983,8 @@ namespace SecondChance
             }
             // A new stage is measured at once so the last stage's boost never carries over.
             string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            if (scene != _minimapLightScene) { _minimapLightScene = scene; _nextMinimapLightCheck = 0f; }
+            if (scene != _minimapLightScene) { _minimapLightScene = scene; _nextMinimapLightCheck = 0f; StartLightProbe(); }
+            if (LightProbeRuns) { ProbeMinimapLight(); return; }
             if (Time.unscaledTime < _nextMinimapLightCheck) return;
             _nextMinimapLightCheck = Time.unscaledTime + 3f;
             _minimapStageLight = StageLightLevel();
@@ -1995,11 +1996,11 @@ namespace SecondChance
         }
         private void MinimapFillLightOn(Camera cam)
         {
-            if (cam && cam == _minimapCamera && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
+            if (cam && (cam == _minimapCamera || cam == _lightProbeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
         }
         private void MinimapFillLightOff(Camera cam)
         {
-            if (cam == _minimapCamera && _minimapFillLight) _minimapFillLight.enabled = false;
+            if ((cam == _minimapCamera || cam == _lightProbeCamera) && _minimapFillLight) _minimapFillLight.enabled = false;
         }
         // Ambient probe brightness plus each directional light on level ground.
         private static float StageLightLevel()

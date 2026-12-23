@@ -631,7 +631,7 @@ namespace SecondChance
             PlaceRamp();
             if (fresh) foreach (var page in _modelPages.Values) page.AppliedY = float.NaN;
         }
-        internal float ModelRampGlow = 0.5f;
+        internal float ModelRampGlow = 0f;
         private static void MergeRuns(List<(int Start, int Count, int Band)> runs)
         {
             int w = 0;
