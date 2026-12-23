@@ -228,6 +228,50 @@ namespace SecondChance
             _wholeArrow.anchoredPosition = at; _wholeBeam.anchoredPosition = at + new Vector2(0f, 18f);
         }
 
+        // Auto-check: which shader option really cuts at a height.
+        private void WholeCutTest()
+        {
+            var renderers = _wholeRoot ? _wholeRoot.GetComponentsInChildren<MeshRenderer>() : new MeshRenderer[0];
+            var read = new Texture2D(WholeWidth, WholeHeight, TextureFormat.RGBA32, false);
+            var tests = new List<(string Name, Material Material)>();
+            Material Make(string shader, params string[] keywords)
+            {
+                Shader found = shader == null ? _modelRampMaterial.shader : Shader.Find(shader);
+                if (!found) foreach (var q in Resources.FindObjectsOfTypeAll<Shader>()) if (q.name == shader) { found = q; break; }
+                if (!found) { AutoLog("cut " + shader + ": shader missing"); return null; }
+                var m = shader == null ? new Material(_modelRampMaterial) : new Material(found);
+                m.mainTexture = _wholeRamp; m.color = Color.white; m.mainTextureOffset = _wholeMaterial.GetTextureOffset("_MainTex");
+                foreach (var k in keywords) m.EnableKeyword(k);
+                if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
+                tests.Add((((shader ?? "hopoo") + " " + string.Join("+", keywords)).Replace('/', '-'), m)); return m;
+            }
+            Make(null, "CUTOUT"); Make(null, "CUTOUT", "DITHER"); Make(null, "CUTOUT", "FORCE_SPEC"); Make(null, "CUTOUT", "USE_VERTEX_COLORS"); Make(null, "CUTOUT", "LIMBREMOVAL");
+            var em = Make(null, "CUTOUT"); if (em) { em.SetTexture("_EmTex", _wholeRamp); em.SetFloat("_EnableCutout", 1f); }
+            Make("Legacy Shaders/Transparent/Cutout/Diffuse"); Make("Legacy Shaders/Transparent/Cutout/VertexLit"); Make("Standard", "_ALPHATEST_ON");
+            Make("Hopoo Games/Optimized/Switch/Environment/StandardSimple/StandardSimple_Cutout_Unlit");
+            Make("Hopoo Games/Environment/Waving Grass"); Make("Hopoo Games/Deferred/Wavy Cloth");
+            _wholeCamera.nearClipPlane = 0.05f; _wholeCamera.farClipPlane = 200f; _wholeCamera.clearFlags = CameraClearFlags.SolidColor; _wholeCamera.targetTexture = _wholeCut;
+            foreach (var test in tests)
+            {
+                string line = "cut " + test.Name + ":";
+                foreach (var r in renderers) r.sharedMaterial = test.Material;
+                foreach (float cutoff in new[] { -1f, 0.25f, 0.5f, 0.925f })
+                {
+                    if (test.Material.HasProperty("_Cutoff")) test.Material.SetFloat("_Cutoff", cutoff);
+                    _wholeCamera.Render();
+                    var was = RenderTexture.active; RenderTexture.active = _wholeCut; read.ReadPixels(new Rect(0, 0, WholeWidth, WholeHeight), 0, 0); RenderTexture.active = was;
+                    var px = read.GetPixels32(); int warm = 0, any = 0;
+                    foreach (var p in px) { if (p.r + p.g + p.b > 60) any++; if (p.r > p.b + 40) warm++; }
+                    line += " | cutoff " + cutoff + " drawn " + (100f * any / px.Length).ToString("F1") + "% above " + (100f * warm / px.Length).ToString("F1") + "%";
+                    if (cutoff == 0.5f && _autoCheckOut != null) { read.Apply(); System.IO.File.WriteAllBytes(System.IO.Path.Combine(_autoCheckOut, test.Name.Replace(' ', '_') + ".png"), read.EncodeToPNG()); }
+                }
+                AutoLog(line + " path " + _wholeCamera.actualRenderingPath);
+                Destroy(test.Material);
+            }
+            foreach (var r in renderers) r.sharedMaterial = _wholeMaterial;
+            Destroy(read);
+        }
+
         internal string WholeStageReport() => _wholeModel == null ? "whole stage: not built" :
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
             "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cutout " + (_wholeMaterial && _wholeMaterial.HasProperty("_Cutoff") ? "yes" : "NO");

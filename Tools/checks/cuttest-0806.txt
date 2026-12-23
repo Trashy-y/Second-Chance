@@ -1,0 +1,20 @@
+# Which shader option cuts the whole-stage model.
+timeout 3
+window 1280 720
+mute
+start
+god
+trystage lakes
+wait 2
+tp -57.98 0.01 -135.77
+wait 2
+aim 35
+whole 1
+wait 1
+cuttest
+trystage rootjungle
+wait 2
+tp -168.28 38.50 -77.36
+wait 2
+whole 1
+quit

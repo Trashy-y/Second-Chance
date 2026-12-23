@@ -520,6 +520,10 @@ namespace SecondChance
                     }
                     break;
                 }
+                case "cuttest":
+                    yield return new WaitForEndOfFrame();
+                    WholeCutTest();
+                    break;
                 case "aim":
                 {
                     // aim <degrees>: turn the whole-stage view as if looking that way.
