@@ -421,12 +421,15 @@ namespace SecondChance
                     int seen = 0, shown = 0, off = 0; float worstPx = 0, worstSide = 0, worstGround = 0;
                     foreach (var thing in FindObjectsOfType<PurchaseInteraction>())
                     {
-                        if (!thing || seen >= 30) continue;
+                        if (!thing || seen >= 30 || !thing.ShouldShowOnScanner()) continue;
                         Vector3 at = thing.transform.position; seen++;
                         Submit(FormattableString.Invariant($"sc_test_position {at.x + 3f} {at.y + 2f} {at.z}"));
-                        yield return new WaitForSecondsRealtime(0.7f);
-                        if (!thing) continue;
-                        bool found = false;
+                        // Icons light up as the radar beam passes: wait a full sweep.
+                        yield return new WaitForSecondsRealtime(0.4f);
+                        bool found = false; float giveUp = Time.realtimeSinceStartup + (float)RadarSweep.Period + 0.5f;
+                        while (thing && !found && Time.realtimeSinceStartup < giveUp)
+                        {
+                        yield return null;
                         foreach (var m in _minimapInteractables.Diagnostics(_minimapRawImage, _minimapCamera, _minimapPointsHolder, ScaleMarkerPoint))
                         {
                             if (!m.visible || (m.objectOrigin - thing.transform.position).sqrMagnitude > 0.01f) continue;
@@ -437,7 +440,8 @@ namespace SecondChance
                             if (side > 2f || ground > 1f || m.errorPixels > 1f) { off++; AutoLog("markeroff " + m.name + " side " + side.ToString("F1") + "m ground " + ground.ToString("F1") + "m px " + m.errorPixels.ToString("F2") + " at " + at.ToString("F1")); }
                             break;
                         }
-                        if (!found) AutoLog("markermissing " + thing.name + " available " + thing.available + " at " + at.ToString("F1"));
+                        }
+                        if (thing && !found) AutoLog("markermissing " + thing.name + " available " + thing.available + " at " + at.ToString("F1"));
                     }
                     AutoLog("markercheck " + step[1] + ": things " + seen + " shown " + shown + " off " + off + " worst side " + worstSide.ToString("F2") + "m ground " + worstGround.ToString("F2") + "m px " + worstPx.ToString("F2"));
                     break;
