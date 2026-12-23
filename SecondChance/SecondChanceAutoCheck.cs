@@ -387,7 +387,7 @@ namespace SecondChance
                     var direction = length > 0 ? new Vector3(dx / length, 0, dz / length) : Vector3.zero;
                     // What could make the map jump while walking (v0.7.198):
                     // height steps, page rebuilds and slow frames.
-                    float until = Time.realtimeSinceStartup + seconds, level = _modelLevel, top = _modelTop, worst = 0, lowY = float.MaxValue, highY = float.MinValue; int levels = 0, tops = 0, built = _modelPagesBuilt, slow = 0, frames = 0;
+                    float until = Time.realtimeSinceStartup + seconds, level = _modelLevel, top = _modelTop, worst = 0, colour = _modelColourY, jump = 0, lowY = float.MaxValue, highY = float.MinValue; int levels = 0, tops = 0, built = _modelPagesBuilt, slow = 0, frames = 0;
                     while (Time.realtimeSinceStartup < until)
                     {
                         var body = LocalBody();
@@ -397,8 +397,9 @@ namespace SecondChance
                         if (body) { lowY = Mathf.Min(lowY, body.footPosition.y); highY = Mathf.Max(highY, body.footPosition.y); }
                         if (_modelLevel != level) { level = _modelLevel; levels++; }
                         if (_modelTop != top) { top = _modelTop; tops++; }
+                        jump = Mathf.Max(jump, Mathf.Abs(_modelColourY - colour)); colour = _modelColourY;
                     }
-                    AutoLog("walked " + seconds + "s, height range " + (highY - lowY).ToString("F1") + "m: colour steps " + levels + ", overhead steps " + tops + ", pages built " + (_modelPagesBuilt - built) + ", worst frame " + worst.ToString("F1") + "ms, over33ms " + slow + " of " + frames);
+                    AutoLog("colour moved at most " + jump.ToString("F2") + "m in a frame; walked " + seconds + "s, height range " + (highY - lowY).ToString("F1") + "m: colour steps " + levels + ", overhead steps " + tops + ", pages built " + (_modelPagesBuilt - built) + ", worst frame " + worst.ToString("F1") + "ms, over33ms " + slow + " of " + frames);
                     break;
                 }
                 case "enemies":
@@ -446,6 +447,12 @@ namespace SecondChance
                     AutoLog("markercheck " + step[1] + ": things " + seen + " shown " + shown + " off " + off + " worst side " + worstSide.ToString("F2") + "m ground " + worstGround.ToString("F2") + "m px " + worstPx.ToString("F2"));
                     break;
                 }
+                case "ramp":
+                    // ramp <0|1> [glow]: smooth height colours off/on.
+                    ModelRampWanted = step[1] == "1"; if (step.Length > 2) ModelRampGlow = F(2);
+                    _modelMaterialSets.Clear(); _modelMaterialsSynced = -1f; foreach (var page in _modelPages.Values) page.AppliedY = float.NaN;
+                    yield return null; yield return null; _minimapSceneVersion++; AutoLog(RampReport());
+                    break;
                 case "workers":
                     ModelWorkerCount = Mathf.Clamp((int)F(1), 1, _modelWorkers.Length);
                     break;

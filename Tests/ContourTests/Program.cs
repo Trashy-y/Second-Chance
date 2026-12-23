@@ -70,7 +70,7 @@ class Program
             previousPosition=position;previousHue=hue;
             hueMatches &= Math.Abs(floorTint.R/floorTint.B-iconTint.R/iconTint.B)<0.00001 && Math.Abs(floorTint.G/floorTint.B-iconTint.G/iconTint.B)<0.00001;
         }
-        Check(heightMonotone,"three-tone elevation hue progresses continuously from navy/blue below through survivor teal to warm grey above");
+        Check(heightMonotone,"elevation hue runs one way, navy and blue below through survivor teal to green, gold, orange and rust above");
         Check(hueMatches,"floor and bright interactable gradients use identical hues at every relative elevation");
         var nearTint=MapElevation.Tint(0.5f,false);
         Check(nearTint.R==0.16f && nearTint.G==0.58f && nearTint.B==0.55f && MapElevation.HeightPosition(-96)==0 && MapElevation.HeightPosition(96)==1,
@@ -78,7 +78,12 @@ class Program
         bool bandsExact=true;
         for(int band=0;band<MapElevation.Bands;band++){var a=MapElevation.Tint(band/(float)(MapElevation.Bands-1),false);bandsExact&=!(float.IsNaN(a.R));}
         var below=MapElevation.Tint(5/12f,false);var above=MapElevation.Tint(7/12f,false);
-        Check(bandsExact && below.B>below.R*3 && above.R>above.B && Math.Abs(above.R-above.G)<0.06f,"just-below terrain is clearly blue and just-above terrain is a muted warm grey");
+        Check(bandsExact && below.B>below.R*3 && above.G>above.B*2 && above.R>nearTint.R*2,"just-below terrain is clearly blue and just-above terrain is clearly green");
+        bool rampSmooth=true; var lastRamp=MapElevation.Ramp(-130); for(int i=-1299;i<=1300;i++){ var c=MapElevation.Ramp(i/10f); rampSmooth&=Math.Abs(c.R-lastRamp.R)+Math.Abs(c.G-lastRamp.G)+Math.Abs(c.B-lastRamp.B)<0.03f; lastRamp=c; }
+        Check(rampSmooth,"height colours change gradually, no step over 0.03 in 10cm");
+        Check(MapElevation.Ramp(3.9f).R==nearTint.R*(1f+0.2f*(1f-3.9f/8f)) || MapElevation.HeightPosition(3.9f)==0.5f && MapElevation.HeightPosition(-3.9f)==0.5f,"ground within 4m reads as the survivor level");
+        float Step(float a,float b){var p=MapElevation.Ramp(a);var q=MapElevation.Ramp(b);return Math.Abs(p.R-q.R)+Math.Abs(p.G-q.G)+Math.Abs(p.B-q.B);}
+        Check(Step(8,16)>0.2f && Step(16,28)>0.2f && Step(28,44)>0.2f && Step(44,64)>0.2f && Step(0,-8)>0.2f && Step(-8,-28)>0.2f && Step(-28,-64)>0.2f,"every main height reads as a different colour");
         var timing=new FrameTimingCapture(4,2);
         timing.Add(float.NaN);timing.Add(-1);timing.Add(float.PositiveInfinity);
         timing.Add(100);timing.Add(200);

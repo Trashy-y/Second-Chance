@@ -314,6 +314,7 @@ namespace SecondChance
                 StartModelPage(worker, key.Px, key.Pz, KnownMask(key.Px, key.Pz));
             }
             SyncModelMaterials();
+            FollowModelColour(foot.y, grounded);
             PlacePitObjects(false);
             // Height colours and the cut follow the survivor without rebuilding.
             float y = player.y;
@@ -400,7 +401,7 @@ namespace SecondChance
                         // A cap (ModelMap.PlaceCap) is stored at its wall's foot.
                         if (t >= caps) ModelMap.PlaceCap(v, o, data.CapTop[t - caps], job.Top - ModelFlattenAbove, ModelFlattenAbove, flat);
                         else ModelMap.PressPit(v, o, job.Top - ModelFlattenAbove - ModelMap.PitBelow, flat);
-                        for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = Vector3.up };
+                        for (int k = 0; k < 3; k++) job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]), Normal = Vector3.up, UV = RampUV(t >= caps ? data.CapTop[t - caps] : -1e5f) };
                         continue;
                     }
                     if (ModelMap.Flatten(v, o, job.Top, flat, out float fx, out float fy, out float fz))
@@ -414,7 +415,7 @@ namespace SecondChance
                         {
                             float sx = nr[o + k * 3], sy = nr[o + k * 3 + 1], sz = nr[o + k * 3 + 2];
                             ModelMap.PlateauNormal(ref sx, ref sy, ref sz);
-                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]) + behind, Normal = new Vector3(sx, sy, sz) };
+                            job.Vertices[t * 3 + k] = new ModelVertex { Position = new Vector3(flat[k * 3], flat[k * 3 + 1], flat[k * 3 + 2]) + behind, Normal = new Vector3(sx, sy, sz), UV = RampUV(v[o + k * 3 + 1]) };
                         }
                     }
                     else
@@ -422,7 +423,7 @@ namespace SecondChance
                             job.Vertices[t * 3 + k] = new ModelVertex
                             {
                                 Position = new Vector3(v[o + k * 3], v[o + k * 3 + 1], v[o + k * 3 + 2]),
-                                Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]),
+                                Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]), UV = RampUV(v[o + k * 3 + 1]),
                             };
                 }
                 for (int i = 0; i < n; i += 3)
@@ -539,6 +540,7 @@ namespace SecondChance
                 if (run.Start < split) _modelGroundRuns.Add((run.Start, Mathf.Min(end, split) - run.Start, run.Band));
                 if (end > split) { int s = Mathf.Max(run.Start, split); _modelPitRuns.Add((s - split, end - s, run.Band)); }
             }
+            if (ModelRamp) { MergeRuns(_modelGroundRuns); MergeRuns(_modelPitRuns); }
             bool ground = SetModelRuns(page.Mesh, _modelGroundRuns, page.Renderer, page.Fill);
             bool pits = page.PitMesh && SetModelRuns(page.PitMesh, _modelPitRuns, page.PitRenderer, null);
             page.GroundShown = ground; page.PitsShown = pits;
@@ -553,12 +555,12 @@ namespace SecondChance
             // overflowed past 15 runs, and pages then took another page's
             // colours as whole 48m blocks (live v0.7.172).
             _modelKey.Clear();
-            foreach (var run in runs) _modelKey.Append((char)('A' + run.Band));
+            foreach (var run in runs) _modelKey.Append(ModelRamp ? 'r' : (char)('A' + run.Band));
             string key = _modelKey.ToString();
             if (!_modelMaterialSets.TryGetValue(key, out var materials))
             {
                 materials = new Material[runs.Count];
-                for (int i = 0; i < materials.Length; i++) materials[i] = ModelBandMaterial(runs[i].Band);
+                for (int i = 0; i < materials.Length; i++) materials[i] = ModelRamp ? _modelRampMaterial : ModelBandMaterial(runs[i].Band);
                 _modelMaterialSets.Add(key, materials);
             }
             // All at once: set one by one, a new range overlapped an old one
@@ -581,6 +583,70 @@ namespace SecondChance
             page.Renderer.enabled = shown && page.GroundShown; page.Fill.enabled = shown && page.GroundShown && _modelFill;
             if (page.PitRenderer) page.PitRenderer.enabled = shown && page.PitsShown;
         }
+        // One smooth height gradient instead of 13 flat bands (v0.7.201): each
+        // vertex carries its height as a texture coordinate into a colour ramp,
+        // and moving the ramp moves every colour at once, gently, with no
+        // rebuild. The height followed ignores jumps; a long fall or a
+        // teleport moves it too.
+        internal bool ModelRampWanted = true;
+        private bool ModelRamp => ModelRampWanted && _modelRampMaterial;
+        private Material _modelRampMaterial; private Texture2D _modelRampTexture;
+        private float _modelColourY = float.NaN, _modelColourTarget, _modelColourSpeed, _modelColourShown = float.NaN;
+        private static Vector2 RampUV(float y) => new Vector2(y / MapElevation.RampSpan, 0.5f);
+        private void FollowModelColour(float footY, bool grounded)
+        {
+            if (float.IsNaN(_modelColourY) || Mathf.Abs(footY - _modelColourY) > 30f) { _modelColourY = _modelColourTarget = footY; _modelColourSpeed = 0f; }
+            if (grounded || Mathf.Abs(footY - _modelColourTarget) > LevelFall) _modelColourTarget = footY;
+            _modelColourY = Mathf.SmoothDamp(_modelColourY, _modelColourTarget, ref _modelColourSpeed, 0.35f, Mathf.Infinity, Mathf.Max(0.0001f, Time.unscaledDeltaTime));
+            if (!_modelRampMaterial || Mathf.Abs(_modelColourY - _modelColourShown) < 0.02f) return;
+            _modelColourShown = _modelColourY; _minimapSceneVersion++;
+            PlaceRamp();
+        }
+        private void PlaceRamp()
+        {
+            var at = new Vector2(0.5f - (float.IsNaN(_modelColourY) ? 0f : _modelColourY) / MapElevation.RampSpan, 0f);
+            _modelRampMaterial.SetTextureOffset("_MainTex", at);
+            if (_modelRampMaterial.HasProperty("_EmTex")) _modelRampMaterial.SetTextureOffset("_EmTex", at);
+        }
+        private void SyncRampMaterial()
+        {
+            var source = _minimapTerrainMaterials[MapElevation.FillMaterial + MapElevation.SurvivorBand];
+            if (!source || !source.HasProperty("_MainTex")) return;
+            if (!_modelRampTexture)
+            {
+                const int width = 1024;
+                _modelRampTexture = new Texture2D(width, 1, TextureFormat.RGBA32, false) { name = "SecondChanceHeightRamp", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var pixels = new Color[width];
+                for (int i = 0; i < width; i++) { var c = MapElevation.Ramp(((i + 0.5f) / width - 0.5f) * MapElevation.RampSpan); pixels[i] = new Color(c.R, c.G, c.B, 1f); }
+                _modelRampTexture.SetPixels(pixels); _modelRampTexture.Apply(false, false);
+            }
+            bool fresh = !_modelRampMaterial;
+            if (fresh) _modelRampMaterial = new Material(source) { name = "SecondChanceModelRamp" };
+            SyncModelMaterial(_modelRampMaterial, source);
+            _modelRampMaterial.color = Color.white; _modelRampMaterial.SetTexture("_MainTex", _modelRampTexture);
+            bool glow = _modelRampMaterial.HasProperty("_EmTex");
+            if (glow) _modelRampMaterial.SetTexture("_EmTex", _modelRampTexture);
+            if (_modelRampMaterial.HasProperty("_EmColor")) _modelRampMaterial.SetColor("_EmColor", glow ? Color.white : Color.black);
+            if (_modelRampMaterial.HasProperty("_EmPower")) _modelRampMaterial.SetFloat("_EmPower", glow ? ModelRampGlow : 0f);
+            PlaceRamp();
+            if (fresh) foreach (var page in _modelPages.Values) page.AppliedY = float.NaN;
+        }
+        internal float ModelRampGlow = 0.5f;
+        private static void MergeRuns(List<(int Start, int Count, int Band)> runs)
+        {
+            int w = 0;
+            for (int i = 0; i < runs.Count; i++)
+                if (w > 0 && runs[w - 1].Start + runs[w - 1].Count == runs[i].Start) runs[w - 1] = (runs[w - 1].Start, runs[w - 1].Count + runs[i].Count, 0);
+                else runs[w++] = (runs[i].Start, runs[i].Count, 0);
+            runs.RemoveRange(w, runs.Count - w);
+        }
+        internal string RampReport()
+        {
+            var m = _modelRampMaterial; if (!m) return "ramp none";
+            var s = m.shader; var names = new System.Text.StringBuilder();
+            for (int i = 0; i < s.GetPropertyCount(); i++) names.Append(s.GetPropertyName(i)).Append(s.GetPropertyType(i) == ShaderPropertyType.Texture ? "(tex) " : " ");
+            return "ramp glow " + ModelRampGlow + " offset " + m.GetTextureOffset("_MainTex").x.ToString("F3") + " | " + names;
+        }
         private Material[] _modelBandMaterials;
         private float _modelMaterialsSynced = -1f;
         private bool _modelTwoSided = true;
@@ -599,8 +665,10 @@ namespace SecondChance
         }
         private void SyncModelMaterials()
         {
-            if (_modelBandMaterials == null || Time.unscaledTime < _modelMaterialsSynced + 0.5f) return;
+            if (Time.unscaledTime < _modelMaterialsSynced + 0.5f) return;
             _modelMaterialsSynced = Time.unscaledTime;
+            SyncRampMaterial();
+            if (_modelBandMaterials == null) return;
             for (int i = 0; i < _modelBandMaterials.Length; i++)
                 if (_modelBandMaterials[i]) SyncModelMaterial(_modelBandMaterials[i], _minimapTerrainMaterials[MapElevation.FillMaterial + i]);
         }
@@ -616,7 +684,7 @@ namespace SecondChance
             foreach (var page in _modelPages.Values) DestroyModelPage(page);
             _modelPages.Clear(); _modelWanted.Clear();
             foreach (var w in _modelWorkers) if (w != null && w.Job == null) w.Source = w.Map = null; // frees the old stage
-            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN; _modelLevel = float.NaN;
+            _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN; _modelLevel = float.NaN; _modelColourY = float.NaN;
             ShowModelMap(false);
         }
 

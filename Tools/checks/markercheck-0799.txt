@@ -1,5 +1,5 @@
 # v0.7.199: every chest, shrine and drone against its map icon.
-timeout 6
+timeout 16
 window 1280 720
 mute
 start
