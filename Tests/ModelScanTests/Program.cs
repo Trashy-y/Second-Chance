@@ -162,7 +162,7 @@ static class Program
         { foreach (var q in new[] { a, b, c, a, c, d }) { v.AddRange(q); n.Add(nx); n.Add(ny); n.Add(nz); } }
         void Floor(float x0, float z0, float size, float y, float step)
         { for (float x = x0; x < x0 + size; x += step) for (float z = z0; z < z0 + size; z += step) Quad(new[] { x, y, z }, new[] { x, y, z + step }, new[] { x + step, y, z + step }, new[] { x + step, y, z }, 0, 1, 0); }
-        Floor(0, 0, 120, 0, 4);                                   // the stage: 1800 triangles
+        Floor(0, 0, 120, 0, 2);                                   // the stage: 7200 triangles
         Quad(new[] { 0f, 0, 60 }, new[] { 0f, 30, 60 }, new[] { 40f, 30, 60 }, new[] { 40f, 0, 60 }, 0, 0, 1);    // a thin wall's
         Quad(new[] { 0f, 0, 60.2f }, new[] { 0f, 30, 60.2f }, new[] { 40f, 30, 60.2f }, new[] { 40f, 0, 60.2f }, 0, 0, -1); // two sides
         int stage = v.Count / 9;
@@ -179,8 +179,8 @@ static class Program
         Check(front && back, "whole stage: a thin wall keeps both sides");
         foreach (var c in m.Chunks) for (int i = 0; i < c.Index.Length; i++) if (c.Index[i] < 0 || c.Index[i] * 3 >= c.Position.Length) { Check(false, "whole stage: index in range"); return; }
         Check(WholeStageModel.FromTriangles(parts, null).SceneryTriangles == 0, "whole stage: without nodes everything stays");
-        var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 1200);
-        Check(small.Triangles <= 1200 && small.Triangles > 100 && small.MergedAt > 1f, "whole stage: heavy stages are merged down " + small.Triangles);
+        var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 4000);
+        Check(small.Triangles <= 4000 && small.Triangles > 100 && small.MergedAt > 1f, "whole stage: heavy stages are merged down " + small.Triangles);
         Check(WholeStageModel.FromTriangles(parts, null, () => true) == null, "whole stage: stops when the stage changes");
     }
     static int Main(string[] args)

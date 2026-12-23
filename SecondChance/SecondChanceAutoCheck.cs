@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using RoR2;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Networking;
 using Path = System.IO.Path;
 
@@ -503,6 +504,20 @@ namespace SecondChance
                     while (WholeStageOpen && !WholeReady && Time.realtimeSinceStartup < until) yield return null;
                     yield return null;
                     if (WholeStageOpen) AutoLog(WholeStageReport());
+                    break;
+                }
+                case "shaders":
+                {
+                    // What the game's shaders offer for cutting (v0.7.205).
+                    void Tell(Shader q) { var ps = new System.Text.StringBuilder(); for (int i = 0; i < q.GetPropertyCount(); i++) ps.Append(q.GetPropertyName(i)).Append(' ');
+                        AutoLog("shader " + q.name + " queue " + q.renderQueue + " passes " + q.passCount + " keywords [" + string.Join(" ", q.keywordSpace.keywordNames) + "] props " + ps); }
+                    if (_modelRampMaterial) { Tell(_modelRampMaterial.shader); AutoLog("shader on: " + string.Join(" ", _modelRampMaterial.shaderKeywords)); for (int i = 0; i < _modelRampMaterial.passCount; i++) AutoLog("pass " + i + " " + _modelRampMaterial.GetPassName(i) + " mode " + _modelRampMaterial.shader.FindPassTagValue(i, new ShaderTagId("LightMode")).name); }
+                    if (_wholeMaterial) AutoLog("whole on: " + string.Join(" ", _wholeMaterial.shaderKeywords) + " cutoff " + (_wholeMaterial.HasProperty("_Cutoff") ? _wholeMaterial.GetFloat("_Cutoff").ToString() : "none"));
+                    foreach (var q in Resources.FindObjectsOfTypeAll<Shader>())
+                    {
+                        string all = string.Join(" ", q.keywordSpace.keywordNames).ToUpperInvariant() + " " + q.name.ToUpperInvariant();
+                        if (q != _modelRampMaterial?.shader && (all.Contains("CUTOUT") || all.Contains("ALPHATEST") || q.FindPropertyIndex("_Cutoff") >= 0)) Tell(q);
+                    }
                     break;
                 }
                 case "aim":

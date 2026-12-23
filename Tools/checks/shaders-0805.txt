@@ -1,0 +1,12 @@
+# Shader options for the whole-stage cut.
+timeout 3
+window 1280 720
+mute
+start
+god
+trystage lakes
+wait 3
+whole 1
+wait 1
+shaders
+quit

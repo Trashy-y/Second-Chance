@@ -18,16 +18,50 @@ namespace SecondChance
         // What the camera frames: the walkable ground when it is known.
         public float CentreX, CentreY, CentreZ, Radius, HalfHeight;
 
-        public const float Voxel = 8f, Column = 16f, Reach = 64f, Merge = 1f;
+        public const float Voxel = 8f, Column = 4f, Reach = 64f, Merge = 1f;
         private const int ChunkTriangles = 60000;
 
+        // Columns within Reach of walkable ground, as a plain grid: heavy stages
+        // ask it millions of times.
+        private sealed class NearGround
+        {
+            private readonly int x0, z0, w, h; private readonly bool[] near;
+            public NearGround(float[] nodes)
+            {
+                float ax = float.MaxValue, az = float.MaxValue, bx = float.MinValue, bz = float.MinValue;
+                for (int i = 0; i < nodes.Length; i += 3) { ax = Math.Min(ax, nodes[i]); bx = Math.Max(bx, nodes[i]); az = Math.Min(az, nodes[i + 2]); bz = Math.Max(bz, nodes[i + 2]); }
+                x0 = (int)Math.Floor((ax - Reach) / Column) - 1; z0 = (int)Math.Floor((az - Reach) / Column) - 1;
+                w = (int)Math.Ceiling((bx + Reach) / Column) + 2 - x0; h = (int)Math.Ceiling((bz + Reach) / Column) + 2 - z0;
+                near = new bool[w * h];
+                int r = (int)(Reach / Column); var done = new HashSet<(int, int)>();
+                for (int i = 0; i < nodes.Length; i += 3)
+                {
+                    int cx = (int)Math.Floor(nodes[i] / Column) - x0, cz = (int)Math.Floor(nodes[i + 2] / Column) - z0;
+                    if (!done.Add((cx, cz))) continue;
+                    for (int z = -r; z <= r; z++) { int half = (int)Math.Sqrt(r * r - z * z); for (int x = -half; x <= half; x++) near[(cz + z) * w + cx + x] = true; }
+                }
+            }
+            public bool Has(float x, float z)
+            {
+                int cx = (int)Math.Floor(x / Column) - x0, cz = (int)Math.Floor(z / Column) - z0;
+                return cx >= 0 && cz >= 0 && cx < w && cz < h && near[cz * w + cx];
+            }
+            public bool Touches(float ax, float az, float size)
+            {
+                for (float x = ax; x <= ax + size; x += Column) for (float z = az; z <= az + size; z += Column) if (Has(x, z)) return true;
+                return false;
+            }
+        }
+        // One number per 8m block; blocks lie within +-8km of the origin.
+        private static long Block(int x, int y, int z) => (long)(x + 1024) << 24 | (long)(y + 1024) << 12 | (long)(z + 1024);
         private static (int, int, int) VoxelOf(float x, float y, float z) => ((int)Math.Floor(x / Voxel), (int)Math.Floor(y / Voxel), (int)Math.Floor(z / Voxel));
-        private static (int, int) ColumnOf(float x, float z) => ((int)Math.Floor(x / Column), (int)Math.Floor(z / Column));
 
         // nodes: x,y,z of every walkable spot, or null to keep everything.
         public static WholeStageModel Build(ModelMap map, float[] nodes, int workers, Func<bool> stop = null)
         {
-            var keys = map.PageKeys().ToArray();
+            // Far pages are never even built: Sundered Grove keeps a quarter of its own.
+            var ground = Walkable(nodes) ? new NearGround(nodes) : null;
+            var keys = map.PageKeys().Where(k => ground == null || ground.Touches(k.Item1 * ModelMap.PageSize, k.Item2 * ModelMap.PageSize, ModelMap.PageSize)).ToArray();
             var parts = new (float[] V, float[] N)[keys.Length];
             workers = Math.Max(1, workers);
             Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, w =>
@@ -49,31 +83,22 @@ namespace SecondChance
         // more coarsely until they fit.
         public const int MaxTriangles = 900000;
         public float MergedAt;
+        private static bool Walkable(float[] nodes) => nodes != null && nodes.Length >= 30;
         public static WholeStageModel FromTriangles(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, Func<bool> stop = null, int most = MaxTriangles)
         {
+            var near = Walkable(nodes) ? new NearGround(nodes) : null;
+            var reached = near != null ? Reached(parts, nodes, near) : null;
             for (float merge = Merge; ; merge *= 1.5f)
             {
-                var model = Merged(parts, nodes, stop, merge);
-                if (model == null || model.Triangles <= most || merge > 4f) return model;
+                var model = Merged(parts, nodes, near, reached, stop, merge, merge * 1.5f > 4f ? int.MaxValue : most);
+                if (model == null || model.Triangles <= most || merge * 1.5f > 4f) return model;
             }
         }
-        private static WholeStageModel Merged(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, Func<bool> stop, float merge)
+        private static WholeStageModel Merged(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, NearGround near, HashSet<long> reached, Func<bool> stop, float merge, int most)
         {
             var model = new WholeStageModel { MergedAt = merge };
-            bool filter = nodes != null && nodes.Length >= 30;
-            HashSet<(int, int, int)> reached = null; HashSet<(int, int)> near = null;
-            if (filter)
-            {
-                near = new HashSet<(int, int)>();
-                int r = (int)(Reach / Column);
-                for (int i = 0; i < nodes.Length; i += 3)
-                {
-                    var c = ColumnOf(nodes[i], nodes[i + 2]);
-                    for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) if (x * x + z * z <= r * r) near.Add((c.Item1 + x, c.Item2 + z));
-                }
-                reached = Reached(parts, nodes);
-            }
-            var corners = new Dictionary<(int, int, int, int), int>(); var seen = new HashSet<(int, int, int)>();
+            bool filter = near != null;
+            var corners = new Dictionary<long, int>(); var seen = new HashSet<long>();
             var pos = new List<float>(); var nor = new List<float>(); var idx = new List<int>();
             var id = new int[3];
             void Flush()
@@ -97,7 +122,7 @@ namespace SecondChance
                 {
                     model.SourceTriangles++;
                     float cx = (v[o] + v[o + 3] + v[o + 6]) / 3f, cy = (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, cz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3f;
-                    if (filter && (!near.Contains(ColumnOf(cx, cz)) || !reached.Contains(VoxelOf(cx, cy, cz)))) { model.SceneryTriangles++; continue; }
+                    if (filter && (!near.Has(cx, cz) || !reached.Contains(BlockAt(cx, cy, cz)))) { model.SceneryTriangles++; continue; }
                     float fx = n[o] + n[o + 3] + n[o + 6], fy = n[o + 1] + n[o + 4] + n[o + 7], fz = n[o + 2] + n[o + 5] + n[o + 8];
                     // Corners merge only with corners facing the same way, so
                     // ledges and thin walls keep both of their sides.
@@ -106,7 +131,7 @@ namespace SecondChance
                     for (int k = 0; k < 3; k++)
                     {
                         float x = v[o + k * 3], y = v[o + k * 3 + 1], z = v[o + k * 3 + 2];
-                        var key = ((int)Math.Round(x / merge), (int)Math.Round(y / merge), (int)Math.Round(z / merge), side);
+                        long key = ((long)Math.Round(x / merge) + 65536 << 44) ^ ((long)Math.Round(y / merge) + 65536 << 24) ^ ((long)Math.Round(z / merge) + 65536 << 3) ^ side;
                         if (!corners.TryGetValue(key, out id[k]))
                         {
                             corners.Add(key, id[k] = pos.Count / 3);
@@ -118,10 +143,10 @@ namespace SecondChance
                     int a = id[0], b = id[1], c = id[2];
                     if (ModelMap.Backwards(v[o], v[o + 1], v[o + 2], v[o + 3], v[o + 4], v[o + 5], v[o + 6], v[o + 7], v[o + 8], fx, fy, fz)) (b, c) = (c, b);
                     int lo = Math.Min(a, Math.Min(b, c)), hi = Math.Max(a, Math.Max(b, c));
-                    if (!seen.Add((lo, a + b + c - lo - hi, hi))) continue;
+                    if (!seen.Add((long)lo << 42 | (long)(a + b + c - lo - hi) << 21 | (long)hi)) continue;
                     idx.Add(a); idx.Add(b); idx.Add(c);
                 }
-                if (idx.Count >= ChunkTriangles * 3) Flush();
+                if (idx.Count >= ChunkTriangles * 3) { Flush(); if (model.Triangles > most) return model; } // too fine: tried again coarser
             }
             Flush();
             model.Frame(filter ? nodes : null);
@@ -129,14 +154,19 @@ namespace SecondChance
         }
 
         // Every 8m block of the model that hangs together with walkable ground.
-        private static HashSet<(int, int, int)> Reached(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes)
+        private static long BlockAt(float x, float y, float z) { var q = VoxelOf(x, y, z); return Block(q.Item1, q.Item2, q.Item3); }
+        private static HashSet<long> Reached(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, NearGround near)
         {
-            var solid = new HashSet<(int, int, int)>();
+            var solid = new HashSet<long>(); long last = -1;
+            void Mark(float x, float y, float z) { long q = BlockAt(x, y, z); if (q != last) solid.Add(last = q); }
             foreach (var part in parts)
             {
                 var v = part.V; if (v == null) continue;
                 for (int o = 0; o + 8 < v.Length; o += 9)
                 {
+                    float cx = (v[o] + v[o + 3] + v[o + 6]) / 3f, cz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3f;
+                    if (!near.Has(cx, cz)) continue;
+                    Mark(cx, (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, cz);
                     float Edge(int a, int b) { float x = v[o + a] - v[o + b], y = v[o + a + 1] - v[o + b + 1], z = v[o + a + 2] - v[o + b + 2]; return x * x + y * y + z * z; }
                     float longest = (float)Math.Sqrt(Math.Max(Edge(0, 3), Math.Max(Edge(3, 6), Edge(0, 6))));
                     int steps = Math.Min(64, 1 + (int)(longest / (Voxel * 0.6f)));
@@ -144,14 +174,16 @@ namespace SecondChance
                         for (int j = 0; j <= steps - i; j++)
                         {
                             float a = i / (float)steps, b = j / (float)steps, c = 1f - a - b;
-                            solid.Add(VoxelOf(v[o] * a + v[o + 3] * b + v[o + 6] * c, v[o + 1] * a + v[o + 4] * b + v[o + 7] * c, v[o + 2] * a + v[o + 5] * b + v[o + 8] * c));
+                            Mark(v[o] * a + v[o + 3] * b + v[o + 6] * c, v[o + 1] * a + v[o + 4] * b + v[o + 7] * c, v[o + 2] * a + v[o + 5] * b + v[o + 8] * c);
                         }
-                    solid.Add(VoxelOf((v[o] + v[o + 3] + v[o + 6]) / 3f, (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, (v[o + 2] + v[o + 5] + v[o + 8]) / 3f));
                 }
             }
-            var reached = new HashSet<(int, int, int)>(); var open = new Queue<(int, int, int)>();
-            void Visit(int x, int y, int z) { var q = (x, y, z); if (solid.Contains(q) && reached.Add(q)) open.Enqueue(q); }
-            void Around((int, int, int) p) { for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) Visit(p.Item1 + x, p.Item2 + y, p.Item3 + z); }
+            var reached = new HashSet<long>(); var open = new Queue<(int, int, int)>();
+            void Around((int, int, int) p)
+            {
+                for (int x = p.Item1 - 1; x <= p.Item1 + 1; x++) for (int y = p.Item2 - 1; y <= p.Item2 + 1; y++) for (int z = p.Item3 - 1; z <= p.Item3 + 1; z++)
+                { long q = Block(x, y, z); if (solid.Contains(q) && reached.Add(q)) open.Enqueue((x, y, z)); }
+            }
             for (int i = 0; i < nodes.Length; i += 3) Around(VoxelOf(nodes[i], nodes[i + 1], nodes[i + 2]));
             while (open.Count > 0) Around(open.Dequeue());
             return reached;
