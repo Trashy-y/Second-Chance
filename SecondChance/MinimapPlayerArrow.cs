@@ -8,24 +8,26 @@ namespace SecondChance
     // readable over any terrain colour.
     internal sealed class MinimapPlayerArrow : MaskableGraphic
     {
-        // Compact: roughly the original arrow size; the ring does the locating.
-        private const float Scale=0.8f;
+        // White is the one bright tone the height colours never use (v0.7.203);
+        // the old yellow arrow blended into gold ground above the survivor.
+        // Tip, left tail, notch, right tail.
+        private static readonly Vector2[] Body={new Vector2(0,12),new Vector2(-8.5f,-9),new Vector2(0,-4.5f),new Vector2(8.5f,-9)};
+        private static readonly Vector2[] Outline={new Vector2(0,17.5f),new Vector2(-13,-14),new Vector2(0,-7.5f),new Vector2(13,-14)};
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
-            // Locator: soft dark disc, then a thin bright ring the terrain cannot hide.
-            Disc(mesh,10.5f,new Color(0.02f,0.03f,0.03f,0.5f));
-            Ring(mesh,9.3f,10.5f,new Color(1f,0.88f,0.3f,0.85f));
-            Vector2[] points={new Vector2(-2,-8),new Vector2(2,-8),new Vector2(-2,1),new Vector2(2,1),
-                new Vector2(-7,1),new Vector2(0,10),new Vector2(7,1)};
-            for(int pass=0;pass<2;pass++)
-            {
-                float scale=Scale*(pass==0?1.3f:1f);int start=mesh.currentVertCount;
-                Color tint=pass==0?new Color(0.02f,0.025f,0.025f,1):new Color(1,0.85f,0.2f,1);
-                foreach(var p in points) mesh.AddVert(p*scale,tint,Vector2.zero);
-                mesh.AddTriangle(start,start+1,start+3);mesh.AddTriangle(start,start+3,start+2);
-                mesh.AddTriangle(start+4,start+6,start+5);
-            }
+            // Locator: faint dark disc, then a white ring with a dark edge.
+            Disc(mesh,17f,new Color(0.02f,0.03f,0.03f,0.3f));
+            Ring(mesh,16f,19.5f,new Color(0.02f,0.03f,0.03f,0.85f));
+            Ring(mesh,17f,18.5f,new Color(1f,1f,1f,0.95f));
+            Arrow(mesh,Outline,new Color(0.02f,0.025f,0.025f,1f));
+            Arrow(mesh,Body,Color.white);
+        }
+        private static void Arrow(VertexHelper mesh,Vector2[] points,Color tint)
+        {
+            int start=mesh.currentVertCount;
+            foreach(var p in points)mesh.AddVert(p,tint,Vector2.zero);
+            mesh.AddTriangle(start,start+2,start+1);mesh.AddTriangle(start,start+3,start+2);
         }
         private static void Disc(VertexHelper mesh,float radius,Color tint)
         {

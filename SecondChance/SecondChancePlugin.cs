@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.202";
+        public const string PluginVersion = "0.7.203";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1744,7 +1744,7 @@ namespace SecondChance
             var playerArrow=new GameObject("SecondChancePlayerHudArrow",typeof(RectTransform),typeof(MinimapPlayerArrow));
             var arrowRect=playerArrow.GetComponent<RectTransform>();_minimapHudArrow=arrowRect;arrowRect.SetParent(rawRect,false);
             arrowRect.anchorMin=arrowRect.anchorMax=new Vector2(0.5f,0.5f);arrowRect.anchoredPosition=Vector2.zero;
-            arrowRect.sizeDelta=new Vector2(20,24);playerArrow.GetComponent<MinimapPlayerArrow>().raycastTarget=false;
+            arrowRect.sizeDelta=new Vector2(40,40);playerArrow.GetComponent<MinimapPlayerArrow>().raycastTarget=false;
         }
         private void SetMinimapView(bool expanded,Vector3 position)
         {
