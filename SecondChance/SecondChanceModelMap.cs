@@ -71,7 +71,7 @@ namespace SecondChance
         // Plateau height: ground above it is flattened (ModelMap.Flatten).
         // It follows the survivor with 3m of slack so jumping does not
         // rebuild pages.
-        private float _modelTop = float.NaN;
+        private float _modelTop = float.NaN, _modelSteadyY = float.NaN, _modelSteadyAt;
         private readonly List<(int Start, int Count, int Band)> _modelRuns = new List<(int, int, int)>();
         private readonly List<(int, int)> _modelWanted = new List<(int, int)>(), _modelGone = new List<(int, int)>();
         private readonly Dictionary<string, Material[]> _modelMaterialSets = new Dictionary<string, Material[]>();
@@ -193,7 +193,7 @@ namespace SecondChance
         // map on every slope and jump (triangles flickering between bands
         // while walking). The level moves only on the ground, and only once
         // the survivor is LevelHold metres off it; a long fall moves it too.
-        public const float LevelHold = 3f, LevelFall = 12f, TopHold = 8f;
+        public const float LevelHold = 3f, LevelFall = 12f, TopHold = 8f, TopSettle = 0.75f;
         private float _modelLevel = float.NaN;
         private float ModelLevel(float footY, bool grounded)
         {
@@ -247,7 +247,10 @@ namespace SecondChance
             // discovered cells changed. Checked 5 times a second, or at once
             // when the fog of war opened.
             float wantTop = player.y + ModelFlattenAbove;
-            bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > TopHold;
+            // Held while the level is changing (no rebuilds on slopes), then
+            // set right once it has been steady for TopSettle (v0.7.197).
+            if (player.y != _modelSteadyY) { _modelSteadyY = player.y; _modelSteadyAt = Time.time; }
+            bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > (Time.time - _modelSteadyAt > TopSettle ? 1f : TopHold);
             if (topMoved) _modelTop = Mathf.Round(wantTop);
             if (discovered || topMoved || Time.time >= _modelNextScan)
             {

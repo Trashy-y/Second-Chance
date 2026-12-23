@@ -1,0 +1,79 @@
+# v0.7.197: spots whose far-overhead ground was drawn up to 8 m off (TopHold), plus nest-0 once filled.
+timeout 6
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage solusweb
+wait 3
+tp 121.52 -357.17 -184.35
+wait 5
+capture solusweb-1
+console sc_map_model
+tp 259.56 -351.67 -157.93
+wait 5
+capture solusweb-2
+console sc_map_model
+trystage habitatfall
+wait 3
+tp -90.57 26.61 1.08
+wait 5
+capture habitatfall-0
+console sc_map_model
+trystage voidstage
+wait 3
+tp 158.15 7.34 -172.93
+wait 5
+capture voidstage-2
+console sc_map_model
+trystage lemuriantemple
+wait 3
+tp 217.05 -55.64 -119.99
+wait 5
+capture lemuriantemple-2
+console sc_map_model
+trystage voidraid
+wait 3
+tp 7.68 177.95 -408.97
+wait 5
+capture voidraid-1
+console sc_map_model
+trystage artifactworld02
+wait 3
+tp 197.08 53.40 -102.12
+wait 5
+capture artifactworld02-2
+console sc_map_model
+trystage lakes
+wait 3
+tp 184.30 -29.32 -312.62
+wait 5
+capture lakes-2
+console sc_map_model
+trystage skymeadow
+wait 3
+tp -193.52 73.33 73.57
+wait 5
+capture skymeadow-2
+console sc_map_model
+trystage wispgraveyard
+wait 3
+tp 6.30 25.93 29.72
+wait 5
+capture wispgraveyard-1
+console sc_map_model
+trystage blackbeach2
+wait 3
+tp -125.65 -3.48 14.35
+wait 5
+capture blackbeach2-1
+console sc_map_model
+trystage nest
+wait 3
+tp -286.37 104.71 -4.58
+wait 5
+capture nest-0
+console sc_map_model
+quit
