@@ -477,6 +477,11 @@ namespace SecondChance
                     AutoLog("fill " + step[1] + ": workers " + ModelWorkerCount + " picture " + picture.ToString("F2") + "s all " + all.ToString("F2") + "s pages " + (_modelPagesBuilt - built) + " worst frame " + worst.ToString("F1") + "ms");
                     break;
                 }
+                case "wholeframes": // off, normal map, normal map + whole-stage view
+                    _framesWhole = true;
+                    yield return MeasureFrames(step[1], 3, 4f);
+                    _framesWhole = false;
+                    break;
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
                     break;
@@ -488,6 +493,23 @@ namespace SecondChance
                 {
                     var body = LocalBody();
                     if (body) SetMinimapView(step[1] == "1", body.footPosition);
+                    break;
+                }
+                case "whole":
+                {
+                    // whole 0|1: the whole-stage view, waiting until it is built.
+                    if (WholeStageOpen != (step[1] == "1")) ToggleWholeStage();
+                    float until = Time.realtimeSinceStartup + 30f;
+                    while (WholeStageOpen && !WholeReady && Time.realtimeSinceStartup < until) yield return null;
+                    yield return null;
+                    if (WholeStageOpen) AutoLog(WholeStageReport());
+                    break;
+                }
+                case "aim":
+                {
+                    // aim <degrees>: turn the whole-stage view as if looking that way.
+                    _wholeTestYaw = F(1);
+                    yield return null;
                     break;
                 }
                 case "capture":
@@ -698,12 +720,14 @@ namespace SecondChance
         // and on without its crack fill, taking turns while the survivor paces
         // to and fro. The frame cap is lifted for this measurement only (not
         // through the saved settings).
+        private bool _framesWhole;
         private IEnumerator MeasureFrames(string label, int rounds, float seconds)
         {
             var inv = CultureInfo.InvariantCulture;
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
             bool enabled = _minimapEnabled.Value, fill = _modelFill;
-            var modes = new[] { "off", "on", "nofill", "nomodel", "half" };
+            bool wholeWas = WholeStageOpen;
+            var modes = _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
             int nm = modes.Length; var times = new List<float>[nm]; for (int m = 0; m < nm; m++) times[m] = new List<float>();
             var collections = new int[nm]; int draws = 0;
             try
@@ -713,7 +737,8 @@ namespace SecondChance
                     {
                         int mode = (k + r) % nm; // another order each round
                         _minimapEnabled.Value = mode != 0; ApplyMinimapRuntimeState(mode != 0);
-                        _modelFill = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                        WholeStageOpen = _framesWhole && mode == 2;
+                        _modelFill = _framesWhole || mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
                         _modelHiddenForTest = mode == 3; MapRedrawEvery = mode == 4 ? 2 : 1;
                         float begin = Time.realtimeSinceStartup, settle = 2f; int gc = 0; bool counting = false;
                         while (Time.realtimeSinceStartup - begin < settle + seconds)
@@ -737,7 +762,7 @@ namespace SecondChance
                 QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap;
                 _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
                 _modelFill = fill; foreach (var page in _modelPages.Values) ShowPage(page, true);
-                _modelHiddenForTest = false; MapRedrawEvery = 1;
+                _modelHiddenForTest = false; MapRedrawEvery = 1; WholeStageOpen = wholeWas;
             }
             AutoLog("frames " + label + " model draw calls " + draws);
             for (int m = 0; m < nm; m++)

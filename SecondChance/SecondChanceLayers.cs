@@ -29,6 +29,7 @@ namespace SecondChance
             BindGridConfig();
             BindMapCacheConfig();
             BindModelMapConfig();
+            BindWholeStageConfig();
         }
         private ConfigEntry<float> _minimapOpacity;
         private ConfigEntry<bool> _minimapHeightContours;

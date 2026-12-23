@@ -1,0 +1,45 @@
+# v0.7.203: the bigger white arrow on the real HUD, over gold, teal and snowy stages.
+timeout 6
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage goolake
+wait 2
+tp 193.25 -118.62 -17.66
+wait 5
+screen goolake-hud
+expanded 1
+wait 3
+screen goolake-large
+expanded 0
+trystage lakes
+wait 2
+tp 59.52 13.62 140.22
+wait 5
+screen lakes-hud
+expanded 1
+wait 3
+screen lakes-large
+expanded 0
+trystage snowyforest
+wait 2
+tp 52.59 16.44 -87.81
+wait 5
+screen snowyforest-hud
+expanded 1
+wait 3
+screen snowyforest-large
+expanded 0
+trystage sulfurpools
+wait 2
+tp -186.09 4.78 -58.04
+wait 5
+screen sulfurpools-hud
+expanded 1
+wait 3
+screen sulfurpools-large
+expanded 0
+quit

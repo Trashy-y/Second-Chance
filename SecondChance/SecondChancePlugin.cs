@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.203";
+        public const string PluginVersion = "0.7.204";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -751,6 +751,8 @@ namespace SecondChance
                             ". Press " + _minimapViewAngleKey.Value + " to switch.");
                     }
 
+                    if (!localUser.isUIFocused && Input.GetKeyDown(_wholeStageKey.Value)) ToggleWholeStage();
+
                     // Both shortcuts select the same coherent size/zoom state.
                     if (!localUser.isUIFocused && (Input.GetKeyDown(KeyCode.F9) || Input.GetKeyDown(KeyCode.F11)))
                     {
@@ -955,6 +957,7 @@ namespace SecondChance
                 {
                     bool sweep=_minimapHolographicStyle;
                     UpdateMinimapHeading(user.cachedBody);
+                    UpdateWholeStage(user.cachedBody);
                     // Terrain and routes stay continuous. Only interactable echoes fade.
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
@@ -984,6 +987,7 @@ namespace SecondChance
                 }
                 else
                 {
+                    UpdateWholeStage(null);
                     // Without a living body nothing gates the map; keep the
                     // previous every-frame behavior.
                     _minimapCamera.enabled = true;
@@ -1093,6 +1097,7 @@ namespace SecondChance
             // Called every frame while enabled; only a real transition invalidates.
             if (enabled != _minimapRuntimeActive) { _minimapSceneVersion++; _minimapRenderGate.Invalidate(); }
             if (!enabled) {CancelMinimapBuild();_nativeTerrainContours.PauseDiscovery();}
+            if (!enabled && _wholePanel) _wholePanel.SetActive(false);
             if (_minimapPanelObject)
                 _minimapPanelObject.SetActive(enabled);
             if (_minimapSceneRoot)
@@ -1996,11 +2001,11 @@ namespace SecondChance
         }
         private void MinimapFillLightOn(Camera cam)
         {
-            if (cam && (cam == _minimapCamera || cam == _lightProbeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
+            if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
         }
         private void MinimapFillLightOff(Camera cam)
         {
-            if ((cam == _minimapCamera || cam == _lightProbeCamera) && _minimapFillLight) _minimapFillLight.enabled = false;
+            if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight) _minimapFillLight.enabled = false;
         }
         // Ambient probe brightness plus each directional light on level ground.
         private static float StageLightLevel()
@@ -4818,6 +4823,7 @@ namespace SecondChance
 
             if (_retryHeartsObject)
                 Destroy(_retryHeartsObject);
+            DestroyWholeStage();
             if (_minimapCamera)
                 _minimapCamera.targetTexture = null;
             if (_minimapTexture)

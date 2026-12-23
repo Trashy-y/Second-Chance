@@ -90,7 +90,7 @@ public sealed class TestPlugin : MonoBehaviour {
     bool _pendingAutomaticRetry, _hideRetryButtonForThisDefeat;
     float _automaticRetryRequestedAt;
     Config<int> _maxStageRetries = new(2), _usedStageRetries = new(0);
-    GameObject _minimapPanelObject, _minimapSceneRoot;
+    GameObject _wholePanel, _minimapPanelObject, _minimapSceneRoot;
     sealed class RadarClock { public void PauseDiscovery() {} }
     readonly RadarClock _nativeTerrainContours = new();
     Camera _minimapCamera;
@@ -153,14 +153,14 @@ public sealed class TestPlugin : MonoBehaviour {
         var replacement = new HGButton(); GameEndReportPanelController.Current.Buttons = new[] { replacement };
         p.GuardRetryButton(); replacement.onClick.Invoke();
         Check(loads == 2 && !replacement.gameObject.activeSelf, "recreated defeat button cannot bypass exhausted limit");
-        p._minimapPanelObject = new(); p._minimapSceneRoot = new(); p._minimapCamera = new();
+        p._wholePanel = new(); p._minimapPanelObject = new(); p._minimapSceneRoot = new(); p._minimapCamera = new();
         bool buildDisposed=false;
         IEnumerable<int> PausedBuild() { try { yield return 0; yield return 1; } finally { buildDisposed=true; } }
         p._minimapBuild=PausedBuild().GetEnumerator(); p._minimapBuild.MoveNext();
         p.ApplyMinimapRuntimeState(false);
         Check(p._minimapBuild==null && buildDisposed && p._minimapMeshDirty,
             "disabling disposes an unfinished map build and schedules a fresh one for reenable");
-        Check(!p._minimapPanelObject.activeSelf && !p._minimapSceneRoot.activeSelf && !p._minimapCamera.enabled, "minimap off hides panel, root and camera");
+        Check(!p._wholePanel.activeSelf && !p._minimapPanelObject.activeSelf && !p._minimapSceneRoot.activeSelf && !p._minimapCamera.enabled, "minimap off hides panel, root and camera");
         int invalidationsBefore = p._minimapRenderGate.Invalidations;
         p.ApplyMinimapRuntimeState(true); p._nextMinimapScanTime = 42; p.ApplyMinimapRuntimeState(true);
         Check(p._minimapRenderGate.Invalidations == invalidationsBefore + 1, "per-frame reenable calls invalidate the map render gate only on the real transition");

@@ -1,0 +1,66 @@
+# v0.7.204: the whole-stage X-ray view on open, cave, tall and heavy stages.
+timeout 8
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage lakes
+wait 2
+tp -57.98 0.01 -135.77
+wait 3
+aim 35
+whole 1
+wait 1
+screen lakes-a
+aim 155
+wait 1
+screen lakes-b
+trystage dampcavesimple
+wait 2
+tp 32.78 -178.46 -286.79
+wait 3
+aim 35
+whole 1
+wait 1
+screen dampcavesimple-a
+aim 215
+wait 1
+screen dampcavesimple-b
+trystage sulfurpools
+wait 2
+tp 34.58 -14.65 -228.04
+wait 3
+aim 35
+whole 1
+wait 1
+screen sulfurpools-a
+trystage rootjungle
+wait 2
+tp -168.28 38.50 -77.36
+wait 3
+aim 35
+whole 1
+wait 1
+screen rootjungle-a
+trystage skymeadow
+wait 2
+tp 206.91 67.09 -295.54
+wait 3
+aim 35
+whole 1
+wait 1
+screen skymeadow-a
+trystage golemplains
+wait 2
+tp 124.45 -132.06 -253.75
+wait 3
+aim 35
+whole 1
+wait 1
+screen golemplains-a
+whole 0
+wait 1
+screen golemplains-closed
+quit
