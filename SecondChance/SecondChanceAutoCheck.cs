@@ -414,6 +414,34 @@ namespace SecondChance
                     AutoLog("enemies made " + made + ", alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count);
                     break;
                 }
+                case "markercheck":
+                {
+                    // Goes to every purchasable thing (chests, shrines, drones...)
+                    // and compares its icon with the object and the ground (v0.7.199).
+                    int seen = 0, shown = 0, off = 0; float worstPx = 0, worstSide = 0, worstGround = 0;
+                    foreach (var thing in FindObjectsOfType<PurchaseInteraction>())
+                    {
+                        if (!thing || seen >= 30) continue;
+                        Vector3 at = thing.transform.position; seen++;
+                        Submit(FormattableString.Invariant($"sc_test_position {at.x + 3f} {at.y + 2f} {at.z}"));
+                        yield return new WaitForSecondsRealtime(0.7f);
+                        if (!thing) continue;
+                        bool found = false;
+                        foreach (var m in _minimapInteractables.Diagnostics(_minimapRawImage, _minimapCamera, _minimapPointsHolder, ScaleMarkerPoint))
+                        {
+                            if (!m.visible || (m.objectOrigin - thing.transform.position).sqrMagnitude > 0.01f) continue;
+                            found = true; shown++;
+                            float side = new Vector2(m.worldAnchor.x - at.x, m.worldAnchor.z - at.z).magnitude;
+                            float ground = Physics.Raycast(m.worldAnchor + Vector3.up * 1.5f, Vector3.down, out var hit, 30f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? Mathf.Abs(hit.point.y - m.worldAnchor.y) : 99f;
+                            worstPx = Mathf.Max(worstPx, m.errorPixels); worstSide = Mathf.Max(worstSide, side); worstGround = Mathf.Max(worstGround, ground);
+                            if (side > 2f || ground > 1f || m.errorPixels > 1f) { off++; AutoLog("markeroff " + m.name + " side " + side.ToString("F1") + "m ground " + ground.ToString("F1") + "m px " + m.errorPixels.ToString("F2") + " at " + at.ToString("F1")); }
+                            break;
+                        }
+                        if (!found) AutoLog("markermissing " + thing.name + " available " + thing.available + " at " + at.ToString("F1"));
+                    }
+                    AutoLog("markercheck " + step[1] + ": things " + seen + " shown " + shown + " off " + off + " worst side " + worstSide.ToString("F2") + "m ground " + worstGround.ToString("F2") + "m px " + worstPx.ToString("F2"));
+                    break;
+                }
                 case "workers":
                     ModelWorkerCount = Mathf.Clamp((int)F(1), 1, _modelWorkers.Length);
                     break;

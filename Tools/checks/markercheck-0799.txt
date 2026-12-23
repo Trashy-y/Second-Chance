@@ -1,0 +1,29 @@
+# v0.7.199: every chest, shrine and drone against its map icon.
+timeout 6
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage golemplains
+wait 6
+markercheck golemplains
+screen golemplains
+trystage blackbeach
+wait 6
+markercheck blackbeach
+screen blackbeach
+trystage goolake
+wait 6
+markercheck goolake
+screen goolake
+trystage foggyswamp
+wait 6
+markercheck foggyswamp
+screen foggyswamp
+trystage wispgraveyard
+wait 6
+markercheck wispgraveyard
+screen wispgraveyard
+quit
