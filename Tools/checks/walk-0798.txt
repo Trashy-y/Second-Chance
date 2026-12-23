@@ -1,0 +1,64 @@
+# v0.7.198: walking on hilly stages: height steps, rebuilds, slow frames; walk 0 0 is standing still after.
+timeout 8
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage sulfurpools
+wait 5
+mark sulfurpools
+tp -186.09 4.77 -58.04
+wait 5
+walk 1 0 5
+walk 0 0 2
+walk 0 1 5
+walk 0 0 2
+walk -1 -1 5
+walk 0 0 2
+trystage golemplains
+wait 5
+mark golemplains
+tp 3.19 -151.09 20.65
+wait 5
+walk 1 0 5
+walk 0 0 2
+walk 0 1 5
+walk 0 0 2
+walk -1 -1 5
+walk 0 0 2
+trystage foggyswamp
+wait 5
+mark foggyswamp
+tp 24.34 -149.88 35.89
+wait 5
+walk 1 0 5
+walk 0 0 2
+walk 0 1 5
+walk 0 0 2
+walk -1 -1 5
+walk 0 0 2
+trystage rootjungle
+wait 5
+mark rootjungle
+tp 131.38 16.65 -91.58
+wait 5
+walk 1 0 5
+walk 0 0 2
+walk 0 1 5
+walk 0 0 2
+walk -1 -1 5
+walk 0 0 2
+trystage snowyforest
+wait 5
+mark snowyforest
+tp 52.59 16.42 -87.81
+wait 5
+walk 1 0 5
+walk 0 0 2
+walk 0 1 5
+walk 0 0 2
+walk -1 -1 5
+walk 0 0 2
+quit

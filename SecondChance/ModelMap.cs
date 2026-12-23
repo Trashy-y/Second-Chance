@@ -622,8 +622,23 @@ namespace SecondChance
                 MinX = MinY = MinZ = float.MaxValue; MaxX = MaxY = MaxZ = float.MinValue;
             }
         }
-        private readonly List<float> poly = new List<float>(), polyOut = new List<float>();
-        private readonly int[] cornerScratch = new int[PageCells * PageCells];
+        private List<float> poly = new List<float>(), polyOut = new List<float>();
+        private int[] cornerScratch = new int[PageCells * PageCells];
+
+        // The same map with its own BuildPage scratch, so several threads can
+        // build pages at once (v0.7.198). The stage data is shared, read only.
+        public ModelMap Worker()
+        {
+            var w = (ModelMap)MemberwiseClone();
+            w.poly = new List<float>(); w.polyOut = new List<float>(); w.cornerScratch = new int[cornerScratch.Length];
+            w.hiddenCells = new List<int>[hiddenCells.Length]; w.hiddenDrop = new bool[0];
+            w.splitPieces = new List<float>(); w.splitFacing = new List<sbyte>(); w.splitNormal = new List<int>(); w.band = new float[band.Length];
+            w.smoothIndex = new Dictionary<(float, float, float), int>(); w.smoothSum = new float[0]; w.cornerSlot = new int[0];
+            w.roofSplitOut = new List<float>(); w.roofSplitFacing = new List<sbyte>(); w.roofSplitNormal = new List<int>();
+            w.roofWork = new float[roofWork.Length][];
+            for (int i = 0; i < roofWork.Length; i++) w.roofWork[i] = new float[roofWork[i].Length];
+            return w;
+        }
 
         // Known cells around a page: 6x6 bits, page cells plus a ring of
         // neighbours, bit (z+1)*6+(x+1) for cell (x,z) of the page (-1..4).
@@ -793,7 +808,7 @@ namespace SecondChance
         public static bool RemoveCoveredFloors = true;
         public const float HiddenFloorMin = 0.02f, HiddenFloorMax = 1.5f, HiddenCell = 2f;
         public int HiddenFloors { get; private set; }
-        private readonly List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
+        private List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
         private bool[] hiddenDrop = new bool[0];
         private void RemoveHiddenFloors(Page page)
         {
@@ -882,10 +897,10 @@ namespace SecondChance
         public const float SplitMinSpan = 3f;
         public const float TallSplit = 16f;
         public int SlabSplits { get; private set; }
-        private readonly List<float> splitPieces = new List<float>();
-        private readonly List<sbyte> splitFacing = new List<sbyte>();
-        private readonly List<int> splitNormal = new List<int>();
-        private readonly float[] band = new float[3 * 3 * 4];
+        private List<float> splitPieces = new List<float>();
+        private List<sbyte> splitFacing = new List<sbyte>();
+        private List<int> splitNormal = new List<int>();
+        private float[] band = new float[3 * 3 * 4];
         private void SplitAtSlabs(Page page)
         {
             var p = page.Pieces;
@@ -972,7 +987,7 @@ namespace SecondChance
         // 60 degrees from its own face (a real edge stays sharp). The ray-
         // rebuilt rock is rows of thin strips whose flat normals differ a
         // little row to row; flat shaded they read as stripes.
-        private readonly Dictionary<(float, float, float), int> smoothIndex = new Dictionary<(float, float, float), int>();
+        private Dictionary<(float, float, float), int> smoothIndex = new Dictionary<(float, float, float), int>();
         private float[] smoothSum = new float[0];
         private void SmoothNormals(Page page)
         {
@@ -1441,10 +1456,10 @@ namespace SecondChance
         public const int RoofSplitDepth = 6;
         public int RoofSplits { get; private set; }
         private static readonly int[] RoofParts = { 0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5 };
-        private readonly List<float> roofSplitOut = new List<float>();
-        private readonly List<sbyte> roofSplitFacing = new List<sbyte>();
-        private readonly List<int> roofSplitNormal = new List<int>();
-        private readonly float[][] roofWork = { new float[18], new float[18], new float[18], new float[18], new float[18], new float[18] };
+        private List<float> roofSplitOut = new List<float>();
+        private List<sbyte> roofSplitFacing = new List<sbyte>();
+        private List<int> roofSplitNormal = new List<int>();
+        private float[][] roofWork = { new float[18], new float[18], new float[18], new float[18], new float[18], new float[18] };
         private void SplitMixedRoofs(Page page)
         {
             var p = page.Pieces;

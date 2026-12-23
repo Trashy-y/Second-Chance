@@ -1,0 +1,29 @@
+# v0.7.198: frame cost in a crowd, normal and large map.
+timeout 8
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage rootjungle
+wait 6
+enemies 40
+wait 3
+frames rootjungle-crowd 2 4
+expanded 1
+wait 4
+frames rootjungle-crowd-large 2 4
+enemies 0
+expanded 0
+trystage golemplains
+wait 6
+enemies 40
+wait 3
+frames golemplains-crowd 2 4
+expanded 1
+wait 4
+frames golemplains-crowd-large 2 4
+enemies 0
+expanded 0
+quit

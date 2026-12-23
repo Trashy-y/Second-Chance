@@ -1,0 +1,63 @@
+# v0.7.198: map fill time after a teleport, one page worker against four.
+timeout 8
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+trystage rootjungle
+workers 1
+wait 6
+tp -168.28 38.50 -77.36
+fill rootjungle-0
+tp 131.38 16.65 -91.58
+fill rootjungle-1
+tp 14.79 -6.18 134.03
+fill rootjungle-2
+trystage rootjungle
+workers 4
+wait 6
+tp -168.28 38.50 -77.36
+fill rootjungle-0
+tp 131.38 16.65 -91.58
+fill rootjungle-1
+tp 14.79 -6.18 134.03
+fill rootjungle-2
+trystage nest
+workers 1
+wait 6
+tp -286.37 104.71 -4.58
+fill nest-0
+tp 13.59 62.10 -8.52
+fill nest-1
+tp -139.62 93.39 -193.19
+fill nest-2
+trystage nest
+workers 4
+wait 6
+tp -286.37 104.71 -4.58
+fill nest-0
+tp 13.59 62.10 -8.52
+fill nest-1
+tp -139.62 93.39 -193.19
+fill nest-2
+trystage snowyforest
+workers 1
+wait 6
+tp -15.30 20.80 204.41
+fill snowyforest-0
+tp 52.59 16.42 -87.81
+fill snowyforest-1
+tp 281.63 51.81 161.73
+fill snowyforest-2
+trystage snowyforest
+workers 4
+wait 6
+tp -15.30 20.80 204.41
+fill snowyforest-0
+tp 52.59 16.42 -87.81
+fill snowyforest-1
+tp 281.63 51.81 161.73
+fill snowyforest-2
+quit

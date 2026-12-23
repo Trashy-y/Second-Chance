@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using SecondChance;
 
@@ -252,14 +253,15 @@ static class Program
                 if (near[best] < 30 * 30) break;
                 spots.Add(floors[best]);
             }
+            float auditHalf = float.Parse(Environment.GetEnvironmentVariable("MAPDBG_HALF") ?? "100", inv); // 240: the large map
             var fine = ModelMap.LoadWithCache(args[1], ModelMap.CacheFormat); var raw = ModelMap.Load(args[1], 0, 0, 0);
             for (int k = 0; k < spots.Count; k++)
             {
                 var p = spots[k];
-                PagesDrawn = 0; TrisDrawn = 0; var old = RenderMap(fine, p.x, p.y, p.z, 100, 12, 0); int oldPages = PagesDrawn; long oldTris = TrisDrawn;
-                PagesDrawn = 0; TrisDrawn = 0; var a = RenderMap(fine, p.x, p.y, p.z, 100, 12, 1); int newPages = PagesDrawn; long newTris = TrisDrawn;
-                var all = RenderMap(fine, p.x, p.y, p.z, 100, 12, 2); int oldHoles = 0;
-                var r = RenderMap(raw, p.x, p.y, p.z, 100, 1e9f, 2);
+                PagesDrawn = 0; TrisDrawn = 0; var old = RenderMap(fine, p.x, p.y, p.z, auditHalf, 12, 0); int oldPages = PagesDrawn; long oldTris = TrisDrawn;
+                PagesDrawn = 0; TrisDrawn = 0; var a = RenderMap(fine, p.x, p.y, p.z, auditHalf, 12, 1); int newPages = PagesDrawn; long newTris = TrisDrawn;
+                var all = RenderMap(fine, p.x, p.y, p.z, auditHalf, 12, 2); int oldHoles = 0;
+                var r = RenderMap(raw, p.x, p.y, p.z, auditHalf, 1e9f, 2);
                 int holes = 0, ghosts = 0, lost = 0, drawn = 0; var diff = new int[N * N];
                 for (int i = 0; i < a.Length; i++)
                 {
@@ -272,6 +274,26 @@ static class Program
                 SaveMap(diff, Path.Combine(args[6], stage + "-" + k + ".png"));
             }
             return 0;
+        }
+        // --parallel <pages> <model>...: pages built on 4 threads (ModelMap.Worker)
+        // must equal the same pages built one by one.
+        if (args.Length >= 3 && args[0] == "--parallel")
+        {
+            int bad = 0;
+            foreach (var file in args.Skip(2))
+            {
+                var pm = ModelMap.LoadWithCache(file, ModelMap.CacheFormat); var keys = new List<(int, int)>();
+                for (int px = -60; px <= 60; px++) for (int pz = -60; pz <= 60; pz++) if (pm.HasPage(px, pz)) keys.Add((px, pz));
+                int step = Math.Max(1, keys.Count / int.Parse(args[1])); keys = keys.Where((_, i) => i % step == 0).ToList();
+                string Sum(ModelMap.Page p) { ulong h = 14695981039346656037; void Add(int v) { h = (h ^ (uint)v) * 1099511628211; } foreach (float v in p.Vertices) Add(BitConverter.SingleToInt32Bits(v)); foreach (float v in p.Normals) Add(BitConverter.SingleToInt32Bits(v)); foreach (int v in p.SlabValue) Add(v); foreach (int v in p.SlabFirstTriangle) Add(v); foreach (float v in p.CapTop) Add(BitConverter.SingleToInt32Bits(v)); return p.TriangleCount + ":" + h; }
+                var w = System.Diagnostics.Stopwatch.StartNew(); var one = new ModelMap.Page(); var serial = keys.Select(k => { pm.BuildPage(k.Item1, k.Item2, null, one); return Sum(one); }).ToArray(); double a = w.Elapsed.TotalMilliseconds;
+                w.Restart(); var many = new string[keys.Count]; int at = -1;
+                var threads = Enumerable.Range(0, 4).Select(_ => new System.Threading.Thread(() => { var m = pm.Worker(); var p = new ModelMap.Page(); int i; while ((i = System.Threading.Interlocked.Increment(ref at)) < keys.Count) { m.BuildPage(keys[i].Item1, keys[i].Item2, null, p); many[i] = Sum(p); } })).ToArray();
+                foreach (var th in threads) th.Start(); foreach (var th in threads) th.Join();
+                int diff = serial.Zip(many, (x, y) => x == y ? 0 : 1).Sum(); bad += diff;
+                Console.WriteLine(Path.GetFileNameWithoutExtension(file) + " pages " + keys.Count + " different " + diff + " serial " + a.ToString("F0") + "ms parallel " + w.Elapsed.TotalMilliseconds.ToString("F0") + "ms");
+            }
+            return bad == 0 ? 0 : 1;
         }
         // --pagetime <model> x z: builds the pages in view of x,z from the cache, one by one.
         if (args.Length >= 4 && args[0] == "--pagetime")
@@ -754,6 +776,7 @@ static class Program
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
             Check(!ModelMap.Backwards(0, 0, 0, 0, 0, 9, 9, 0, 0, 0, 1, 0) && ModelMap.Backwards(0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 1, 0), "a triangle wound against its surface is turned");
             Check(ModelMap.Overhead(mesa, 0, 25f) && !ModelMap.Overhead(mesa, 0, 35f), "a level far overhead goes behind the map");
+            { var p1 = new ModelMap.Page(); var p2 = new ModelMap.Page(); stack.BuildPage(0, 0, null, p1); stack.Worker().BuildPage(0, 0, null, p2); Check(p1.TriangleCount > 0 && p1.Vertices.SequenceEqual(p2.Vertices) && p1.Normals.SequenceEqual(p2.Normals), "a worker copy builds the same page"); }
             ModelMap.Runs(page, 9f, 12f, runs);            stack.BuildPage(0, 0, (x, z) => false, page);
             Check(page.TriangleCount == 0, "undiscovered cells left out");
         }

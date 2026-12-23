@@ -50,7 +50,6 @@ namespace SecondChance
             public bool GroundShown, PitsShown;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
-        private readonly ModelMap.Page _modelPageScratch = new ModelMap.Page();
         // One page is built at a time on a worker thread (ModelMap's scratch
         // is not shared between threads); the main thread only uploads it.
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -63,17 +62,34 @@ namespace SecondChance
         };
         private sealed class ModelPageJob
         {
-            public ModelMap Map; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
+            public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
         }
-        private ModelPageJob _modelJob;
-        private ModelVertex[] _modelVertexPool = new ModelVertex[0];
+        // Pages are built several at a time (v0.7.198): one at a time took 4
+        // to 5s to fill the map after a teleport on Sundered Grove.
+        private sealed class ModelWorker
+        {
+            public ModelMap Source, Map; public ModelPageJob Job;
+            public readonly ModelMap.Page Data = new ModelMap.Page();
+            public ModelVertex[] Vertices = new ModelVertex[0];
+        }
+        private readonly ModelWorker[] _modelWorkers = new ModelWorker[4];
+        internal int ModelWorkerCount = Mathf.Clamp(Environment.ProcessorCount / 2 - 1, 1, 4);
+        private const double ModelUploadMs = 2; // per frame; at least one page
+        private const float OutOfPicture = 1e9f; // sorts pages not in the picture last
+        private ModelPageJob JobFor(int px, int pz)
+        {
+            foreach (var w in _modelWorkers) if (w?.Job != null && w.Job.Source == _modelMap && w.Job.Px == px && w.Job.Pz == pz) return w.Job;
+            return null;
+        }
+        private int ModelJobs() { int n = 0; foreach (var w in _modelWorkers) if (w?.Job != null) n++; return n; }
         // Plateau height: ground above it is flattened (ModelMap.Flatten).
         // It follows the survivor with 3m of slack so jumping does not
         // rebuild pages.
         private float _modelTop = float.NaN, _modelSteadyY = float.NaN, _modelSteadyAt;
         private readonly List<(int Start, int Count, int Band)> _modelRuns = new List<(int, int, int)>();
-        private readonly List<(int, int)> _modelWanted = new List<(int, int)>(), _modelGone = new List<(int, int)>();
+        private readonly List<(int, int)> _modelGone = new List<(int, int)>();
+        private readonly List<(int Px, int Pz, float Order)> _modelWanted = new List<(int, int, float)>();
         private readonly Dictionary<string, Material[]> _modelMaterialSets = new Dictionary<string, Material[]>();
         private readonly System.Text.StringBuilder _modelKey = new System.Text.StringBuilder();
         private int[] _modelIdentity = new int[0];
@@ -265,14 +281,15 @@ namespace SecondChance
                         if (!_modelMap.PageInView(px, pz, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare)) continue;
                         if (!_modelRevealed.Contains((px, pz)) && _modelMap.RevealedInView(px, pz, player.x, player.y, player.z, _modelView, _minimapRevealRadius.Value)) _modelRevealed.Add((px, pz));
                         long mask = KnownMask(px, pz);
-                        if (_modelJob != null && _modelJob.Px == px && _modelJob.Pz == pz && _modelJob.Known == mask && _modelJob.Top == _modelTop) continue;
+                        var busy = JobFor(px, pz);
+                        if (busy != null && busy.Known == mask && busy.Top == _modelTop) continue;
                         _modelPages.TryGetValue((px, pz), out var page);
                         bool stale = page != null && page.BuiltTop != _modelTop && (page.RawMaxY > Mathf.Min(page.BuiltTop, _modelTop) || page.HasPits);
-                        if (page == null ? mask != 0 : page.Mask != mask || stale) _modelWanted.Add((px, pz));
+                        if (page == null ? mask != 0 : page.Mask != mask || stale) _modelWanted.Add((px, pz, PageDistance((px, pz), player) + (_modelMap.PageInView(px, pz, player.x, player.y, player.z, _modelView, ModelFlattenAbove, 0f) ? 0f : OutOfPicture)));
                         else if (page != null && !page.Object.activeSelf) { page.Object.SetActive(true); _minimapSceneVersion++; }
                     }
-                // Nearest first, so the ground around the survivor shows first.
-                _modelWanted.Sort((a, b) => PageDistance(a, player).CompareTo(PageDistance(b, player)));
+                // What the picture shows first, nearest first.
+                _modelWanted.Sort((a, b) => a.Order.CompareTo(b.Order));
                 // Pages out of view are hidden; far ones are freed.
                 _modelGone.Clear();
                 foreach (var pair in _modelPages)
@@ -282,13 +299,19 @@ namespace SecondChance
                 }
                 foreach (var key in _modelGone) { DestroyModelPage(_modelPages[key]); _modelPages.Remove(key); }
             }
-            // Pages are built on a worker, nearest first; a finished one is
-            // uploaded here and the next one started at once.
-            if (_modelJob != null && _modelJob.Task.IsCompleted) FinishModelPage(player.y, cut);
-            if (_modelJob == null && _modelWanted.Count > 0)
+            // Pages are built on workers; finished ones are uploaded here, a
+            // few per frame, and the next ones started at once. A page whose
+            // older build is still running waits, so it cannot be overwritten.
+            double uploadStart = _modelWatch.Elapsed.TotalMilliseconds; bool uploaded = false;
+            for (int i = 0; i < _modelWorkers.Length; i++)
             {
-                var key = _modelWanted[0]; _modelWanted.RemoveAt(0);
-                StartModelPage(key.Item1, key.Item2, KnownMask(key.Item1, key.Item2));
+                var worker = _modelWorkers[i] ?? (_modelWorkers[i] = new ModelWorker());
+                if (worker.Job != null && worker.Job.Task.IsCompleted && (!uploaded || _modelWatch.Elapsed.TotalMilliseconds - uploadStart < ModelUploadMs)) { FinishModelPage(worker, player.y, cut); uploaded = true; }
+                if (worker.Job != null || i >= ModelWorkerCount) continue;
+                int next = _modelWanted.FindIndex(p => JobFor(p.Px, p.Pz) == null);
+                if (next < 0) continue;
+                var key = _modelWanted[next]; _modelWanted.RemoveAt(next);
+                StartModelPage(worker, key.Px, key.Pz, KnownMask(key.Px, key.Pz));
             }
             SyncModelMaterials();
             PlacePitObjects(false);
@@ -353,13 +376,14 @@ namespace SecondChance
                 if (page.AnyBehind) page.BuiltTop = float.NaN; // rebuilt for the new view angle
             }
         }
-        private void StartModelPage(int px, int pz, long known)
+        private void StartModelPage(ModelWorker worker, int px, int pz, long known)
         {
-            var job = new ModelPageJob { Map = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Behind = ModelPitShift() * 1.5f, Vertices = _modelVertexPool };
-            var data = _modelPageScratch;
+            if (worker.Source != _modelMap) { worker.Source = _modelMap; worker.Map = _modelMap.Worker(); }
+            var job = new ModelPageJob { Source = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Behind = ModelPitShift() * 1.5f, Vertices = worker.Vertices };
+            var data = worker.Data; var map = worker.Map;
             job.Task = Task.Run(() =>
             {
-                job.Map.BuildPage(job.Px, job.Pz, job.Known, data);
+                map.BuildPage(job.Px, job.Pz, job.Known, data);
                 int n = data.TriangleCount * 3;
                 if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
                 var v = data.Vertices; var nr = data.Normals; var flat = new float[9];
@@ -409,20 +433,20 @@ namespace SecondChance
                         (job.Vertices[i + 1], job.Vertices[i + 2]) = (job.Vertices[i + 2], job.Vertices[i + 1]);
                 }
             });
-            _modelJob = job;
+            worker.Job = job;
         }
 
-        private void FinishModelPage(float playerY, float cut)
+        private void FinishModelPage(ModelWorker worker, float playerY, float cut)
         {
-            var job = _modelJob; _modelJob = null;
-            _modelVertexPool = job.Vertices;
-            if (job.Map != _modelMap || !_modelMapRoot) return; // stage changed meanwhile
+            var job = worker.Job; worker.Job = null;
+            worker.Vertices = job.Vertices;
+            if (job.Source != _modelMap || !_modelMapRoot) { worker.Source = worker.Map = null; return; } // stage changed meanwhile
             if (job.Task.IsFaulted)
             {
                 Logger.LogWarning("[MINIMAP] Model page " + job.Px + "," + job.Pz + " failed: " + job.Task.Exception.GetBaseException().Message);
                 return;
             }
-            var data = _modelPageScratch;
+            var data = worker.Data;
             if (!_modelPages.TryGetValue((job.Px, job.Pz), out var page))
             {
                 page = new ModelMapPage { Object = new GameObject("SecondChanceModelPage_" + job.Px + "_" + job.Pz), Mesh = new Mesh() };
@@ -591,6 +615,7 @@ namespace SecondChance
         {
             foreach (var page in _modelPages.Values) DestroyModelPage(page);
             _modelPages.Clear(); _modelWanted.Clear();
+            foreach (var w in _modelWorkers) if (w != null && w.Job == null) w.Source = w.Map = null; // frees the old stage
             _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN; _modelLevel = float.NaN;
             ShowModelMap(false);
         }

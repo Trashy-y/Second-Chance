@@ -385,13 +385,52 @@ namespace SecondChance
                     float dx = F(1), dz = F(2), seconds = F(3);
                     float length = Mathf.Sqrt(dx * dx + dz * dz);
                     var direction = length > 0 ? new Vector3(dx / length, 0, dz / length) : Vector3.zero;
-                    float until = Time.realtimeSinceStartup + seconds;
+                    // What could make the map jump while walking (v0.7.198):
+                    // height steps, page rebuilds and slow frames.
+                    float until = Time.realtimeSinceStartup + seconds, level = _modelLevel, top = _modelTop, worst = 0, lowY = float.MaxValue, highY = float.MinValue; int levels = 0, tops = 0, built = _modelPagesBuilt, slow = 0, frames = 0;
                     while (Time.realtimeSinceStartup < until)
                     {
                         var body = LocalBody();
                         if (body && body.characterMotor) body.characterMotor.rootMotion += direction * 7f * Time.deltaTime;
                         yield return null;
+                        float ms = Time.unscaledDeltaTime * 1000f; frames++; worst = Mathf.Max(worst, ms); if (ms > 33.3f) slow++;
+                        if (body) { lowY = Mathf.Min(lowY, body.footPosition.y); highY = Mathf.Max(highY, body.footPosition.y); }
+                        if (_modelLevel != level) { level = _modelLevel; levels++; }
+                        if (_modelTop != top) { top = _modelTop; tops++; }
                     }
+                    AutoLog("walked " + seconds + "s, height range " + (highY - lowY).ToString("F1") + "m: colour steps " + levels + ", overhead steps " + tops + ", pages built " + (_modelPagesBuilt - built) + ", worst frame " + worst.ToString("F1") + "ms, over33ms " + slow + " of " + frames);
+                    break;
+                }
+                case "enemies":
+                {
+                    // enemies <count>: a crowd around the survivor for lag tests.
+                    var body = LocalBody(); int made = 0; var kinds = new[] { "LemurianMaster", "BeetleMaster", "WispMaster", "GolemMaster" };
+                    for (int i = 0; body && i < (int)F(1); i++)
+                    {
+                        var prefab = MasterCatalog.FindMasterPrefab(kinds[i % kinds.Length]); if (!prefab) continue;
+                        float a = i * 2.4f, r = 12f + i % 5 * 5f;
+                        if (new MasterSummon { masterPrefab = prefab, position = body.footPosition + new Vector3(Mathf.Cos(a) * r, 6f, Mathf.Sin(a) * r), rotation = Quaternion.identity, teamIndexOverride = TeamIndex.Monster, ignoreTeamMemberLimit = true }.Perform()) made++;
+                    }
+                    AutoLog("enemies made " + made + ", alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count);
+                    break;
+                }
+                case "workers":
+                    ModelWorkerCount = Mathf.Clamp((int)F(1), 1, _modelWorkers.Length);
+                    break;
+                case "fill":
+                {
+                    // Time from now (right after a tp) until the picture, and
+                    // then everything around it, is built (v0.7.198).
+                    float begin = Time.realtimeSinceStartup, picture = 0, all = 0, worst = 0; int built = _modelPagesBuilt;
+                    yield return null;
+                    while (Time.realtimeSinceStartup - begin < 15f && Time.realtimeSinceStartup - begin - all < 0.6f)
+                    {
+                        yield return null;
+                        float now = Time.realtimeSinceStartup - begin; worst = Mathf.Max(worst, Time.unscaledDeltaTime * 1000f);
+                        if (_modelWanted.Count > 0 || ModelJobs() > 0) all = now;
+                        if (_modelWanted.Count > 0 && _modelWanted[0].Order < OutOfPicture) picture = now;
+                    }
+                    AutoLog("fill " + step[1] + ": workers " + ModelWorkerCount + " picture " + picture.ToString("F2") + "s all " + all.ToString("F2") + "s pages " + (_modelPagesBuilt - built) + " worst frame " + worst.ToString("F1") + "ms");
                     break;
                 }
                 case "frames":
