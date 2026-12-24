@@ -59,7 +59,7 @@ namespace SecondChance
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
             float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
-            ahead = FindTableSpot(body.footPosition, cam.transform.position, ahead, tan, _holoSize.Value, out _holoWide, out _holoLand, out float height);
+            ahead = FindTableSpot(body.footPosition, cam.transform.position, ahead, tan, cam.fieldOfView * 0.5f - 2f + Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, 0f, 35f), _holoSize.Value, out _holoWide, out _holoLand, out float height);
             _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
             float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.1f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.1f;
             _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, room);
@@ -73,7 +73,7 @@ namespace SecondChance
         // spots the one where the level table lies low, in plain sight and on
         // the screen. Beside a wall that is a smaller one (v0.7.270).
         private static float _holoFitWeight = 40f; // 0 in the auto-check, to compare
-        private static Vector3 FindTableSpot(Vector3 foot, Vector3 eye, Vector3 straight, float tan, float full, out float wide, out Vector3 land, out float height)
+        private static Vector3 FindTableSpot(Vector3 foot, Vector3 eye, Vector3 straight, float tan, float low, float full, out float wide, out Vector3 land, out float height)
         {
             float best = float.MaxValue; Vector3 ahead = straight; wide = full; land = foot; height = foot.y;
             foreach (float turn in new[] { -17f, -8f, -26f, 17f, 0f, -34f, 34f, -52f, 52f })
@@ -82,7 +82,7 @@ namespace SecondChance
                     {
                         float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
                         float cost = (1f - share) * 7f + Mathf.Abs(turn + 17f) * 0.03f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + (gap - 1.8f) * 0.25f;
-                        cost += _holoFitWeight * OffScreen(foot + way * (size + gap), eye, straight, tan, size); if (cost >= best) continue;
+                        cost += _holoFitWeight * OffScreen(foot + way * (size + gap), eye, straight, tan, size) + (_holoFitWeight > 0f ? 8f : 0f) * BelowScreen(foot + way * (size + gap), eye, straight, low, size); if (cost >= best) continue;
                         cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top); if (cost >= best) continue;
                         best = cost; ahead = way; wide = size; land = under; height = top;
                     }
@@ -92,11 +92,18 @@ namespace SecondChance
                 foreach (float share in new[] { 0.8f, 0.62f, 0.48f, 0.36f })
                     foreach (float back in new[] { 0f, 0.5f })
                     {
-                        float size = full * share, cost = 3.5f + (1f - share) * 7f + _holoFitWeight * OffScreen(foot - straight * size * back, eye, straight, tan, size); if (cost >= best) continue;
+                        float size = full * share, cost = 3.5f + (1f - share) * 7f + _holoFitWeight * OffScreen(foot - straight * size * back, eye, straight, tan, size) + 8f * BelowScreen(foot - straight * size * back, eye, straight, low, size); if (cost >= best) continue;
                         cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top); if (cost >= best) continue;
                         best = cost; ahead = straight; wide = size; land = under; height = top;
                     }
             return ahead;
+        }
+        // How far its near edge lies below the screen, 1 for 30 degrees; low is
+        // the steepest angle still on it. A cut edge beats one inside a wall.
+        private static float BelowScreen(Vector3 centre, Vector3 eye, Vector3 straight, float low, float size)
+        {
+            float near = Mathf.Max(0.1f, Vector3.Dot(centre - eye, straight) - size * 0.87f);
+            return Mathf.Max(0f, Mathf.Atan2(eye.y - centre.y - 0.55f, near) * Mathf.Rad2Deg - low) / 30f;
         }
         // How many of its middle and six corners a wall hides, the middle counting twice.
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)
@@ -113,8 +120,6 @@ namespace SecondChance
             {
                 float a = i * 60f * Mathf.Deg2Rad; Vector3 to = centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size - eye;
                 past = Mathf.Max(past, Mathf.Abs(Vector3.Dot(to, side)) / (Mathf.Max(0.5f, Vector3.Dot(to, straight)) * tan) - 0.96f);
-                // Nor may its near edge lie below the screen, looking a little down.
-                past = Mathf.Max(past, (Mathf.Atan2(eye.y - centre.y - 0.55f, Mathf.Max(0.1f, Vector3.Dot(to, straight))) * Mathf.Rad2Deg - 37f) / 30f);
             }
             return past;
         }
