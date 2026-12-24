@@ -63,7 +63,8 @@ namespace SecondChance
                     foreach (float gap in new[] { 2.4f, 4.4f })
                     {
                         float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
-                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn - 17f) * 0.015f + (gap - 2.4f) * 0.25f;
+                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn - 17f) * 0.004f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + // far to the side it leaves the screen
+                            (gap - 2.4f) * 0.25f;
                         if (cost >= best) continue;
                         best = cost; ahead = way; _holoWide = size; _holoLand = land; _holoCentre = new Vector3(land.x, height, land.z);
                     }
