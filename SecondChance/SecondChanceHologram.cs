@@ -58,19 +58,9 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            // A little to the left, clear of the survivor and the minimap: of many
-            // spots the one where the level table lies low and in plain sight.
-            float full = _holoSize.Value, best = float.MaxValue; Vector3 foot = body.footPosition, eye = foot + Vector3.up * 3f, straight = ahead;
-            foreach (float turn in new[] { -17f, 17f, -34f, 34f, 0f, -52f, 52f })
-                foreach (float share in new[] { 1f, 0.8f, 0.62f })
-                    foreach (float gap in new[] { 1.8f, 4f })
-                    {
-                        float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
-                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn + 17f) * 0.03f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + // far to the side it leaves the screen
-                            (gap - 1.8f) * 0.25f;
-                        if (cost >= best) continue;
-                        best = cost; ahead = way; _holoWide = size; _holoLand = land; _holoCentre = new Vector3(land.x, height, land.z);
-                    }
+            float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
+            ahead = FindTableSpot(body.footPosition, cam.transform.position, ahead, tan, _holoSize.Value, out _holoWide, out _holoLand, out float height);
+            _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
             float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.1f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.1f;
             _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, room);
             _holoFrom = body.corePosition + ahead * 0.5f + Vector3.up * 0.4f; _holoHead = 0f;
@@ -79,6 +69,36 @@ namespace SecondChance
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
         }
         private float _holoHead; private string _holoWhy = ""; // why the last one went, for the auto-check
+        // A little to the left, clear of the survivor and the minimap: of many
+        // spots the one where the level table lies low, in plain sight and on
+        // the screen. Beside a wall that is a smaller one (v0.7.270).
+        private static float _holoFitWeight = 12f; // 0 in the auto-check, to compare
+        private static Vector3 FindTableSpot(Vector3 foot, Vector3 eye, Vector3 straight, float tan, float full, out float wide, out Vector3 land, out float height)
+        {
+            float best = float.MaxValue; Vector3 ahead = straight; wide = full; land = foot; height = foot.y;
+            foreach (float turn in new[] { -17f, -8f, -26f, 17f, 0f, -34f, 34f, -52f, 52f })
+                foreach (float share in new[] { 1f, 0.8f, 0.62f, 0.48f })
+                    foreach (float gap in new[] { 1.8f, 4f })
+                    {
+                        float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
+                        float cost = (1f - share) * 7f + Mathf.Abs(turn + 17f) * 0.03f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + (gap - 1.8f) * 0.25f;
+                        cost += _holoFitWeight * OffScreen(foot + way * (size + gap), eye, straight, tan, size); if (cost >= best) continue;
+                        cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top); if (cost >= best) continue;
+                        best = cost; ahead = way; wide = size; land = under; height = top;
+                    }
+            return ahead;
+        }
+        // How far the table reaches past the sides of the screen, in half screens.
+        private static float OffScreen(Vector3 centre, Vector3 eye, Vector3 straight, float tan, float size)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, straight); float past = 0f;
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 60f * Mathf.Deg2Rad; Vector3 to = centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size - eye;
+                past = Mathf.Max(past, Mathf.Abs(Vector3.Dot(to, side)) / (Mathf.Max(0.5f, Vector3.Dot(to, straight)) * tan) - 0.96f);
+            }
+            return past;
+        }
         // How bad a spot is for a level table: ground poking up through it, a
         // top above eye level (seen edge-on), rock in the line of sight.
         private static float TableSpot(Vector3 foot, Vector3 eye, Vector3 way, float size, float reach, out Vector3 land, out float height)
