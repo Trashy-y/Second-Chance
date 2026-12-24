@@ -547,7 +547,7 @@ namespace SecondChance
                 // the real surface and shows only through those steps.
                 var fill = new GameObject("Fill");
                 fill.transform.SetParent(page.Object.transform, false);
-                fill.transform.localPosition = new Vector3(0f, -ModelFillDrop, 0f);
+                fill.transform.localPosition = new Vector3(ModelFillSide, -ModelFillDrop, 0f);
                 page.FillShape = fill.AddComponent<MeshFilter>(); page.FillShape.sharedMesh = page.Mesh;
                 page.Fill = fill.AddComponent<MeshRenderer>();
                 page.Fill.shadowCastingMode = ShadowCastingMode.Off; page.Fill.receiveShadows = false;
@@ -638,6 +638,10 @@ namespace SecondChance
         // inside of the rock shows instead of the black background. Own
         // copies of the band materials, kept in step with the style.
         public const float ModelFillDrop = 0.6f;
+        // A little to the side too: straight below, a crack that points at the
+        // camera lay right over its own copy and showed as a thin line by the
+        // survivor's arrow (v0.7.296).
+        internal static float ModelFillSide = 0.25f;
         private bool _modelFill = true;
         private void ShowPage(ModelMapPage page, bool shown)
         {

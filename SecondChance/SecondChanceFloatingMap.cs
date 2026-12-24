@@ -244,7 +244,7 @@ namespace SecondChance
         // After the ground is drawn: the front face, then what is in the block.
         private void FinishBlock(Camera cam)
         {
-            if (!cam || !_blockOn || cam != _minimapCamera && cam != _portCamera) return;
+            if (!cam || !_blockOn || cam != _minimapCamera && cam != _portCamera || _mapWithout == "all") return;
             long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); long took = System.Diagnostics.Stopwatch.GetTimestamp() - began; _mapCpuDraw += took; _mapCpuPart[10] += took;
         }
         internal long _mapCpuDraw, _mapCpuLate; // ticks spent, read by the frame check

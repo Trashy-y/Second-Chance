@@ -497,6 +497,8 @@ namespace SecondChance
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
+                case "cracks": // cracks <label> [spots]: see-through hairlines in the minimap's ground, for several places of the lower copy
+                    yield return Cracks(step[1], step.Length > 2 ? (int)F(2) : 12); break;
                 case "parts": // parts <label>: the same picture with one layer left out at a time
                     foreach (string part in new[] { "none", "fill", "lines", "pits", "ground", "glow", "glass", "deep", "skirt" })
                     {
@@ -995,6 +997,37 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
+        private IEnumerator Cracks(string label, int spots)
+        {
+            var sides = new[] { 0f, 0.1f, 0.25f, 0.5f }; var total = new long[sides.Length]; var worst = new int[sides.Length]; var rows = new List<string>(); float was = ModelFillSide;
+            var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null; int count = nodes ? nodes.GetNodeCount() : 0; int size = _minimapTexture.width; var read = new Texture2D(size, size, TextureFormat.RGB24, false); int done = 0;
+            byte[] Shot(Color back)
+            {
+                var keep = _minimapCamera.backgroundColor; _minimapCamera.backgroundColor = back; _minimapCamera.Render(); _minimapCamera.backgroundColor = keep; var active = RenderTexture.active; RenderTexture.active = _minimapTexture;
+                read.ReadPixels(new Rect(0, 0, size, size), 0, 0); RenderTexture.active = active; return read.GetRawTextureData();
+            }
+            for (int s = 0; s < spots && count > 0; s++)
+            {
+                if (!nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex((int)((s + 0.5f) * count / spots)), out Vector3 at)) continue;
+                // Where cuts run straight at the camera: beside a line of the 12m grid.
+                at.x = Mathf.Round(at.x / ModelMap.CellSize) * ModelMap.CellSize + new[] { 0.05f, 0.4f, -0.4f, 1.2f }[s % 4];
+                Submit("sc_test_position " + at.x.ToString(CultureInfo.InvariantCulture) + " " + (at.y + 1f).ToString(CultureInfo.InvariantCulture) + " " + at.z.ToString(CultureInfo.InvariantCulture)); yield return new WaitForSecondsRealtime(0.4f);
+                float until = Time.realtimeSinceStartup + 4f; while (Time.realtimeSinceStartup < until && (_modelWanted.Count > 0 || ModelJobs() > 0)) yield return null;
+                yield return new WaitForEndOfFrame(); done++; var row = new int[sides.Length];
+                for (int k = 0; k < sides.Length; k++)
+                {
+                    foreach (var page in _modelPages.Values) page.Fill.transform.localPosition = new Vector3(sides[k], -ModelFillDrop, 0f);
+                    _mapWithout = "all"; var dark = Shot(Color.black); var light = Shot(Color.white); _mapWithout = "";
+                    // Black and white behind the map differ only where one sees through it.
+                    int Through(int x, int y) => light[(y * size + x) * 3 + 1] - dark[(y * size + x) * 3 + 1]; int n = 0;
+                    for (int y = 3; y < size - 3; y++) for (int x = 3; x < size - 3; x++) if (Through(x, y) > 40 && (Through(x - 3, y) < 10 && Through(x + 3, y) < 10 || Through(x, y - 3) < 10 && Through(x, y + 3) < 10)) n++;
+                    row[k] = n; total[k] += n; worst[k] = Mathf.Max(worst[k], n);
+                }
+                rows.Add(string.Join("/", row));
+            }
+            foreach (var page in _modelPages.Values) page.Fill.transform.localPosition = new Vector3(was, -ModelFillDrop, 0f); _minimapSceneVersion++; Destroy(read);
+            AutoLog("cracks " + label + ": " + done + " spots, see-through pixels in all with the copy moved " + string.Join("/", sides) + "m: " + string.Join("/", total) + ", worst spot " + string.Join("/", worst) + " | " + string.Join(" ", rows));
+        }
         private IEnumerator OnScreen(string label)
         {
             var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false); Color32[] with = null; float scale = Time.timeScale;
