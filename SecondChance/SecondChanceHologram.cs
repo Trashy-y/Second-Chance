@@ -108,8 +108,9 @@ namespace SecondChance
         // How many of its middle and six corners a wall hides, the middle counting twice.
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)
         {
-            int world = LayerIndex.world.mask, n = Physics.Linecast(eye, centre, world, QueryTriggerInteraction.Ignore) ? 2 : 0;
-            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; if (Physics.Linecast(eye, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.85f, world, QueryTriggerInteraction.Ignore)) n++; }
+            // Asks for the hit: without it the test also counts the backs of walls, which are never drawn.
+            int world = LayerIndex.world.mask, n = Physics.Linecast(eye, centre, out _, world, QueryTriggerInteraction.Ignore) ? 2 : 0;
+            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; if (Physics.Linecast(eye, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.85f, out _, world, QueryTriggerInteraction.Ignore)) n++; }
             return n;
         }
         // How far the table reaches past the edges of the screen, in half screens.
