@@ -486,6 +486,27 @@ namespace SecondChance
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
                     break;
+                case "blockcheck":
+                {
+                    // Is ground drawn under the survivor on the floating model, at every spawn point?
+                    var spots = new List<Vector3>(); foreach (var sp in SpawnPoint.readOnlyInstancesList) if (sp) spots.Add(sp.transform.position);
+                    int bad = 0, most = step.Length > 2 ? (int)F(2) : 12, n = Mathf.Min(most, spots.Count);
+                    for (int i = 0; i < n; i++)
+                    {
+                        Vector3 at = spots[i * spots.Count / n]; Submit(FormattableString.Invariant($"sc_test_position {at.x} {at.y + 1f} {at.z}"));
+                        yield return new WaitForSecondsRealtime(2.5f); yield return new WaitForEndOfFrame();
+                        if (!_blockOn) { AutoLog("blockcheck: the floating model is off"); break; }
+                        Vector3 v = _minimapCamera.WorldToViewportPoint(_blockAt); var old = RenderTexture.active; RenderTexture.active = _minimapTexture;
+                        var shot = new Texture2D(_minimapTexture.width, _minimapTexture.height, TextureFormat.RGBA32, false); shot.ReadPixels(new Rect(0, 0, shot.width, shot.height), 0, 0); shot.Apply(); RenderTexture.active = old;
+                        int here = 0, all = 0, cx = (int)(v.x * shot.width), cy = (int)(v.y * shot.height); var px = shot.GetPixels32(); Destroy(shot);
+                        for (int k = 0; k < px.Length; k++) if (px[k].a > 128) { all++; if (Mathf.Abs(k % _minimapTexture.width - cx) <= 4 && Mathf.Abs(k / _minimapTexture.width - cy) <= 4) here++; }
+                        bool ok = here >= 40; if (!ok) bad++;
+                        AutoLog("blockcheck " + step[1] + " " + i + (ok ? " ok" : " MISSING") + " under " + here + "/81 all " + (100f * all / px.Length).ToString("F0") + "% foot " + _blockFoot.ToString("F1") + " ground " + BlockGround(_blockFoot.x, _blockFoot.z).ToString("F2") + " front " + (_blockFront / _blockHalf).ToString("F2") + " down " + (_blockDown / _blockHalf).ToString("F2") + " waiting " + _modelWanted.Count);
+                        if (!ok) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(_autoCheckOut, "missing-" + step[1] + "-" + i + ".png"));
+                    }
+                    AutoLog("blockcheck " + step[1] + ": spots " + n + " missing " + bad);
+                    break;
+                }
                 case "floatframes":
                     _framesFloat = true; yield return MeasureFrames(step[1], 2, 5f); _framesFloat = false; _floatingMap.Value = true;
                     break;
