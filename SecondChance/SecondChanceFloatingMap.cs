@@ -166,7 +166,7 @@ namespace SecondChance
             if (Time.time >= _blockNextProbe)
             {
                 _blockNextProbe = Time.time + 0.25f; float low = 0f;
-                for (int i = 0; i < 49; i++) low = Mathf.Min(low, BlockGround(_blockFoot.x + (i % 7 / 3f - 1f) * metres * 0.98f, _blockFoot.z + (i / 7 / 3f - 1f) * metres * 0.98f));
+                for (int i = 0; i < 49; i++) { float g = BlockGround(_blockFoot.x + (i % 7 / 3f - 1f) * metres * 0.98f, _blockFoot.z + (i / 7 / 3f - 1f) * metres * 0.98f); if (g < low) low = g; } // over a void g is NaN, which Mathf.Min would keep: the block had no depth and lost flat floors
                 float want = Mathf.Clamp(-low + half * 0.12f, half * 0.3f, half * 1.1f);
                 if (Mathf.Abs(want - _blockWantDown) > half * 0.06f) _blockWantDown = want;
                 // High ground in front would hide the survivor: the front face

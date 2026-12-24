@@ -1,0 +1,43 @@
+# Aphelian Sanctuary again and again: is the floor always drawn?
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-1
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-2
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-3
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-4
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-5
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-6
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-7
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-8
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-9
+quit
