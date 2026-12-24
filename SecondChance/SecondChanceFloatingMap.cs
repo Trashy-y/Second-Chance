@@ -200,6 +200,12 @@ namespace SecondChance
                 float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
                 for (int side = -1; side <= 1; side++)
                     near = Mathf.Min(near, Mathf.Max(half * 0.09f, _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop) * MinimapWorldScale - half * 0.03f));
+                // And the ground just in front of the arrow, on its own height.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    const float ahead = 5f; float g = BlockGround(_blockFoot.x + side * 2f, _blockFoot.z - ahead) / MapElevation.VerticalScale; if (float.IsNaN(g) || Mathf.Abs(g) > 5f) continue;
+                    near = Mathf.Min(near, Mathf.Max(half * 0.09f, (ahead + _modelMap.SightBlocked(_blockFoot.x + side * 2f, _blockFoot.y + g + 1f, _blockFoot.z - ahead, climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f - g, _modelTop)) * MinimapWorldScale - half * 0.03f));
+                }
                 if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             float down = _blockDown <= 0f ? _blockWantDown : Mathf.Lerp(_blockDown, _blockWantDown, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 3f));
@@ -255,6 +261,9 @@ namespace SecondChance
             long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); _mapCpuDraw += System.Diagnostics.Stopwatch.GetTimestamp() - began;
         }
         internal long _mapCpuDraw, _mapCpuLate; // ticks spent, read by the frame check
+        internal static readonly string[] MapCpuNames = { "block", "big map", "icons", "window", "big map picture", "big map icons" };
+        internal readonly long[] _mapCpuPart = new long[MapCpuNames.Length];
+        private void Lap(int part, ref long since) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); _mapCpuPart[part] += now - since; since = now; }
         // Ground along the front edge, probed again only after the survivor has
         // moved a little: the probes were most of the map's cost (v0.7.245).
         private const float BlockTopStep = 0.4f; private readonly float[] _blockTopSaved = new float[BlockSteps + 1];

@@ -1,5 +1,5 @@
-# What the maps cost, off / minimap / minimap + big map, walking (v0.7.245).
-timeout 4
+# What each part of the maps costs, and the covered spot on Prime Meridian (v0.7.246).
+timeout 5
 window 1280 720
 mute
 start
@@ -7,9 +7,13 @@ god
 trystage golemplains
 wait 6
 wholeframes gp
-screen gp
 trystage rootjungle
 wait 9
 wholeframes rj
-screen rj
+trystage meridian
+wait 3
+blockcheck meridian 4
+tp 13.8 -151.1 85
+wait 3
+screen meridian
 quit

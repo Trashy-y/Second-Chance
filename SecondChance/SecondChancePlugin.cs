@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.245";
+        public const string PluginVersion = "0.7.246";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -957,15 +957,19 @@ namespace SecondChance
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
                     bool sweep=_minimapHolographicStyle;
+                    long lap=lateBegan;
                     UpdateFloatingMap(user.cachedBody);
                     UpdateMinimapHeading(user.cachedBody);
+                    Lap(0,ref lap);
                     UpdateWholeStage(user.cachedBody);
+                    Lap(1,ref lap);
                     // Terrain and routes stay continuous. Only interactable echoes fade.
                     ((MinimapSweepImage)_minimapRawImage).SweepEnabled=false;
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleMarkerPoint,user.cachedBody,_minimapRevealRadius.Value,
                         _blockOn?InBlock:(System.Func<Vector3,bool>)null,sweep,sweep?_minimapRadarPulse:null);
+                    Lap(2,ref lap);
                     // Terrain textures persist between renders. Icons, arrow and
                     // pulse are UI and still update every frame regardless.
                     if (Input.anyKeyDown) _minimapRenderGate.Invalidate();
@@ -976,6 +980,7 @@ namespace SecondChance
                     if (redraw && MapRedrawEvery > 1 && Time.frameCount % MapRedrawEvery != 0) { redraw = false; _minimapRenderGate.Invalidate(); }
                     _minimapCamera.enabled = redraw;
                     RenderPorthole(redraw);
+                    Lap(3,ref lap);
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,

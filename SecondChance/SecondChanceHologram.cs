@@ -176,7 +176,7 @@ namespace SecondChance
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
                 Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
             };
-            _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull);
+            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); Lap(4, ref lap);
 
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
@@ -204,7 +204,7 @@ namespace SecondChance
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
             _holoTexts.SetPositionAndRotation(_holoCentre + cardUp * size * (0.1f - drop), look); _holoTexts.localScale = Vector3.one * 0.9f * grow;
 
-            PlaceHoloItems(_holoMap, look, up, size, grow, flicker);
+            lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, look, up, size, grow, flicker); Lap(5, ref lap);
 
             // The beam: from the lens to every corner of the table.
             Vector3 lens = _holoLand + Vector3.up * 0.34f;

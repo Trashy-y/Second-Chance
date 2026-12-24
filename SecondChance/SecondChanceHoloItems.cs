@@ -22,7 +22,7 @@ namespace SecondChance
         private readonly List<HoloItem> _holoShownItems = new List<HoloItem>();
         private readonly Dictionary<int, HoloItem> _holoItems = new Dictionary<int, HoloItem>();
         private readonly HashSet<int> _holoItemsLive = new HashSet<int>(); private readonly List<int> _holoItemsGone = new List<int>();
-        private float _holoNextItems; private Sprite _holoDiscSprite, _holoRimSprite, _holoStemSprite;
+        private float _holoNextItems, _holoNextSeek; private Sprite _holoDiscSprite, _holoRimSprite, _holoStemSprite;
 
         private static readonly Color HoloTeleporter = new Color(1f, 0.25f, 0.2f), HoloChest = new Color(1f, 0.82f, 0.25f), HoloShrine = new Color(0.78f, 0.55f, 1f), HoloDrone = new Color(0.45f, 1f, 0.5f);
         // Red teleporter, gold chests, violet shrines, green drones, white for the rest.
@@ -98,11 +98,13 @@ namespace SecondChance
             Quaternion toCard = Quaternion.Inverse(look); Vector3 you = toCard * (_holoArrow.position - _holoCentre);
             foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoCentre); item.At = at; item.Away = at.z; }
             _holoShownItems.Sort((a, b) => a.Away.CompareTo(b.Away));
+            // Looked for ten times a second; between, each keeps its place.
+            bool seek = Time.unscaledTime >= _holoNextSeek; if (seek) _holoNextSeek = Time.unscaledTime + 0.1f;
             for (int i = 0; i < _holoShownItems.Count; i++)
             {
                 // The nearest free place around its own, the last one if that is still free.
                 var item = _holoShownItems[i]; Vector2 own = item.At, best = item.Want; float least = float.MaxValue;
-                foreach (Vector2 place in HoloPlaces)
+                if (seek || item.New) foreach (Vector2 place in HoloPlaces)
                 {
                     float cost = HoloPlaceCost(place); if (cost - 0.6f >= least) break; if (place == item.Want) cost -= 0.6f; if (cost >= least) continue; // cheapest first
                     Vector2 at = own + place * token; float mine = token * item.Big;
