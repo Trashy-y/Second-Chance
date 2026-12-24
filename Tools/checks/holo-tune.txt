@@ -1,0 +1,24 @@
+# The throw, the open table, its light dying, and the minimap on two stages.
+timeout 3
+window 1600 900
+mute
+start
+trystage golemplains
+god
+wait 5
+holoquick
+wait 0.2
+screen a-throw
+wait 2
+screen a-table
+capture a-minimap
+holodie
+wait 1.3
+screen a-dying
+wait 3
+trystage frozenwall
+wait 5
+whole 1
+screen b-table
+capture b-minimap
+quit

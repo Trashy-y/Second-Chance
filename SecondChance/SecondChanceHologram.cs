@@ -19,7 +19,7 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.6f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 36f, HoloTableToMap = 1.10f, HoloCard = 1.32f, HoloAlpha = 0.93f;
+        private const float HoloLean = 36f, HoloTableToMap = 1.2f, HoloCard = 1.32f, HoloAlpha = 0.98f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
@@ -57,20 +57,20 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            float size = _holoSize.Value, reach = size + 2.8f;
+            float size = _holoSize.Value, reach = size + 3.6f;
             int world = LayerIndex.world.mask;
             Vector3 chest = body.corePosition;
-            if (Physics.SphereCast(chest, 0.4f, ahead, out var wall, reach + size, world, QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(chest + Vector3.up, 0.4f, ahead, out var wall, reach + size, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
             {
                 // Near a wall the table is made to fit between it and the survivor.
-                size = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, size); reach = Mathf.Min(reach, size + 1.8f);
+                size = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, size); reach = Mathf.Min(reach, size + 2.2f);
             }
             _holoWide = size;
-            Vector3 over = chest + ahead * reach + Vector3.up * 1.5f;
+            Vector3 over = chest + ahead * reach + Vector3.up * 3f;
             _holoLand = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y, over.z);
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
             _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (0.75f + size * 0.56f);
+            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.3f + size * 0.62f);
             _holoSeed = UnityEngine.Random.value * 100f; _holoLean = HoloLean;
             BuildHologram(size);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
@@ -163,8 +163,8 @@ namespace SecondChance
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
             float flicker = _holoLight;
-            _holoCutMaterial.SetVector("_Color", new Vector4(1.15f, 1.15f, 1.2f, HoloAlpha * flicker));
-            _holoGhostMaterial.SetVector("_Color", new Vector4(0.55f, 0.95f, 1.15f, 0.17f * flicker));
+            _holoCutMaterial.SetVector("_Color", new Vector4(0.6f, 0.6f, 0.62f, HoloAlpha * flicker));
+            _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
             if (_holoTextGlow) _holoTextGlow.SetColor("_FaceColor", new Color(0.55f, 0.95f, 1f, flicker));
 
@@ -277,10 +277,10 @@ namespace SecondChance
             var bar = new GameObject("Scale"); bar.transform.SetParent(_holoTexts, false); var mesh = scale.Build("SecondChanceHoloScale"); _holoOwned.Add(mesh);
             bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 3;
             var def = SceneCatalog.mostRecentSceneDef;
-            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 0.98f), size * 1.15f, TextAlignmentOptions.Center);
-            Label("ABOVE", new Vector3(x + w * 2.5f, h * 0.95f), size * 0.62f, TextAlignmentOptions.Left);
-            Label("YOU", new Vector3(x + w * 2.5f, 0f), size * 0.62f, TextAlignmentOptions.Left);
-            Label("BELOW", new Vector3(x + w * 2.5f, -h * 0.95f), size * 0.62f, TextAlignmentOptions.Left);
+            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.05f), size * 1.7f, TextAlignmentOptions.Center);
+            Label("ABOVE", new Vector3(x + w * 2.5f, h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
+            Label("YOU", new Vector3(x + w * 2.5f, 0f), size * 0.95f, TextAlignmentOptions.Left);
+            Label("BELOW", new Vector3(x + w * 2.5f, -h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
             void Label(string text, Vector3 at, float points, TextAlignmentOptions align)
             {
                 var go = new GameObject("Text " + text); go.transform.SetParent(_holoTexts, false);
