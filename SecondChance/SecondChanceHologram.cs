@@ -53,7 +53,7 @@ namespace SecondChance
         // M: throw it, or put out the one that is there.
         private void ThrowHologram(CharacterBody body)
         {
-            DropHologram();
+            DropHologram(); long lap = System.Diagnostics.Stopwatch.GetTimestamp();
             var cam = ViewCamera(); if (!body || !cam) return;
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
@@ -61,12 +61,20 @@ namespace SecondChance
             float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
             ahead = FindTableSpot(body.footPosition, cam.transform.position, ahead, tan, cam.fieldOfView * 0.5f - 2f + Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, 0f, 35f), _holoSize.Value, out _holoWide, out _holoLand, out float height);
             _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
+            OpenStep("spot", ref lap);
             float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.1f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.1f;
             _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, room);
             _holoFrom = body.corePosition + ahead * 0.5f + Vector3.up * 0.4f; _holoHead = 0f;
             _holoSeed = UnityEngine.Random.value * 100f; _holoSqueeze = 0f;
-            BuildHologram(_holoWide);
-            SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
+            BuildHologram(_holoWide); OpenStep("projector", ref lap);
+            SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f); OpenStep("place", ref lap);
+        }
+        // Auto-check: the longest each step of opening the map took, in ms.
+        private Dictionary<string, double> _openTimes;
+        private void OpenStep(string name, ref long since)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp(); double ms = (now - since) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; since = now; if (_openTimes == null) return;
+            _openTimes.TryGetValue(name, out double most); if (ms > most) _openTimes[name] = ms;
         }
         private float _holoHead; private string _holoWhy = ""; // why the last one went, for the auto-check
         // A little to the left, clear of the survivor and the minimap: of many
@@ -144,7 +152,7 @@ namespace SecondChance
         private void SetHolo(HoloState state)
         {
             _holoState = state; _holoTime = 0f;
-            if (state == HoloState.Open) HideGrass(); else if (state == HoloState.Dark) ShowGrass();
+            if (state == HoloState.Open) { long lap = System.Diagnostics.Stopwatch.GetTimestamp(); HideGrass(); OpenStep("grass", ref lap); } else if (state == HoloState.Dark) ShowGrass();
         }
         // Grass and bushes under the lit map stood up through it. Each clump is an
         // object of its own: those are not drawn until the light is out. Trees,
@@ -234,7 +242,7 @@ namespace SecondChance
             float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f) * HoloTall);
             // So are those with something to find beyond their walkable ground, a
             // little: what lies farther still stands on the table's edge.
-            RefreshHoloItems(); float reach = wide;
+            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); RefreshHoloItems(); OpenStep("icons", ref lap); float reach = wide;
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target) continue;
@@ -264,9 +272,9 @@ namespace SecondChance
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
                 Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
             };
-            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); // The card keeps the place it was drawn for until the next picture, so nothing swims.
+            lap = System.Diagnostics.Stopwatch.GetTimestamp(); // The card keeps the place it was drawn for until the next picture, so nothing swims.
             bool picture = !MapPictureLimit || grow < 1f || Time.unscaledTime >= _nextWholePicture;
-            if (picture) { _nextWholePicture = Time.unscaledTime + 0.0155f; _wholeGhostTurn = !_wholeGhostTurn; _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); Lap(4, ref lap); }
+            if (picture) { _nextWholePicture = Time.unscaledTime + 0.0155f; _wholeGhostTurn = !_wholeGhostTurn; _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); long drawn = lap; Lap(4, ref lap); OpenStep("picture", ref drawn); }
 
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             if (picture) { Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f); }

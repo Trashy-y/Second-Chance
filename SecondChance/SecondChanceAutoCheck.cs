@@ -629,6 +629,31 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(1f); AimCamera(Quaternion.Euler(10f, _fitYaw, 0f) * Vector3.forward); yield return new WaitForSecondsRealtime(0.6f);
                     AutoLog("camera " + ViewCamera().transform.position.ToString("F1") + " forward " + ViewCamera().transform.forward.ToString("F2")); AutoLog("tofit " + _fitAt.ToString("F1") + " yaw " + _fitYaw + ", hidden before " + _fitCover + " of 8, stands at " + LocalBody().footPosition.ToString("F1")); break;
                 }
+                case "openframes":
+                {
+                    // openframes <label> [times]: the frames for 1.5 s after pressing M, against as long without it.
+                    int presses = step.Length > 2 ? (int)F(2) : 6, sync = QualitySettings.vSyncCount, capped = Application.targetFrameRate; if (WholeStageOpen) ToggleWholeStage();
+                    var calm = new List<float>(); var opening = new List<float>(); var firsts = new List<string>(); _holoForever = true; int gcCalm = 0, gcOpen = 0;
+                    for (int n = 0; n < presses; n++)
+                        foreach (bool press in new[] { false, true })
+                        {
+                            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; for (int skip = 0; skip < 20; skip++) yield return null;
+                            _openTimes = new Dictionary<string, double>(); int gcs = GC.CollectionCount(0); float most = 0f, at = 0f; if (press) ToggleWholeStage();
+                            float t0 = Time.realtimeSinceStartup; yield return null;
+                            while (Time.realtimeSinceStartup - t0 < 1.5f) { float ms = Time.unscaledDeltaTime * 1000f; (press ? opening : calm).Add(ms); if (ms > most) { most = ms; at = Time.realtimeSinceStartup - t0; } yield return null; }
+                            gcs = GC.CollectionCount(0) - gcs; if (press) gcOpen += gcs; else gcCalm += gcs;
+                            if (press) { var parts = new List<string>(); foreach (var pair in _openTimes) parts.Add(pair.Key + " " + pair.Value.ToString("F1")); firsts.Add("press " + (n + 1) + ": worst " + most.ToString("F1") + "ms at " + at.ToString("F2") + "s, gc " + gcs + " | " + string.Join(", ", parts)); ToggleWholeStage(); DropHologram(); }
+                            _openTimes = null;
+                        }
+                    QualitySettings.vSyncCount = sync; Application.targetFrameRate = capped; _holoForever = false;
+                    foreach (var (name, list, gc) in new[] { ("calm", calm, gcCalm), ("open", opening, gcOpen) })
+                    {
+                        list.Sort(); float total = 0f; int over16 = 0, over33 = 0; foreach (float x in list) { total += x; if (x > 16.7f) over16++; if (x > 33.3f) over33++; }
+                        AutoLog("openframes " + step[1] + " " + name + ": mean " + (total / list.Count).ToString("F1") + " p99 " + list[(int)(list.Count * 0.99f)].ToString("F1") + " worst " + list[list.Count - 1].ToString("F1") + "ms, over 16ms " + over16 + ", over 33ms " + over33 + " of " + list.Count + ", gc " + gc + ", map work " + (_layoutTask != null || _wholeTask != null ? "running" : "done"));
+                    }
+                    foreach (string line in firsts) AutoLog("   " + line);
+                    break;
+                }
                 case "holofit":
                 {
                     // Where the map would land at many places beside walls, looking eight ways: off the screen, hidden, how large.
