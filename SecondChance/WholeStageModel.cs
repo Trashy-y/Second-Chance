@@ -10,7 +10,7 @@ namespace SecondChance
     // corners are merged on a coarse grid. Scenery nobody can reach is left
     // out: stage models include props standing far outside the playable area.
     // No Unity types here: the offline tests build it too.
-    internal sealed class WholeStageModel
+    internal sealed unsafe class WholeStageModel
     {
         public sealed class Chunk { public float[] Position, Normal, Edge, Line; public int[] Index; }
         public readonly List<Chunk> Chunks = new List<Chunk>();
@@ -102,21 +102,60 @@ namespace SecondChance
             var keys = map.PageKeys().Where(k => ground == null || ground.Touches(k.Item1 * ModelMap.PageSize, k.Item2 * ModelMap.PageSize, ModelMap.PageSize))
                 // Neighbours end up in the same chunk, so a view of one place skips the rest.
                 .OrderBy(k => (int)Math.Floor(k.Item1 / 3f)).ThenBy(k => (int)Math.Floor(k.Item2 / 3f)).ThenBy(k => k.Item1).ThenBy(k => k.Item2).ToArray();
-            var parts = new (float[] V, float[] N)[keys.Length];
-            workers = Math.Max(1, workers);
-            Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, w =>
+            var parts = new Part[keys.Length];
+            try
             {
-                var own = map.Worker(); var page = new ModelMap.Page();
-                for (int i = w; i < keys.Length; i += workers)
+                workers = Math.Max(1, workers);
+                Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, w => Quietly(() =>
                 {
-                    if (stop != null && stop()) return;
-                    own.BuildPage(keys[i].Item1, keys[i].Item2, -1L, page);
-                    int n = (page.TriangleCount - page.PitTriangles) * 9; // pits and caps only serve the small map
-                    parts[i] = (page.Vertices.GetRange(0, n).ToArray(), page.Normals.GetRange(0, n).ToArray());
+                    var own = map.Worker(); var page = new ModelMap.Page(); var v = new float[0]; var nr = new float[0];
+                    for (int i = w; i < keys.Length; i += workers)
+                    {
+                        if (stop != null && stop()) return;
+                        own.BuildPage(keys[i].Item1, keys[i].Item2, -1L, page);
+                        int n = (page.TriangleCount - page.PitTriangles) * 9; // pits and caps only serve the small map
+                        if (v.Length < n) { v = new float[n * 3 / 2]; nr = new float[n * 3 / 2]; }
+                        page.Vertices.CopyTo(0, v, 0, n); page.Normals.CopyTo(0, nr, 0, n);
+                        parts[i] = new Part(v, nr, n, ground);
+                    }
+                }));
+                if (stop != null && stop()) return null;
+                return FromTriangles(parts, nodes, stop, MaxTriangles, ground);
+            }
+            finally { foreach (var part in parts) part?.Free(); }
+        }
+        // Background work gives way to the game's own threads (v0.7.281).
+        public static void Quietly(Action work)
+        {
+            var thread = System.Threading.Thread.CurrentThread; var was = thread.Priority;
+            try { thread.Priority = System.Threading.ThreadPriority.BelowNormal; work(); } finally { thread.Priority = was; }
+        }
+
+        // One page's triangles outside the game's managed memory: Sundered
+        // Grove needs 300MB of them for a few seconds, and every collection
+        // that caused was a stutter just after arriving (v0.7.281).
+        private sealed class Part
+        {
+            public float* V, N; public readonly int Length, Skipped; private IntPtr memory;
+            public Part(float[] v, float[] n, int length, NearGround near)
+            {
+                int kept = length;
+                if (near != null)
+                {
+                    // Scenery is dropped here, before it is stored.
+                    kept = 0;
+                    for (int o = 0; o + 8 < length; o += 9)
+                    {
+                        if (!near.Has((v[o] + v[o + 3] + v[o + 6]) / 3f, (v[o + 2] + v[o + 5] + v[o + 8]) / 3f)) { Skipped++; continue; }
+                        if (kept != o) { Array.Copy(v, o, v, kept, 9); Array.Copy(n, o, n, kept, 9); }
+                        kept += 9;
+                    }
                 }
-            });
-            if (stop != null && stop()) return null;
-            return FromTriangles(parts, nodes, stop);
+                Length = kept; if (kept == 0) return;
+                memory = System.Runtime.InteropServices.Marshal.AllocHGlobal((IntPtr)(kept * 8L)); V = (float*)memory; N = V + kept;
+                System.Runtime.InteropServices.Marshal.Copy(v, 0, (IntPtr)V, kept); System.Runtime.InteropServices.Marshal.Copy(n, 0, (IntPtr)N, kept);
+            }
+            public void Free() { if (memory != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); memory = IntPtr.Zero; V = N = null; }
         }
 
         // Sundered Grove alone keeps 5M triangles at 1m; heavy stages are merged
@@ -124,12 +163,17 @@ namespace SecondChance
         public const int MaxTriangles = 900000;
         public float MergedAt;
         private static bool Walkable(float[] nodes) => nodes != null && nodes.Length >= 30;
-        public static WholeStageModel FromTriangles(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, Func<bool> stop = null, int most = MaxTriangles)
+        public static WholeStageModel FromTriangles(IReadOnlyList<(float[] V, float[] N)> triangles, float[] nodes, Func<bool> stop = null, int most = MaxTriangles)
         {
             var near = Walkable(nodes) ? new NearGround(nodes) : null;
+            var parts = triangles.Where(p => p.V != null).Select(p => new Part((float[])p.V.Clone(), (float[])p.N.Clone(), p.V.Length, near)).ToArray();
+            try { return FromTriangles(parts, nodes, stop, most, near); } finally { foreach (var part in parts) part.Free(); }
+        }
+        private static WholeStageModel FromTriangles(Part[] parts, float[] nodes, Func<bool> stop, int most, NearGround near)
+        {
             var reached = near != null ? Reached(parts, nodes, near) : null;
             // About a third of a stage's triangles survive the first merge.
-            long source = 0; foreach (var part in parts) if (part.V != null) source += part.V.Length / 9;
+            long source = 0; foreach (var part in parts) source += part.Length / 9 + part.Skipped;
             for (float merge = source > most * 3L ? Merge * 2.25f : Merge; ; merge *= 1.5f)
             {
                 var model = Merged(parts, nodes, near, reached, stop, merge, merge * 1.5f > 4f ? int.MaxValue : most);
@@ -140,7 +184,7 @@ namespace SecondChance
                 }
             }
         }
-        private static WholeStageModel Merged(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, NearGround near, HashSet<long> reached, Func<bool> stop, float merge, int most)
+        private static WholeStageModel Merged(Part[] parts, float[] nodes, NearGround near, HashSet<long> reached, Func<bool> stop, float merge, int most)
         {
             var model = new WholeStageModel { MergedAt = merge };
             bool filter = near != null;
@@ -166,20 +210,19 @@ namespace SecondChance
             float floor = float.NegativeInfinity;
             if (filter) { var ys = new List<float>(); for (int i = 1; i < nodes.Length; i += 3) ys.Add(nodes[i]); floor = ys.Min() - Base; } // the very lowest: a low arena may hold few nodes (moon2)
             model.Floor = floor;
-            var cutV = new float[18]; var cutN = new float[18];
+            float* cutV = stackalloc float[18]; float* cutN = stackalloc float[18];
             foreach (var part in parts)
             {
                 if (stop != null && stop()) return null;
-                var v = part.V; var n = part.N;
-                if (v == null) continue;
-                for (int o = 0; o + 8 < v.Length; o += 9)
+                var v = part.V; var n = part.N; model.SourceTriangles += part.Skipped; model.SceneryTriangles += part.Skipped;
+                for (int o = 0; o + 8 < part.Length; o += 9)
                 {
                     model.SourceTriangles++;
                     float cx = (v[o] + v[o + 3] + v[o + 6]) / 3f, cy = (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, cz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3f;
-                    if (filter && (!near.Has(cx, cz) || !reached.Contains(BlockAt(cx, cy, cz)))) { model.SceneryTriangles++; continue; }
+                    if (filter && !reached.Contains(BlockAt(cx, cy, cz))) { model.SceneryTriangles++; continue; }
                     if (v[o + 1] < floor || v[o + 4] < floor || v[o + 7] < floor)
                     {
-                        int left = ClipBelow(part.V, part.N, o, floor, cutV, cutN);
+                        int left = ClipBelow(v, n, o, floor, cutV, cutN);
                         for (int q = 0; q < left; q++) Add(cutV, cutN, q * 9);
                     }
                     else Add(v, n, o);
@@ -189,7 +232,7 @@ namespace SecondChance
             Flush();
             model.Frame(filter ? nodes : null);
             return model;
-            void Add(float[] v, float[] n, int o)
+            void Add(float* v, float* n, int o)
             {
                     float fx = n[o] + n[o + 3] + n[o + 6], fy = n[o + 1] + n[o + 4] + n[o + 7], fz = n[o + 2] + n[o + 5] + n[o + 8];
                     // Corners merge only with corners facing the same way, so
@@ -218,7 +261,7 @@ namespace SecondChance
         public const float Base = 25f;
         public float Floor = float.NegativeInfinity;
         // The part of a triangle above the floor, as 0 to 2 triangles.
-        private static int ClipBelow(float[] v, float[] n, int o, float floor, float[] outV, float[] outN)
+        private static int ClipBelow(float* v, float* n, int o, float floor, float* outV, float* outN)
         {
             int count = 0; Span<float> pv = stackalloc float[12]; Span<float> pn = stackalloc float[12];
             for (int k = 0; k < 3; k++)
@@ -236,17 +279,16 @@ namespace SecondChance
 
         // Every 8m block of the model that hangs together with walkable ground.
         private static long BlockAt(float x, float y, float z) { var q = VoxelOf(x, y, z); return Block(q.Item1, q.Item2, q.Item3); }
-        private static HashSet<long> Reached(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, NearGround near)
+        private static HashSet<long> Reached(Part[] parts, float[] nodes, NearGround near)
         {
             var solid = new HashSet<long>(); long last = -1;
             void Mark(float x, float y, float z) { long q = BlockAt(x, y, z); if (q != last) solid.Add(last = q); }
             foreach (var part in parts)
             {
-                var v = part.V; if (v == null) continue;
-                for (int o = 0; o + 8 < v.Length; o += 9)
+                var v = part.V;
+                for (int o = 0; o + 8 < part.Length; o += 9)
                 {
                     float cx = (v[o] + v[o + 3] + v[o + 6]) / 3f, cz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3f;
-                    if (!near.Has(cx, cz)) continue;
                     Mark(cx, (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, cz);
                     float Edge(int a, int b) { float x = v[o + a] - v[o + b], y = v[o + a + 1] - v[o + b + 1], z = v[o + a + 2] - v[o + b + 2]; return x * x + y * y + z * z; }
                     float longest = (float)Math.Sqrt(Math.Max(Edge(0, 3), Math.Max(Edge(3, 6), Edge(0, 6))));

@@ -140,16 +140,16 @@ namespace SecondChance
                     map.SourceTriangles = r.ReadInt32(); map.Collapsed = r.ReadInt32(); map.BigTriangles = r.ReadInt32(); map.HiddenRaw = r.ReadInt32();
                     int n = r.ReadInt32();
                     map.count = n;
-                    map.tris = new float[n * 9]; Buffer.BlockCopy(r.ReadBytes(n * 9 * 4), 0, map.tris, 0, n * 9 * 4);
-                    map.facings = new sbyte[n]; Buffer.BlockCopy(r.ReadBytes(n), 0, map.facings, 0, n);
-                    map.scanNormals = new int[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, map.scanNormals, 0, n * 4);
-                    map.partOf = new ushort[n]; Buffer.BlockCopy(r.ReadBytes(n * 2), 0, map.partOf, 0, n * 2);
+                    map.tris = new float[n * 9]; Fill(r, map.tris);
+                    map.facings = new sbyte[n]; Fill(r, map.facings);
+                    map.scanNormals = new int[n]; Fill(r, map.scanNormals);
+                    map.partOf = new ushort[n]; Fill(r, map.partOf);
                     int pagesN = r.ReadInt32();
                     map.finished = new Dictionary<(int, int), int[]>(pagesN);
                     for (int i = 0; i < pagesN; i++)
                     {
                         int px = r.ReadInt32(), pz = r.ReadInt32(), occ = r.ReadInt32(), len = r.ReadInt32();
-                        var list = new int[len]; Buffer.BlockCopy(r.ReadBytes(len * 4), 0, list, 0, len * 4);
+                        var list = new int[len]; Fill(r, list);
                         map.finished[(px, pz)] = list;
                         if (occ != 0) map.occupied[(px, pz)] = occ;
                     }
@@ -159,13 +159,14 @@ namespace SecondChance
                         map.roofX0 = r.ReadSingle(); map.roofZ0 = r.ReadSingle(); map.roofColumn = r.ReadSingle();
                         map.roofW = r.ReadInt32(); map.roofH = r.ReadInt32();
                         int cells = map.roofW * map.roofH;
-                        var packed = r.ReadBytes(r.ReadInt32());
-                        using (var gz = new System.IO.Compression.GZipStream(new System.IO.MemoryStream(packed), System.IO.Compression.CompressionMode.Decompress))
+                        int packed = r.ReadInt32(); long after = r.BaseStream.Position + packed;
+                        using (var gz = new System.IO.Compression.GZipStream(r.BaseStream, System.IO.Compression.CompressionMode.Decompress, true))
                         using (var gr = new System.IO.BinaryReader(gz))
                         {
                             map.roofGrid = ReadFloats(gr, cells); map.lowGrid = ReadFloats(gr, cells); map.capFootGrid = ReadFloats(gr, cells);
-                            map.pitGrid = new bool[cells]; Buffer.BlockCopy(gr.ReadBytes(cells), 0, map.pitGrid, 0, cells);
+                            map.pitGrid = new bool[cells]; Fill(gr, map.pitGrid);
                         }
+                        r.BaseStream.Position = after;
                     }
                     if (r.ReadInt32() != CacheMagic) return null;
                     map.RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
@@ -181,7 +182,14 @@ namespace SecondChance
         }
         private static float[] ReadFloats(System.IO.BinaryReader r, int n)
         {
-            var a = new float[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, a, 0, n * 4); return a;
+            var a = new float[n]; Fill(r, a); return a;
+        }
+        // Straight into the array: a second copy of a big stage is 130MB the
+        // game has to collect again.
+        private static void Fill<T>(System.IO.BinaryReader r, T[] into) where T : struct
+        {
+            var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(into.AsSpan());
+            while (bytes.Length > 0) { int n = r.Read(bytes); if (n <= 0) throw new System.IO.EndOfStreamException(); bytes = bytes.Slice(n); }
         }
         public bool FromCache { get; private set; }
         // Change when a prepared map would come out different: the caches are
@@ -680,9 +688,18 @@ namespace SecondChance
 
         // The same map with its own BuildPage scratch, so several threads can
         // build pages at once (v0.7.198). The stage data is shared, read only.
-        public ModelMap Worker()
+        public ModelMap Worker(ModelMap last = null)
         {
             var w = (ModelMap)MemberwiseClone();
+            if (last != null)
+            {
+                // The buffers of the worker's previous map, already grown.
+                w.poly = last.poly; w.polyOut = last.polyOut; w.cornerScratch = last.cornerScratch; w.hiddenCells = last.hiddenCells; w.hiddenDrop = last.hiddenDrop;
+                w.splitPieces = last.splitPieces; w.splitFacing = last.splitFacing; w.splitNormal = last.splitNormal; w.band = last.band;
+                w.smoothIndex = last.smoothIndex; w.smoothSum = last.smoothSum; w.cornerSlot = last.cornerSlot;
+                w.roofSplitOut = last.roofSplitOut; w.roofSplitFacing = last.roofSplitFacing; w.roofSplitNormal = last.roofSplitNormal; w.roofWork = last.roofWork;
+                return w;
+            }
             w.poly = new List<float>(); w.polyOut = new List<float>(); w.cornerScratch = new int[cornerScratch.Length];
             w.hiddenCells = new List<int>[hiddenCells.Length]; w.hiddenDrop = new bool[0];
             w.splitPieces = new List<float>(); w.splitFacing = new List<sbyte>(); w.splitNormal = new List<int>(); w.band = new float[band.Length];
@@ -1179,7 +1196,16 @@ namespace SecondChance
         private float[] roofGrid;
         public float RoofColumnSize => roofColumn;
 
-        private void BuildRoofGrid()
+        // Large scratch arrays the collector never sees (v0.7.281).
+        private sealed unsafe class Scratch : IDisposable
+        {
+            private readonly List<IntPtr> held = new List<IntPtr>();
+            public int* Ints(int n) { var p = System.Runtime.InteropServices.Marshal.AllocHGlobal((IntPtr)(Math.Max(1L, n) * 4)); held.Add(p); return (int*)p; }
+            public float* Floats(int n) => (float*)Ints(n);
+            public void Dispose() { foreach (var p in held) System.Runtime.InteropServices.Marshal.FreeHGlobal(p); held.Clear(); }
+        }
+        private void BuildRoofGrid() { using (var scratch = new Scratch()) BuildRoofGrid(scratch); }
+        private unsafe void BuildRoofGrid(Scratch scratch)
         {
             roofGrid = null;
             if (count == 0) return;
@@ -1195,14 +1221,13 @@ namespace SecondChance
             roofW = (int)Math.Floor((maxX - minX) / roofColumn) + 1; roofH = (int)Math.Floor((maxZ - minZ) / roofColumn) + 1;
             // Floor heights per column, in column order (two passes: count, fill).
             int cells = roofW * roofH;
-            var start = new int[cells + 1];
+            int* start = scratch.Ints(cells + 1); for (int c = 0; c <= cells; c++) start[c] = 0;
             for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => start[col + 1]++);
             for (int c = 0; c < cells; c++) start[c + 1] += start[c];
-            var floorsY = new float[start[cells]];
-            var next = new int[cells];
-            Array.Copy(start, next, cells);
+            float* floorsY = scratch.Floats(start[cells]);
+            int* next = scratch.Ints(cells);
+            for (int c = 0; c < cells; c++) next[c] = start[c];
             for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => floorsY[next[col]++] = y);
-            next = null;
             var lowest = new float[cells];
             for (int c = 0; c < cells; c++) lowest[c] = float.PositiveInfinity;
             var bare = new bool[cells];
@@ -1226,8 +1251,8 @@ namespace SecondChance
                 });
             }
             int spread = Math.Max(1, (int)Math.Round(RoofSpread / roofColumn));
-            var own = (float[])lowest.Clone();
-            var row = new float[cells];
+            float* own = scratch.Floats(cells); for (int c = 0; c < cells; c++) own[c] = lowest[c];
+            float* row = scratch.Floats(cells);
             for (int z = 0; z < roofH; z++)
             {
                 int o = z * roofW;
@@ -1280,7 +1305,7 @@ namespace SecondChance
             // it is drawn at (v0.7.184: a wide rock's middle lies far from
             // any wall, and Titanic Plains still showed thin black slivers).
             spread = Math.Max(1, (int)Math.Round(CapSpread / roofColumn));
-            var near = MinAround(own, roofW, roofH, spread);
+            float* near = scratch.Floats(cells); MinAround(own, row, near, roofW, roofH, spread);
             var foot = new float[cells];
             var queue = new Queue<int>();
             for (int q = 0; q < cells; q++)
@@ -1302,7 +1327,6 @@ namespace SecondChance
             }
             if (HighCaps) for (int q = 0; q < cells; q++) if (!float.IsNaN(foot[q])) foot[q] = SolidFoot;
             lowGrid = low; capFootGrid = foot;
-            floorsY = null; start = null;
         }
         // Pits (v0.7.180): a ceiling with no floor anywhere under it (the
         // lava pit under Abyssal Depths' cave roof, water under Distant
@@ -1375,9 +1399,8 @@ namespace SecondChance
         }
         private float[] lowGrid, capFootGrid;
         // Separable min over a (2r+1) square of columns.
-        private static float[] MinAround(float[] g, int w, int h, int r)
+        private static unsafe void MinAround(float* g, float* row, float* res, int w, int h, int r)
         {
-            var row = new float[g.Length]; var res = new float[g.Length];
             for (int z = 0; z < h; z++)
                 for (int x = 0; x < w; x++)
                 {
@@ -1392,7 +1415,6 @@ namespace SecondChance
                     for (int k = Math.Max(0, z - r); k <= Math.Min(h - 1, z + r); k++) m = Math.Min(m, row[k * w + x]);
                     res[z * w + x] = m;
                 }
-            return res;
         }
         // The height a cap at this point is drawn at, or NaN when the floor
         // at height y here is not a solid's top.

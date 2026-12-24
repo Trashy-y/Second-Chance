@@ -69,6 +69,25 @@ namespace SecondChance
             UpdateHologram(body);
         }
 
+        // The game compiles a method the first time it runs: the first press of
+        // M compiled the whole hologram in one frame. Done ahead of time while
+        // the game starts, on a thread that gives way (v0.7.281).
+        private void PrepareCode()
+        {
+            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            Task.Run(() => WholeStageModel.Quietly(() =>
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew(); int done = 0, not = 0; var types = new List<Type> { typeof(SecondChancePlugin) };
+                types.AddRange(typeof(SecondChancePlugin).GetNestedTypes(own)); types.AddRange(new[] { typeof(ModelMap), typeof(WholeStageModel), typeof(HologramLight), typeof(MapElevation) });
+                foreach (var type in types)
+                {
+                    // Compiling runs a class's static setup, which may need the main thread.
+                    if (type.ContainsGenericParameters || type != typeof(SecondChancePlugin) && type.TypeInitializer != null) continue;
+                    foreach (var method in type.GetMethods(own)) if (!method.IsAbstract && !method.ContainsGenericParameters) try { method.MethodHandle.GetFunctionPointer(); done++; } catch (Exception) { not++; }
+                }
+                Logger.LogInfo("[MINIMAP] Code ready: " + done + " methods, " + not + " not, " + watch.ElapsedMilliseconds + "ms");
+            }));
+        }
         private void StartWholeStage()
         {
             var map = _wholeSource = _modelMap;
@@ -81,10 +100,11 @@ namespace SecondChance
                     if (graph.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex { nodeIndex = i }, out Vector3 p)) { all.Add(p.x); all.Add(p.y); all.Add(p.z); }
                 nodes = all.ToArray();
             }
-            int id = ++_wholeBuildId, workers = ModelWorkerCount;
+            int id = ++_wholeBuildId, workers = Mathf.Min(ModelWorkerCount, 2);
             _wholeWatch = System.Diagnostics.Stopwatch.StartNew(); _wholeWorstMs = 0; _wholeWaitTold = false;
             _wholeTask = Task.Run(() => WholeStageModel.Build(map, nodes, workers, () => id != _wholeBuildId));
         }
+        private ModelVertex[] _wholeVertices = new ModelVertex[0]; private int[] _wholeIndex = new int[0]; // shared by all pieces
         private void LoadWholeStage()
         {
             if (_wholeTask != null)
@@ -106,7 +126,7 @@ namespace SecondChance
             // One piece per frame, so opening the view never stalls the game.
             var chunk = _wholeModel.Chunks[_wholeUploaded];
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            int n = chunk.Position.Length / 3, lines = chunk.Line != null ? chunk.Line.Length / 4 : 0; var vertices = new ModelVertex[n + lines];
+            int n = chunk.Position.Length / 3, lines = chunk.Line != null ? chunk.Line.Length / 4 : 0; if (_wholeVertices.Length < n + lines) _wholeVertices = new ModelVertex[(n + lines) * 5 / 4]; var vertices = _wholeVertices;
             var middle = new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ);
             Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
             for (int i = 0; i < n; i++)
@@ -115,7 +135,7 @@ namespace SecondChance
                 vertices[i] = new ModelVertex { Position = p - middle, Normal = new Vector3(chunk.Normal[o], chunk.Normal[o + 1], chunk.Normal[o + 2]), UV = new Vector2(p.y / MapElevation.RampSpan, chunk.Edge[i]) };
                 min = Vector3.Min(min, p - middle); max = Vector3.Max(max, p - middle);
             }
-            var index = new int[chunk.Index.Length + lines]; Array.Copy(chunk.Index, index, chunk.Index.Length);
+            int many = chunk.Index.Length + lines; if (_wholeIndex.Length < many) _wholeIndex = new int[many * 5 / 4]; var index = _wholeIndex; Array.Copy(chunk.Index, index, chunk.Index.Length);
             for (int i = 0; i < lines; i++)
             {
                 int o = i * 4; vertices[n + i] = new ModelVertex { Position = new Vector3(chunk.Line[o], chunk.Line[o + 1], chunk.Line[o + 2]) - middle, Normal = Vector3.up, UV = new Vector2(chunk.Line[o + 1] / MapElevation.RampSpan, chunk.Line[o + 3]) };
@@ -123,7 +143,7 @@ namespace SecondChance
             }
             var mesh = new Mesh { name = "SecondChanceWholeStage" + _wholeUploaded };
             mesh.SetVertexBufferParams(n + lines, ModelVertexLayout); mesh.SetVertexBufferData(vertices, 0, 0, n + lines, 0, RunFlags);
-            mesh.SetIndexBufferParams(index.Length, IndexFormat.UInt32); mesh.SetIndexBufferData(index, 0, 0, index.Length, RunFlags);
+            mesh.SetIndexBufferParams(many, IndexFormat.UInt32); mesh.SetIndexBufferData(index, 0, 0, many, RunFlags);
             mesh.subMeshCount = 2; mesh.SetSubMesh(0, new SubMeshDescriptor(0, chunk.Index.Length), RunFlags); mesh.SetSubMesh(1, new SubMeshDescriptor(chunk.Index.Length, lines, MeshTopology.Lines), RunFlags);
             mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
             mesh.UploadMeshData(true);

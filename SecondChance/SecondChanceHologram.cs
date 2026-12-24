@@ -152,15 +152,23 @@ namespace SecondChance
         private void SetHolo(HoloState state)
         {
             _holoState = state; _holoTime = 0f;
-            if (state == HoloState.Open) { long lap = System.Diagnostics.Stopwatch.GetTimestamp(); HideGrass(); OpenStep("grass", ref lap); } else if (state == HoloState.Dark) ShowGrass();
+            if (state == HoloState.Open) HideGrass(); else if (state == HoloState.Dark) ShowGrass();
         }
         // Grass and bushes under the lit map stood up through it. Each clump is an
         // object of its own: those are not drawn until the light is out. Trees,
         // rocks and all that can be bumped into stay (v0.7.268).
         private readonly List<Renderer> _holoGrass = new List<Renderer>();
+        private bool _holoGrassFound;
         private void HideGrass()
         {
-            if (_holoGrass.Count > 0) return;
+            if (!_holoGrassFound) FindGrass();
+            foreach (var r in _holoGrass) if (r) r.forceRenderingOff = true;
+        }
+        // Looked for while the projector is in the air (v0.7.281): done as the
+        // map lit up, it shared a frame with the icons and the first picture.
+        private void FindGrass()
+        {
+            _holoGrassFound = true; long lap = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var r in FindObjectsOfType<MeshRenderer>())
             {
                 if (r.forceRenderingOff) continue; var b = r.bounds; float wide = Mathf.Max(b.extents.x, b.extents.z);
@@ -169,10 +177,11 @@ namespace SecondChance
                 if (x * x + z * z > near * near || Mathf.Abs(b.center.y - _holoCentre.y) > 5f) continue;
                 var look = r.sharedMaterial; if (!look || look.shader.name.IndexOf("SpeedTree", System.StringComparison.OrdinalIgnoreCase) < 0 && r.name.IndexOf("grass", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if (r.GetComponent<Collider>()) continue;
-                r.forceRenderingOff = true; _holoGrass.Add(r);
+                _holoGrass.Add(r);
             }
+            OpenStep("grass", ref lap);
         }
-        private void ShowGrass() { foreach (var r in _holoGrass) if (r) r.forceRenderingOff = false; _holoGrass.Clear(); }
+        private void ShowGrass() { foreach (var r in _holoGrass) if (r) r.forceRenderingOff = false; _holoGrass.Clear(); _holoGrassFound = false; }
         private void PutOutHologram(float over)
         {
             if (_holoState == HoloState.Dying || _holoState == HoloState.Dark || _holoState == HoloState.None) return;
@@ -198,7 +207,10 @@ namespace SecondChance
             float light = 0f, grow = 0f;
             switch (_holoState)
             {
-                case HoloState.Flying: if (_holoTime >= HoloFlight) SetHolo(HoloState.Waiting); break;
+                case HoloState.Flying:
+                    if (!_holoGrassFound && _holoTime > HoloFlight * 0.25f) FindGrass();
+                    else if (_holoGrassFound) { long lap = System.Diagnostics.Stopwatch.GetTimestamp(); RefreshHoloItems(); OpenStep("icons", ref lap); }
+                    if (_holoTime >= HoloFlight) SetHolo(HoloState.Waiting); break;
                 case HoloState.Waiting: if (WholeReady) SetHolo(HoloState.Open); break;
                 case HoloState.Open:
                     grow = Mathf.SmoothStep(0f, 1f, _holoTime / HoloOpen);

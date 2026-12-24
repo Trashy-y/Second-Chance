@@ -64,8 +64,8 @@ namespace SecondChance
         private sealed class ModelPageJob
         {
             public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
-            public ModelVertex[] Vertices = new ModelVertex[0];
-            public readonly List<Vector3> Lines = new List<Vector3>(), LinesBetween = new List<Vector3>();
+            public ModelVertex[] Vertices;
+            public List<Vector3> Lines, LinesBetween;
         }
         // Pages are built several at a time (v0.7.198): one at a time took 4
         // to 5s to fill the map after a teleport on Sundered Grove.
@@ -74,6 +74,7 @@ namespace SecondChance
             public ModelMap Source, Map; public ModelPageJob Job;
             public readonly ModelMap.Page Data = new ModelMap.Page();
             public ModelVertex[] Vertices = new ModelVertex[0];
+            public readonly List<Vector3> Lines = new List<Vector3>(), LinesBetween = new List<Vector3>();
         }
         private readonly ModelWorker[] _modelWorkers = new ModelWorker[4];
         internal int ModelWorkerCount = Mathf.Clamp(Environment.ProcessorCount / 2 - 1, 1, 4);
@@ -386,10 +387,10 @@ namespace SecondChance
         }
         private void StartModelPage(ModelWorker worker, int px, int pz, long known)
         {
-            if (worker.Source != _modelMap) { worker.Source = _modelMap; worker.Map = _modelMap.Worker(); }
-            var job = new ModelPageJob { Source = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Behind = ModelPitShift() * 1.5f, Vertices = worker.Vertices };
+            if (worker.Source != _modelMap) { worker.Source = _modelMap; worker.Map = _modelMap.Worker(worker.Map); }
+            var job = new ModelPageJob { Source = _modelMap, Px = px, Pz = pz, Known = known, Top = _modelTop, Drop = _modelTop + (ModelMap.DropAboveFlatten - 1f) * ModelFlattenAbove, Behind = ModelPitShift() * 1.5f, Vertices = worker.Vertices, Lines = worker.Lines, LinesBetween = worker.LinesBetween }; job.Lines.Clear(); job.LinesBetween.Clear();
             var data = worker.Data; var map = worker.Map;
-            job.Task = Task.Run(() =>
+            job.Task = Task.Run(() => WholeStageModel.Quietly(() =>
             {
                 map.BuildPage(job.Px, job.Pz, job.Known, data);
                 int n = data.TriangleCount * 3;
@@ -444,7 +445,7 @@ namespace SecondChance
                     if (ModelMap.Backwards(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, face.x, face.y, face.z))
                         (job.Vertices[i + 1], job.Vertices[i + 2]) = (job.Vertices[i + 2], job.Vertices[i + 1]);
                 }
-            });
+            }));
             worker.Job = job;
         }
 
@@ -452,7 +453,7 @@ namespace SecondChance
         {
             var job = worker.Job; worker.Job = null;
             worker.Vertices = job.Vertices;
-            if (job.Source != _modelMap || !_modelMapRoot) { worker.Source = worker.Map = null; return; } // stage changed meanwhile
+            if (job.Source != _modelMap || !_modelMapRoot) { worker.Source = null; return; } // stage changed meanwhile
             if (job.Task.IsFaulted)
             {
                 Logger.LogWarning("[MINIMAP] Model page " + job.Px + "," + job.Pz + " failed: " + job.Task.Exception.GetBaseException().Message);

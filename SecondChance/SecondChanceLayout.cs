@@ -137,7 +137,7 @@ namespace SecondChance
                 Logger.LogInfo("[MINIMAP] Layout " + (roofed ? "roofs made in " + _modelMap.RoofGridMs.ToString("F0") + "ms" : first ? "ready" : "changed, " + _layoutTouched.Count + " pages"));
                 // Roofs take up to a few seconds, so the ground shows first.
                 _layoutRoofs = !roofed;
-                if (!roofed) { var map = _modelMap; _layoutTask = Task.Run(() => { _layoutNext = map.ReRoof(); }); }
+                if (!roofed) { var map = _modelMap; _layoutTask = Task.Run(() => WholeStageModel.Quietly(() => _layoutNext = map.ReRoof())); }
                 return;
             }
             if (_layoutPieces.Count == 0 || Time.unscaledTime < _layoutLook) return;

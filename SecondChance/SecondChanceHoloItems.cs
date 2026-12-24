@@ -38,7 +38,7 @@ namespace SecondChance
         private void RefreshHoloItems()
         {
             if (Time.time < _holoNextItems) return;
-            _holoNextItems = Time.time + 0.5f; _holoItemsLive.Clear();
+            _holoNextItems = Time.time + 0.5f; _holoItemsLive.Clear(); int made = 0; bool more = false;
             var all = InterfaceInstanceTracker<IInteractable>.GetInstancesList();
             if (all != null)
                 foreach (var one in all)
@@ -47,8 +47,10 @@ namespace SecondChance
                     if (!thing || !thing.isActiveAndEnabled || !one.ShouldShowOnScanner()) continue;
                     int id = thing.gameObject.GetInstanceID();
                     if (!_holoItemsLive.Add(id) || _holoItems.ContainsKey(id)) continue;
+                    if (made++ >= 3) { more = true; continue; } // a few a frame, or a full stage stutters
                     _holoItems.Add(id, MakeHoloItem(thing));
                 }
+            if (more) _holoNextItems = 0f;
             _holoItemsGone.Clear();
             foreach (var pair in _holoItems) if (!_holoItemsLive.Contains(pair.Key) || !pair.Value.Target) _holoItemsGone.Add(pair.Key);
             foreach (int id in _holoItemsGone) { if (_holoItems[id].Root) Destroy(_holoItems[id].Root.gameObject); _holoItems.Remove(id); }
@@ -90,11 +92,12 @@ namespace SecondChance
             _holoNextNear = Time.unscaledTime + 0.25f; var body = LocalBody(); if (!body) return;
             _holoByDistance.Clear(); _holoByDistance.AddRange(_holoShownItems);
             foreach (var item in _holoByDistance) item.Metres = Vector3.Distance(item.Target.position, body.footPosition) - (item.Near ? 2f : 0f); // no flicker between two as far
-            _holoByDistance.Sort((a, b) => a.Metres.CompareTo(b.Metres)); int left = HoloNearest;
+            _holoByDistance.Sort((a, b) => a.Metres.CompareTo(b.Metres)); int left = HoloNearest; bool written = false;
             foreach (var item in _holoByDistance)
             {
                 bool gate = item.Tint == HoloTeleporter, near = gate || left-- > 0; if (item.Near) item.Metres += 2f; item.Near = near; item.Big = gate ? 1.6f : near ? 1.3f : 0.85f;
-                if (near && !item.Far) { item.Far = HoloText(item.Root, "", 15f, 10); item.Far.transform.localPosition = new Vector3(0f, 1.62f, 0f); }
+                if (near && !item.Far && written) { _holoNextNear = 0f; continue; } // one a frame
+                if (near && !item.Far) { written = true; item.Far = HoloText(item.Root, "", 15f, 10); item.Far.transform.localPosition = new Vector3(0f, 1.62f, 0f); }
                 if (item.Far && item.Far.gameObject.activeSelf != near) item.Far.gameObject.SetActive(near);
                 int whole = Mathf.RoundToInt(item.Metres); if (near && whole != item.Told) { item.Told = whole; item.Far.text = whole + "m"; }
                 if (near) item.Far.transform.localScale = Vector3.one * 1.3f / item.Big;

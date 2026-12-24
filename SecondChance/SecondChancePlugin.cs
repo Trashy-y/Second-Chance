@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.280";
+        public const string PluginVersion = "0.7.281";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -460,7 +460,7 @@ namespace SecondChance
             );
             Logger.LogInfo("Second Chance " + PluginVersion + " loaded. Minimap defaults on. F5 = interactable radar, F6 = minimap, F8 = unstuck.");
             SceneCatalog.onMostRecentSceneDefChanged += PreloadStageModel;
-            StartModelCacheWarmup();
+            StartModelCacheWarmup(); PrepareCode();
 
             // These toggles are independent. When Minimap/Enabled is false,
             // no minimap HUD, camera, raycasts or terrain mesh are created.
