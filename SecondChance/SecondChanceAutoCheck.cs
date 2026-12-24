@@ -890,12 +890,19 @@ namespace SecondChance
             Texture2D capture = null;
             try
             {
-                if (MiniHologram) RenderMiniHologram(LocalBody()); else _minimapCamera.Render();
-                var picture = MinimapPicture;
+                _minimapCamera.Render();
+                var picture = _minimapTexture;
                 RenderTexture.active = picture;
                 capture = new Texture2D(picture.width, picture.height, TextureFormat.RGB24, false);
                 capture.ReadPixels(new Rect(0, 0, capture.width, capture.height), 0, 0);
                 capture.Apply();
+                if (MiniHologram && _miniCut)
+                {
+                    // As on screen: the clean model over the exact map.
+                    RenderMiniHologram(LocalBody()); RenderTexture.active = _miniCut; var over = new Texture2D(_miniCut.width, _miniCut.height, TextureFormat.RGBA32, false); over.ReadPixels(new Rect(0, 0, over.width, over.height), 0, 0);
+                    var below = capture.GetPixels(); var above = over.GetPixels(); for (int i = 0; i < below.Length; i++) below[i] = Color.Lerp(below[i], above[i], above[i].a);
+                    capture.SetPixels(below); Destroy(over);
+                }
                 File.WriteAllBytes(path, capture.EncodeToPNG());
                 var body = LocalBody();
                 AutoLog("captured " + Path.GetFileName(path) + (body ? " at " + body.footPosition.ToString("F2") : "") +

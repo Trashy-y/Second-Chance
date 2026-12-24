@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.217";
+        public const string PluginVersion = "0.7.218";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -773,9 +773,9 @@ namespace SecondChance
                     }
 
                     if (_minimapRawImage && _minimapTexture &&
-                        _minimapRawImage.texture != MinimapPicture)
+                        _minimapRawImage.texture != _minimapTexture)
                     {
-                        _minimapRawImage.texture = MinimapPicture;
+                        _minimapRawImage.texture = _minimapTexture;
                     }
                     if (_minimapTranslationPivot && _minimapRotationPivot)
                     {
@@ -975,11 +975,11 @@ namespace SecondChance
                     bool mini = MiniHologram;
                     if (mini && (redraw || !_miniCut)) RenderMiniHologram(user.cachedBody);
                     ShowMiniGlass(mini);
-                    _minimapCamera.enabled = redraw && !mini;
+                    _minimapCamera.enabled = redraw;
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
-                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle && CutawayWindow && !mini, redraw); }
+                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle && CutawayWindow, redraw); }
                         catch (System.Exception ex)
                         {
                             _minimapRouteFailed = true;

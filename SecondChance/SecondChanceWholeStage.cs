@@ -169,17 +169,14 @@ namespace SecondChance
         private void MakeWholeCamera()
         {
             if (_wholeCamera) return;
-            _wholeCut = WholeTarget("SecondChanceWholeCut", WholeSize, true); _wholeFull = WholeTarget("SecondChanceWholeFull", WholeSize, true);
+            _wholeCut = WholeTarget("SecondChanceWholeCut", WholeSize); _wholeFull = WholeTarget("SecondChanceWholeFull", WholeSize);
             var go = new GameObject("SecondChanceWholeCamera"); go.transform.SetParent(_minimapSceneRoot.transform, false);
             _wholeCamera = go.AddComponent<Camera>(); _wholeCamera.CopyFrom(_minimapCamera);
             _wholeCamera.enabled = false; _wholeCamera.useOcclusionCulling = false; _wholeCamera.renderingPath = RenderingPath.Forward;
         }
-        private RenderTexture WholeTarget(string name, int size, bool seeThrough)
+        private RenderTexture WholeTarget(string name, int size)
         {
             var d = _minimapTexture.descriptor; d.width = d.height = size; d.msaaSamples = 2;
-            // The ramp keeps the cut height in alpha; the minimap must not read
-            // that as see-through, or high ground turns grey (v0.7.209).
-            if (!seeThrough && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)) d.colorFormat = RenderTextureFormat.RGB111110Float;
             var t = new RenderTexture(d) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             t.Create(); return t;
         }
@@ -187,7 +184,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, SkipGhost, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -203,6 +200,7 @@ namespace SecondChance
             if (pose.Perspective) cam.fieldOfView = pose.Fov; else cam.orthographicSize = pose.Half;
             float depth = Vector3.Dot(pose.Player - t.position, t.forward);
             _wholeMaterial.SetTextureOffset("_MainTex", _modelRampMaterial.GetTextureOffset("_MainTex"));
+            float bright = pose.Small ? 1.8f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // as bright as the exact map beneath
             void Draw(RenderTexture target, bool clear, float near, float far, float cap)
             {
                 near = Mathf.Max(pose.Near, near); far = Mathf.Min(pose.Far, far); bool empty = far <= near;
@@ -212,7 +210,7 @@ namespace SecondChance
                 cam.nearClipPlane = near; cam.farClipPlane = far;
                 _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - WholeAlphaDrop * cap / WholeCapRange);
                 cam.Render();
-                if (_wholeMark && !(target == _miniCut)) MarkDrawn(target);
+                if (_wholeMark) MarkDrawn(target);
             }
             // The stage's mist is meant for the stage itself: the cutting shader
             // would draw it over the model as a grey sheet (v0.7.210).
@@ -220,7 +218,7 @@ namespace SecondChance
             float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; // nothing here casts any
             try
             {
-                if (!pose.SkipGhost) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
+                if (full) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
                 var slabs = pose.Small ? WholeSlabsSmall : WholeSlabs;
                 if (pose.Uncut) Draw(cut, true, pose.Near, pose.Far, float.PositiveInfinity);
                 else if (pose.Flat) Draw(cut, true, pose.Near, pose.Far, WholeSlabs[1].Cap);
@@ -233,6 +231,7 @@ namespace SecondChance
                 }
             }
             finally { RenderSettings.fog = fog; QualitySettings.shadowDistance = shadows; }
+            if (pose.Small) return; // the glass carries the minimap's
             // Scan lines are added light: they only show where the model is.
             if (!_wholeScan)
             {
@@ -291,7 +290,7 @@ namespace SecondChance
         {
             ClearWholeStage();
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
-            foreach (var t in new[] { _wholeCut, _wholeFull, _miniCut, _miniFull }) if (t) { t.Release(); Destroy(t); }
+            foreach (var t in new[] { _wholeCut, _wholeFull, _miniCut }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
             foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft, _miniDome }) if (o) Destroy(o);
         }

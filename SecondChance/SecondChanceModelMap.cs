@@ -250,7 +250,7 @@ namespace SecondChance
                 _modelMapRoot = new GameObject("SecondChanceStageModelMap");
                 _modelMapRoot.transform.SetParent(_minimapPointsHolder, false);
             }
-            _modelMapRoot.SetActive(!_modelHiddenForTest && !MiniHologram);
+            _modelMapRoot.SetActive(!_modelHiddenForTest);
             float vertical = _minimapHolographicStyle ? MapElevation.VerticalScale : MinimapVerticalScale;
             var scale = new Vector3(MinimapWorldScale, vertical, MinimapWorldScale);
             if (_modelMapRoot.transform.localScale != scale) { _modelMapRoot.transform.localScale = scale; _minimapSceneVersion++; }
@@ -268,7 +268,6 @@ namespace SecondChance
             if (player.y != _modelSteadyY) { _modelSteadyY = player.y; _modelSteadyAt = Time.time; }
             bool topMoved = float.IsNaN(_modelTop) || Mathf.Abs(wantTop - _modelTop) > (Time.time - _modelSteadyAt > TopSettle ? 1f : TopHold);
             if (topMoved) _modelTop = Mathf.Round(wantTop);
-            if (MiniHologram) { SyncModelMaterials(); FollowModelColour(foot.y, grounded); return; } // the pages are not shown
             if (discovered || topMoved || Time.time >= _modelNextScan)
             {
                 _modelNextScan = Time.time + 0.2f;
@@ -332,7 +331,7 @@ namespace SecondChance
         // of floating over the plateau (v0.7.185).
         private Vector3 ScaleMarkerPoint(Vector3 world)
         {
-            if (_modelMapShown && !MiniHologram && !float.IsNaN(_modelTop) && world.y > _modelTop) world.y = _modelTop;
+            if (_modelMapShown && !float.IsNaN(_modelTop) && world.y > _modelTop) world.y = _modelTop;
             return ScaleWorldPoint(world);
         }
         private static float PageDistance((int, int) key, Vector3 p)
