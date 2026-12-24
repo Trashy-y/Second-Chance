@@ -105,7 +105,7 @@ namespace SecondChance
             for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; if (Physics.Linecast(eye, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.85f, world, QueryTriggerInteraction.Ignore)) n++; }
             return n;
         }
-        // How far the table reaches past the sides of the screen, in half screens.
+        // How far the table reaches past the edges of the screen, in half screens.
         private static float OffScreen(Vector3 centre, Vector3 eye, Vector3 straight, float tan, float size)
         {
             Vector3 side = Vector3.Cross(Vector3.up, straight); float past = 0f;
@@ -113,6 +113,8 @@ namespace SecondChance
             {
                 float a = i * 60f * Mathf.Deg2Rad; Vector3 to = centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size - eye;
                 past = Mathf.Max(past, Mathf.Abs(Vector3.Dot(to, side)) / (Mathf.Max(0.5f, Vector3.Dot(to, straight)) * tan) - 0.96f);
+                // Nor may its near edge lie below the screen, looking a little down.
+                past = Mathf.Max(past, (Mathf.Atan2(eye.y - centre.y - 0.55f, Mathf.Max(0.1f, Vector3.Dot(to, straight))) * Mathf.Rad2Deg - 37f) / 30f);
             }
             return past;
         }

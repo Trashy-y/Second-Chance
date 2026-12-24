@@ -640,17 +640,17 @@ namespace SecondChance
                     var fitCam = ViewCamera(); float fitTan = Mathf.Tan(fitCam.fieldOfView * 0.5f * Mathf.Deg2Rad) * fitCam.aspect;
                     foreach (float weight in new[] { 0f, 40f })
                     {
-                        int over10 = 0, part = 0; if (weight == 0f) _fitCover = 0; string again = ""; int all = 0, off = 0, far = 0, hidden = 0, small = 0; float worst = 0f, sizes = 0f; string worstAt = ""; _holoFitWeight = weight; var fitClock = System.Diagnostics.Stopwatch.StartNew(); double slowest = 0;
+                        int over10 = 0, part = 0, inRock = 0; if (weight == 0f) _fitCover = 0; string again = ""; int all = 0, off = 0, far = 0, hidden = 0, small = 0; float worst = 0f, sizes = 0f; string worstAt = ""; _holoFitWeight = weight; var fitClock = System.Diagnostics.Stopwatch.StartNew(); double slowest = 0;
                         foreach (var p in spots) for (int k = 0; k < 8; k++)
                         {
                             // The game's camera: 9 m back and 3 m up, nearer where a wall is in the way.
-                            Vector3 way = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward, pivot = p + Vector3.up * 1.8f, eye = pivot - way * 9f + Vector3.up * 1.3f; if (Hit(pivot, eye, out var wall)) eye = Vector3.Lerp(pivot, wall.point, 0.95f);
+                            Vector3 way = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward, pivot = p + Vector3.up * 1.8f, eye = pivot - way * 9f + Vector3.up * 1.3f; if (Hit(pivot, eye, out var wall)) eye = Vector3.Lerp(pivot, wall.point, 0.95f); if (Hit(eye, pivot, out _)) { inRock++; continue; } // seen through the back of a rock: no real view
                             double began = fitClock.Elapsed.TotalMilliseconds; FindTableSpot(p, eye, way, fitTan, _holoSize.Value, out float wide, out var land, out float top); double spent = fitClock.Elapsed.TotalMilliseconds - began; slowest = Math.Max(slowest, spent);
                             if (spent > 10) { over10++; began = fitClock.Elapsed.TotalMilliseconds; FindTableSpot(p, eye, way, fitTan, _holoSize.Value, out _, out _, out _); again += " " + spent.ToString("F0") + "ms, again " + (fitClock.Elapsed.TotalMilliseconds - began).ToString("F1") + "ms;"; }
                             float past = OffScreen(new Vector3(land.x, p.y, land.z), eye, way, fitTan, wide) + 0f; all++; sizes += wide; if (past > 0.04f) off++; if (past > 0.3f) far++; if (wide < 4f) small++; int cover = TableHidden(eye, new Vector3(land.x, top + 0.4f, land.z), wide); if (cover > 0) part++; if (cover >= 4) { hidden++; if (weight == 0f && cover > _fitCover) { _fitCover = cover; _fitAt = p; _fitYaw = k * 45; } }
                             if (past > worst) { worst = past; worstAt = p.ToString("F1") + " yaw " + k * 45; }
                         }
-                        AutoLog("holofit " + step[1] + (weight > 0f ? " new" : " old") + ": " + all + " views, past the screen edge " + off + ", by much " + far + ", worst " + worst.ToString("F2") + " at " + worstAt + ", half or more hidden " + hidden + ", some hidden " + part + ", small " + small + ", mean half width " + (sizes / Math.Max(1, all)).ToString("F1") + "m, slowest " + slowest.ToString("F2") + "ms, over 10ms " + over10 + again + " all " + fitClock.ElapsedMilliseconds + "ms");
+                        AutoLog("holofit " + step[1] + (weight > 0f ? " new" : " old") + ": " + all + " views (" + inRock + " in rock left out), past the screen edge " + off + ", by much " + far + ", worst " + worst.ToString("F2") + " at " + worstAt + ", half or more hidden " + hidden + ", some hidden " + part + ", small " + small + ", mean half width " + (sizes / Math.Max(1, all)).ToString("F1") + "m, slowest " + slowest.ToString("F2") + "ms, over 10ms " + over10 + again + " all " + fitClock.ElapsedMilliseconds + "ms");
                         yield return null;
                     }
                     _holoFitWeight = 40f; break;
