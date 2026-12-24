@@ -1737,22 +1737,6 @@ namespace SecondChance
             }
             return best;
         }
-        // Every triangle a straight line meets, nearest first (auto-check only).
-        internal List<(float At, int Facing, float[] Corners, bool Big)> RayHits(float ox, float oy, float oz, float dx, float dy, float dz)
-        {
-            var hits = new List<(float, int, float[], bool)>(); var seen = new HashSet<int>();
-            foreach (var list in finished.Values) foreach (int entry in list)
-            {
-                int t = entry >= 0 ? entry : ~entry, o = t * 9; if (!seen.Add(t)) continue;
-                float e1x = tris[o + 3] - tris[o], e1y = tris[o + 4] - tris[o + 1], e1z = tris[o + 5] - tris[o + 2], e2x = tris[o + 6] - tris[o], e2y = tris[o + 7] - tris[o + 1], e2z = tris[o + 8] - tris[o + 2];
-                float px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.Abs(det) < 1e-9f) continue;
-                float sx = ox - tris[o], sy = oy - tris[o + 1], sz = oz - tris[o + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
-                float qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
-                float at = (e2x * qx + e2y * qy + e2z * qz) / det; if (at <= 0) continue;
-                var c = new float[9]; Array.Copy(tris, o, c, 0, 9); hits.Add((at, facings[t], c, entry < 0));
-            }
-            hits.Sort((a, b) => a.Item1.CompareTo(b.Item1)); return hits;
-        }
         // Can anything of this page be in the picture (with margin metres to
         // spare)? Ground over flattenAbove is pressed down to it, pits and
         // caps lie at the survivor's feet.

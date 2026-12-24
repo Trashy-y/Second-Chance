@@ -1,0 +1,24 @@
+# The radar sweep has no hard line at its front (v0.7.299): held still, then as it turns.
+timeout 4
+window 3840 2160
+mute
+start
+god
+trystage rootjungle
+wait 4
+tp 52 7 -200
+wait 3
+sweepat 176
+screen grove-down
+sweepat 90
+screen grove-right
+sweepat off
+wait 1
+screen grove-turning
+trystage golemplains
+wait 4
+sweepat 197
+screen plains-down
+sweepat off
+onscreen plains
+quit

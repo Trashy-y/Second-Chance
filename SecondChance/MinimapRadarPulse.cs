@@ -4,14 +4,16 @@ using UnityEngine.UI;
 namespace SecondChance
 {
     // A clockwise radar sweep on the same screen-space clock as the icon echoes:
-    // a bright leading edge with a phosphor wedge fading behind it, and an
+    // a soft phosphor wedge, no line at its front (it read as a crack in the
+    // map; v0.7.299), and an
     // expanding ping ring wherever the beam passes over an item.
     internal sealed class MinimapRadarPulse : MaskableGraphic
     {
         private struct Ring { public Vector2 Position; public float Start; }
         public static bool Soft; // over the floating model a bright wedge looked like a pane of glass
-        private const int TrailSteps=28,RingSteps=24,MaxRings=32;
-        private const float TrailAngle=0.75f,RingLife=0.9f,RingStart=3f,RingEnd=17f;
+        internal static float TestHead=float.NaN; // the auto-check's "sweepat": the sweep held still
+        private const int LeadSteps=8,TrailSteps=28,RingSteps=24,MaxRings=32;
+        private const float LeadAngle=0.3f,TrailAngle=0.75f,RingLife=0.9f,RingStart=3f,RingEnd=17f;
         private static readonly Color Phosphor=new Color(0.48f,0.94f,0.82f,1f);
         private readonly List<Ring> rings=new List<Ring>();
         public void Trigger() { SetVerticesDirty(); }
@@ -28,34 +30,28 @@ namespace SecondChance
         {
             mesh.Clear();Rect rect=rectTransform.rect;Vector2 centre=rect.center;
             float now=Time.unscaledTime;
-            float head=(float)(RadarSweep.Head(now)%(System.Math.PI*2));
+            float head=float.IsNaN(TestHead)?(float)(RadarSweep.Head(now)%(System.Math.PI*2)):TestHead;
             float outer=Mathf.Min(rect.width,rect.height)*0.5f;
             // Start clear of the survivor marker so the beam is not read as the facing direction.
             float inner=outer*0.18f;
 
-            // Phosphor wedge: brightest just behind the beam, fading to nothing.
+            // Phosphor wedge: brightest at the beam, soft on every side.
             int start=mesh.currentVertCount;
-            for(int i=0;i<=TrailSteps;i++)
+            for(int i=-LeadSteps;i<=TrailSteps;i++)
             {
-                float t=i/(float)TrailSteps;
-                Vector2 d=Dir(head-t*TrailAngle);
-                float fade=(1-t)*(1-t);
-                mesh.AddVert(centre+d*inner,Tint((Soft?0.02f:0.05f)*fade),Vector2.zero);
-                mesh.AddVert(centre+d*outer,Tint((Soft?0.09f:0.2f)*fade),Vector2.zero);
+                float t=i<0?-i/(float)LeadSteps:i/(float)TrailSteps;
+                Vector2 d=Dir(head-(i<0?-t*LeadAngle:t*TrailAngle));
+                float fade=(Soft?0.11f:0.2f)*(i<0?Mathf.SmoothStep(1f,0f,t):(1-t)*(1-t));
+                mesh.AddVert(centre+d*inner,Tint(fade*0.2f),Vector2.zero);
+                mesh.AddVert(centre+d*outer*0.8f,Tint(fade),Vector2.zero);
+                mesh.AddVert(centre+d*outer,Tint(0f),Vector2.zero);
             }
-            for(int i=0;i<TrailSteps;i++)
-            {
-                int a=start+i*2;
-                mesh.AddTriangle(a,a+1,a+3);mesh.AddTriangle(a,a+3,a+2);
-            }
-
-            // Leading edge: a thin line, brighter toward the rim.
-            Vector2 dir=Dir(head),side=new Vector2(-dir.y,dir.x)*0.75f;
-            Vector2 root=centre+dir*inner,tip=centre+dir*outer;
-            start=mesh.currentVertCount;
-            mesh.AddVert(root-side,Tint(Soft?0.05f:0.15f),Vector2.zero);mesh.AddVert(tip-side,Tint(Soft?0.22f:0.6f),Vector2.zero);
-            mesh.AddVert(tip+side,Tint(Soft?0.22f:0.6f),Vector2.zero);mesh.AddVert(root+side,Tint(Soft?0.05f:0.15f),Vector2.zero);
-            mesh.AddTriangle(start,start+1,start+2);mesh.AddTriangle(start,start+2,start+3);
+            for(int i=0;i<LeadSteps+TrailSteps;i++)
+                for(int k=0;k<2;k++)
+                {
+                    int a=start+i*3+k;
+                    mesh.AddTriangle(a,a+1,a+4);mesh.AddTriangle(a,a+4,a+3);
+                }
 
             // Ping rings: expand and fade from each item the beam just crossed.
             rings.RemoveAll(r=>now-r.Start>=RingLife||now<r.Start);
