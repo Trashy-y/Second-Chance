@@ -1,0 +1,41 @@
+# What grows where the big map lies, and does it still show through (v0.7.267)?
+timeout 4
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 5
+aim 0 18
+whole 1
+grass golemplains
+screen plains
+whole 0
+trystage blackbeach
+wait 4
+aim 0 18
+whole 1
+grass blackbeach
+screen roost
+whole 0
+trystage foggyswamp
+wait 4
+aim 0 18
+whole 1
+grass foggyswamp
+screen swamp
+whole 0
+trystage lakes
+wait 4
+aim 0 18
+whole 1
+grass lakes
+screen lakes
+whole 0
+trystage rootjungle
+wait 5
+aim 90 18
+whole 1
+grass rootjungle
+screen grove
+quit

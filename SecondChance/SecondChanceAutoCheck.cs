@@ -620,6 +620,19 @@ namespace SecondChance
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
                     break;
+                case "grass": // what stands on the ground where the map lies
+                    var grassClock = System.Diagnostics.Stopwatch.StartNew(); var allMeshes = FindObjectsOfType<MeshRenderer>(); double grassTook = grassClock.Elapsed.TotalMilliseconds;
+                    var grassKinds = new SortedDictionary<string, int>(); Vector3 grassMid = WholeReady ? _holoCentre : LocalBody().footPosition;
+                    foreach (var r in allMeshes)
+                    {
+                        var b = r.bounds; if (!r.enabled || !r.gameObject.activeInHierarchy || Mathf.Abs(b.center.x - grassMid.x) > b.extents.x + 6.5f || Mathf.Abs(b.center.z - grassMid.z) > b.extents.z + 6.5f || Mathf.Abs(b.center.y - grassMid.y) > b.extents.y + 2f) continue;
+                        if (_wholePanel && r.transform.IsChildOf(_wholePanel.transform)) continue; var mesh = r.GetComponent<MeshFilter>()?.sharedMesh;
+                        string key = r.name + " | " + (r.sharedMaterial ? r.sharedMaterial.name + " | " + r.sharedMaterial.shader.name : "-") + " | size " + b.size.ToString("F1") + " | " + (mesh ? mesh.vertexCount + "v readable " + mesh.isReadable : "-") + " | collider " + (bool)r.GetComponent<Collider>() + " batch " + r.isPartOfStaticBatch;
+                        grassKinds.TryGetValue(key, out int n); grassKinds[key] = n + 1;
+                    }
+                    AutoLog("grass " + step[1] + ": " + allMeshes.Length + " renderers, found in " + grassTook.ToString("F1") + "ms");
+                    foreach (var pair in grassKinds) AutoLog("   x" + pair.Value + " " + pair.Key);
+                    break;
                 case "holodie":
                     // Lets its light run out, as after HologramSeconds.
                     if (WholeStageOpen) PutOutHologram(HoloDie);

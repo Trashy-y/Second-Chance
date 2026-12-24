@@ -366,7 +366,7 @@ namespace SecondChance
             {
                 var band = _holoRangeMesh[i] = new Mesh { name = "SecondChanceHoloRange" }; band.MarkDynamic(); band.SetVertices(_holoRangeAt); band.SetColors(_holoRangeTint); var index = new int[RangeSteps * 6];
                 for (int k = 0; k < RangeSteps; k++) { int a = k * 2; new[] { a, a + 1, a + 3, a, a + 3, a + 2 }.CopyTo(index, k * 6); }
-                band.SetTriangles(index, 0); _holoRange[i] = Piece("Range" + i, band, _holoRangeGlow, 3); _holoRangeText[i] = HoloText(_wholePanel.transform, "", 1.7f, 5);
+                band.SetTriangles(index, 0); _holoRange[i] = Piece("Range" + i, band, _holoRangeGlow, 3); _holoRangeText[i] = HoloText(_wholePanel.transform, "", 1.5f, 5); _holoRangeText[i].color = new Color(0.35f, 0.85f, 1f, 0.9f); // blue like the table, or they pass for a pin's
             }
         }
         // Rings at two round distances from the survivor, to judge how far things are.
