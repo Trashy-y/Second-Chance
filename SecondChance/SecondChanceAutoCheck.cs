@@ -498,8 +498,8 @@ namespace SecondChance
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
                 case "uploads": // uploads <label>: longest step of loading a map piece since the last time asked
-                    AutoLog("uploads " + step[1] + ": worst step in ms, begin/vertices/indices/show/lines " + string.Join("/", System.Linq.Enumerable.Select(_uploadWorst, w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices, longest look for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
-                    Array.Clear(_uploadWorst, 0, 5); _uploadLargest = 0; _blockProbeWorst = 0; break;
+                    AutoLog("uploads " + step[1] + ": worst step in ms, " + UploadSteps + " " + string.Join("/", System.Linq.Enumerable.Select(_uploadWorst, w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices, longest look for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
+                    Array.Clear(_uploadWorst, 0, 10); _uploadLargest = 0; _blockProbeWorst = 0; break;
                 case "slowframes": // slowframes <label> [rounds]: which step makes the slow frames
                     yield return SlowFrames(step[1], step.Length > 2 ? (int)F(2) : 25); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out

@@ -36,7 +36,7 @@ namespace SecondChance
         private bool _modelMapShown;
         private sealed class ModelMapPage
         {
-            public GameObject Object; public Mesh Mesh; public MeshRenderer Renderer, Fill; public MeshFilter Shape, FillShape;
+            public GameObject Object; public Mesh Mesh; public MeshRenderer Renderer, Fill; public MeshFilter Shape, FillShape, PitShape;
             public long Mask = -1; public int Triangles;
             public int[] SlabValue = new int[0], SlabFirst = new int[0];
             public bool[] SlabRoof = new bool[0], SlabPit = new bool[0], SlabCap = new bool[0];
@@ -76,7 +76,7 @@ namespace SecondChance
             public readonly ModelMap.Page Data = new ModelMap.Page();
             public ModelVertex[] Vertices = new ModelVertex[0]; public LineVertex[] LineVertices = new LineVertex[0];
             // The finished page on its way to the graphics card, a step a frame.
-            public Mesh Next; public int Step, Sent;
+            public Mesh Next, NextPits; public int Step, Sent;
             public readonly List<Vector3> Lines = new List<Vector3>(), LinesBetween = new List<Vector3>();
         }
         private readonly ModelWorker[] _modelWorkers = new ModelWorker[4];
@@ -86,7 +86,8 @@ namespace SecondChance
         // only while a lot is missing: after arriving or a teleport.
         private double ModelUploadMs => _modelWanted.Count > 6 ? 2 : 0.5;
         private const int UploadChunk = 24000; // vertices, about 0.8 MB
-        internal readonly double[] _uploadWorst = new double[5]; internal int _uploadLargest; // for the auto-check
+        internal const string UploadSteps = "begin/vertices/indices/pits/pit indices/show/lines | of show: objects/swap/colours";
+        internal readonly double[] _uploadWorst = new double[10]; internal int _uploadLargest; // for the auto-check
         private const float OutOfPicture = 1e9f; // sorts pages not in the picture last
         private ModelPageJob JobFor(int px, int pz)
         {
@@ -475,8 +476,8 @@ namespace SecondChance
         // swap with the page shown so far, the height lines.
         private void FinishModelPage(ModelWorker worker, float playerY, float cut)
         {
-            int step = worker.Step; long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            StepModelPage(worker, playerY, cut);
+            long began = System.Diagnostics.Stopwatch.GetTimestamp(); int step = worker.Step;
+            StepModelPage(worker, playerY, cut); if (step == 3 && worker.Step == 6) step = 5;
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms > _uploadWorst[step]) _uploadWorst[step] = ms;
         }
         private void StepModelPage(ModelWorker worker, float playerY, float cut)
@@ -495,9 +496,11 @@ namespace SecondChance
             {
                 worker.Vertices = job.Vertices; worker.LineVertices = job.LineVertices; worker.Sent = 0; worker.Step = m == 0 ? 3 : 1; if (n > _uploadLargest) _uploadLargest = n;
                 if (!worker.Next) worker.Next = new Mesh { indexFormat = IndexFormat.UInt32 };
+                if (!worker.NextPits) worker.NextPits = new Mesh { indexFormat = IndexFormat.UInt32 };
+                worker.NextPits.Clear();
                 worker.Next.Clear(); int most = Mathf.Max(n, job.LineCount);
                 if (_modelIdentity.Length < most) { _modelIdentity = new int[Mathf.Max(most, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
-                if (m > 0) worker.Next.SetVertexBufferParams(m, ModelVertexLayout);
+                if (m > 0) worker.Next.SetVertexBufferParams(m, ModelVertexLayout); if (n > m) worker.NextPits.SetVertexBufferParams(n - m, ModelVertexLayout);
                 return;
             }
             if (worker.Step == 1)
@@ -509,14 +512,26 @@ namespace SecondChance
             {
                 var mesh = worker.Next; mesh.SetIndexBufferParams(m, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, m), quiet);
                 Vector3 min = new Vector3(data.MinX, Mathf.Min(data.MinY, job.Top), data.MinZ), max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, job.Top), data.MaxZ); mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
-                worker.Step = 3; return;
+                worker.Step = 3; worker.Sent = 0; return;
             }
-            if (worker.Step == 3) { ShowModelPage(worker, job, data, n, m, playerY, cut); worker.Step = 4; if (n > 0) return; }
+            // Pits and caps can be the larger half of a page: in pieces too.
+            if (worker.Step == 3 && n > m)
+            {
+                int count = Mathf.Min(UploadChunk, n - m - worker.Sent); worker.NextPits.SetVertexBufferData(job.Vertices, m + worker.Sent, worker.Sent, count, 0, quiet);
+                worker.Sent += count; if (worker.Sent >= n - m) worker.Step = 4; return;
+            }
+            if (worker.Step == 4)
+            {
+                var mesh = worker.NextPits; mesh.SetIndexBufferParams(n - m, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, n - m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, n - m), quiet); mesh.bounds = job.Pits;
+                worker.Step = 5; return;
+            }
+            if (worker.Step == 3 || worker.Step == 5) { ShowModelPage(worker, job, data, n, m, playerY, cut); worker.Step = 6; if (n > 0) return; }
             worker.Job = null;
             if (n > 0 && _modelPages.TryGetValue((job.Px, job.Pz), out var lined)) { UploadLines(lined, job.LineVertices, job.LineCount); ShowPage(lined, true); _minimapSceneVersion++; }
         }
         private void ShowModelPage(ModelWorker worker, ModelPageJob job, ModelMap.Page data, int n, int m, float playerY, float cut)
         {
+            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); void Took(int part) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); double ms = (now - lap) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms > _uploadWorst[part]) _uploadWorst[part] = ms; lap = now; }
             if (!_modelPages.TryGetValue((job.Px, job.Pz), out var page))
             {
                 page = new ModelMapPage { Object = new GameObject("SecondChanceModelPage_" + job.Px + "_" + job.Pz), Mesh = new Mesh() };
@@ -542,6 +557,7 @@ namespace SecondChance
             page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray(); page.SlabPit = data.SlabPit.ToArray(); page.SlabCap = data.SlabCap.ToArray(); page.HasPits = data.PitTriangles > 0;
             _modelPagesBuilt++; _minimapSceneVersion++;
             if (n == 0) { if (page.LineRenderer) page.LineMesh.Clear(); page.Mesh.Clear(); ShowPage(page, false); page.Object.SetActive(true); return; }
+            Took(7);
             // Both renderers get the new mesh together; the old one, used by
             // nobody now, takes this worker's next page.
             (page.Mesh, worker.Next) = (worker.Next, page.Mesh); page.Shape.sharedMesh = page.FillShape.sharedMesh = page.Mesh; worker.Next.Clear();
@@ -556,31 +572,17 @@ namespace SecondChance
                     page.PitObject = new GameObject("Pits"); page.PitMesh = new Mesh { indexFormat = IndexFormat.UInt32 };
                     page.PitObject.transform.SetParent(page.Object.transform, false);
                     page.PitObject.transform.localPosition = ModelPitShift();
-                    page.PitObject.AddComponent<MeshFilter>().sharedMesh = page.PitMesh;
+                    page.PitShape = page.PitObject.AddComponent<MeshFilter>();
                     page.PitRenderer = page.PitObject.AddComponent<MeshRenderer>();
                     page.PitRenderer.shadowCastingMode = ShadowCastingMode.Off; page.PitRenderer.receiveShadows = false;
                 }
-                Upload(page.PitMesh, job.Vertices, m, n - m, job.Pits);
+                (page.PitMesh, worker.NextPits) = (worker.NextPits, page.PitMesh); page.PitShape.sharedMesh = page.PitMesh; worker.NextPits.Clear();
             }
             else if (page.PitMesh) page.PitMesh.Clear();
+            Took(8);
             page.AppliedY = float.NaN;
             ApplyModelRuns(page, playerY, cut);
-            page.Object.SetActive(true);
-        }
-        // Mesh users are notified: the crack-fill renderer shares the page
-        // mesh, and left with stale buffers it crashed the game (v0.7.160).
-        private void Upload(Mesh mesh, ModelVertex[] vertices, int start, int count, Bounds around)
-        {
-            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-            mesh.Clear();
-            if (count == 0) return;
-            mesh.SetVertexBufferParams(count, ModelVertexLayout);
-            mesh.SetVertexBufferData(vertices, start, 0, count, 0, quiet);
-            mesh.SetIndexBufferParams(count, IndexFormat.UInt32);
-            mesh.SetIndexBufferData(_modelIdentity, 0, 0, count, quiet);
-            mesh.subMeshCount = 1;
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, count), quiet);
-            mesh.bounds = around;
+            page.Object.SetActive(true); Took(9);
         }
         private readonly List<SubMeshDescriptor> _modelSubMeshes = new List<SubMeshDescriptor>();
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
@@ -744,7 +746,7 @@ namespace SecondChance
         {
             foreach (var page in _modelPages.Values) DestroyModelPage(page);
             _modelPages.Clear(); _modelWanted.Clear();
-            foreach (var w in _modelWorkers) if (w != null) { if (w.Job == null) w.Source = w.Map = null; if (w.Next) Destroy(w.Next); w.Next = null; w.Step = 0; } // frees the old stage
+            foreach (var w in _modelWorkers) if (w != null) { if (w.Job == null) w.Source = w.Map = null; if (w.Next) Destroy(w.Next); if (w.NextPits) Destroy(w.NextPits); w.Next = w.NextPits = null; w.Step = 0; } // frees the old stage
             _modelPagesBuilt = 0; _modelBuildMs = 0; _modelWorstSliceMs = 0; _modelTop = float.NaN; _modelLevel = float.NaN; _modelColourY = float.NaN;
             ShowModelMap(false);
         }

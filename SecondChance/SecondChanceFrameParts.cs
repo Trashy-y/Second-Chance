@@ -37,7 +37,7 @@ namespace SecondChance
             };
             try
             {
-                Array.Clear(_uploadWorst, 0, 5); _uploadLargest = 0; _blockProbeWorst = 0;
+                Array.Clear(_uploadWorst, 0, 10); _uploadLargest = 0; _blockProbeWorst = 0;
                 PlayerLoop.SetPlayerLoop(root); yield return null; yield return null; _stepTicks = ticks; _stepFrame = frame;
                 for (int r = 0; r < rounds * 2; r++)
                 {
@@ -64,7 +64,7 @@ namespace SecondChance
                 AutoLog("   slowest 5% against the usual: " + string.Join(", ", slow.OrderByDescending(p => p.Value - usual[p.Key]).Take(14).Select(p => p.Key + " +" + (p.Value - usual[p.Key]).ToString("F2"))));
                 foreach (var row in all.Skip(n - 5)) AutoLog("   " + row[wide].ToString("F1") + "ms: " + string.Join(", ", Enumerable.Range(0, wide).OrderByDescending(i => row[i]).Take(8).Select(i => labels[i] + " " + row[i].ToString("F1"))));
             }
-            AutoLog("   uploads: worst step in ms, begin/vertices/indices/show/lines " + string.Join("/", _uploadWorst.Select(w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices; search for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
+            AutoLog("   uploads: worst step in ms, " + UploadSteps + " " + string.Join("/", _uploadWorst.Select(w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices; search for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
             if (means[0] != null && means[1] != null) AutoLog("   minimap adds: " + string.Join(", ", means[1].OrderByDescending(p => p.Value - means[0][p.Key]).Take(18).Select(p => p.Key + " +" + (p.Value - means[0][p.Key]).ToString("F2"))));
         }
         private static PlayerLoopSystem StepLoop(PlayerLoopSystem old, List<string> names)
