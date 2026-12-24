@@ -1,0 +1,31 @@
+# Which steps make the slow frames after arriving, with and without the map (v0.7.307).
+timeout 6
+window 1920 1080
+mute
+start
+god
+trystage lakes
+minimap 0
+wait 1
+arrive rootjungle off-1 7
+trystage lakes
+minimap 1
+wait 2
+arrive rootjungle on-1 7
+trystage lakes
+minimap 0
+wait 1
+arrive rootjungle off-2 7
+trystage lakes
+minimap 1
+wait 2
+arrive rootjungle on-2 7
+trystage lakes
+minimap 0
+wait 1
+arrive rootjungle off-3 7
+trystage lakes
+minimap 1
+wait 2
+arrive rootjungle on-3 7
+quit

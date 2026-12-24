@@ -19,6 +19,21 @@ namespace SecondChance
         private static Action _stepFrame; // once a frame, before its first step
         // What is different in the slow frames? A second without the minimap, a
         // second with it, and so on; every frame keeps its own list of steps (v0.7.290).
+        private FrameWatch StartFrameWatch() => new FrameWatch(_mapCpuPart);
+        // The frame just finished, step by step (v0.7.307).
+        private sealed class FrameWatch
+        {
+            private readonly PlayerLoopSystem old = PlayerLoop.GetCurrentPlayerLoop(); private readonly List<string> names = new List<string>(); private readonly long[] ticks, was, last;
+            public FrameWatch(long[] own)
+            {
+                var root = StepLoop(old, names); int steps = names.Count; ticks = new long[steps]; was = new long[MapCpuNames.Length]; last = new long[steps + was.Length];
+                foreach (var n in MapCpuNames) names.Add("map: " + n);
+                PlayerLoop.SetPlayerLoop(root); _stepTicks = ticks; _stepNow = 0; _stepSince = Stopwatch.GetTimestamp();
+                _stepFrame = () => { for (int i = 0; i < steps; i++) { last[i] = ticks[i]; ticks[i] = 0; } for (int i = 0; i < was.Length; i++) { last[steps + i] = own[i] - was[i]; was[i] = own[i]; } };
+            }
+            public string Last(int most) => string.Join(", ", Enumerable.Range(0, last.Length).OrderByDescending(i => last[i]).Take(most).Select(i => names[i] + " " + (last[i] * 1000.0 / Stopwatch.Frequency).ToString("F1")));
+            public void Stop() { _stepFrame = null; _stepTicks = null; PlayerLoop.SetPlayerLoop(old); }
+        }
         private IEnumerator SlowFrames(string label, int rounds)
         {
             var names = new List<string>(); var old = PlayerLoop.GetCurrentPlayerLoop(); var root = StepLoop(old, names); int steps = names.Count, own = MapCpuNames.Length, wide = steps + own + 1;
