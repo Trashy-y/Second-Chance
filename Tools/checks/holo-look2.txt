@@ -1,0 +1,39 @@
+# Hologram look, and pieces that differ between visits (v0.7.235).
+timeout 5
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 5
+layout more
+screen golemplains
+expanded 1
+wait 3
+screen gp-large
+expanded 0
+trystage ancientloft
+wait 5
+layout more
+screen ancientloft
+trystage itskymeadow
+wait 5
+layout more
+screen itskymeadow
+trystage itfrozenwall
+wait 5
+layout more
+screen itfrozenwall
+trystage artifactworld01
+wait 5
+layout more
+screen artifactworld01
+trystage voidraid
+wait 5
+layout more
+screen voidraid
+trystage sulfurpools
+wait 5
+layout more
+screen sulfurpools
+quit

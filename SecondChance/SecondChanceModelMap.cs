@@ -65,7 +65,7 @@ namespace SecondChance
         {
             public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
-            public readonly List<Vector3> Lines = new List<Vector3>();
+            public readonly List<Vector3> Lines = new List<Vector3>(), LinesBetween = new List<Vector3>();
         }
         // Pages are built several at a time (v0.7.198): one at a time took 4
         // to 5s to fill the map after a teleport on Sundered Grove.
@@ -428,7 +428,7 @@ namespace SecondChance
                     else
                     {
                         while (slab + 1 < data.SlabFirstTriangle.Count && data.SlabFirstTriangle[slab + 1] <= t) slab++;
-                        if (!data.SlabRoof[slab]) HeightLines(v, o, job.Lines);
+                        if (!data.SlabRoof[slab]) HeightLines(v, o, job.Lines, job.LinesBetween);
                         for (int k = 0; k < 3; k++)
                             job.Vertices[t * 3 + k] = new ModelVertex
                             {
@@ -509,7 +509,7 @@ namespace SecondChance
                 Upload(page.PitMesh, job.Vertices, m, n - m, float.NaN, null);
             }
             else if (page.PitMesh) page.PitMesh.Clear();
-            UploadLines(page, job.Lines);
+            UploadLines(page, job.Lines, job.LinesBetween);
             page.AppliedY = float.NaN;
             ApplyModelRuns(page, playerY, cut);
             page.Object.SetActive(true);

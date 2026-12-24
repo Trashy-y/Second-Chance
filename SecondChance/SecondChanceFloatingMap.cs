@@ -35,15 +35,17 @@ namespace SecondChance
         private Material _heightLineMaterial, _blockFade;
         private MinimapHoloBeam _blockBeam; private RawImage _blockScan, _blockSweep;
         private bool _holoLookShown;
+        private Material _blockGlass;
+        private static readonly float[] BlockGlassAt = { 15f, 25f, 35f };
 
         // Where a triangle crosses each full 5m of height: glowing lines that
         // stay on the ground as you walk, one pixel wide at any slope.
-        private static void HeightLines(List<float> v, int o, List<Vector3> lines)
+        private static void HeightLines(List<float> v, int o, List<Vector3> main, List<Vector3> between)
         {
             float a = v[o + 1], b = v[o + 4], c = v[o + 7], low = Mathf.Min(a, Mathf.Min(b, c)), high = Mathf.Max(a, Mathf.Max(b, c));
             for (float at = Mathf.Ceil(low / HeightLineEvery) * HeightLineEvery; at < high; at += HeightLineEvery)
             {
-                int n = 0;
+                int n = 0; var lines = Mathf.RoundToInt(at / HeightLineEvery) % 4 == 0 ? main : between;
                 for (int k = 0; k < 3 && n < 2; k++)
                 {
                     int p = o + k * 3, q = o + (k + 1) % 3 * 3; if (v[p + 1] < at == v[q + 1] < at) continue;
@@ -53,22 +55,33 @@ namespace SecondChance
                 if (n == 1) lines.RemoveAt(lines.Count - 1);
             }
         }
-        private void UploadLines(ModelMapPage page, List<Vector3> lines)
+        private void UploadLines(ModelMapPage page, List<Vector3> lines, List<Vector3> between)
         {
+            int main = lines.Count; lines.AddRange(between);
             if (lines.Count == 0) return;
             if (!page.LineRenderer)
             {
                 if (!_heightLineMaterial)
                 {
-                    _heightLineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceHeightLines", hideFlags = HideFlags.DontUnloadUnusedAsset, color = new Color(0.6f, 1f, 1f, 0.42f) };
+                    _heightLineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceHeightLines", hideFlags = HideFlags.DontUnloadUnusedAsset, color = new Color(0.6f, 1f, 1f, 0.75f) };
+                    _heightLineFaint = new Material(_heightLineMaterial) { name = "SecondChanceHeightLinesBetween", hideFlags = HideFlags.DontUnloadUnusedAsset };
                     _heightLineMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha); _heightLineMaterial.SetInt("_DstBlend", (int)BlendMode.One); _heightLineMaterial.SetInt("_ZWrite", 0); _heightLineMaterial.SetInt("_ZTest", (int)CompareFunction.LessEqual);
+                    _heightLineFaint.CopyPropertiesFromMaterial(_heightLineMaterial); _heightLineLarge = !_minimapExpanded; SyncHeightLines();
                 }
                 var go = new GameObject("Lines"); go.transform.SetParent(page.Object.transform, false);
                 page.LineMesh = new Mesh { indexFormat = IndexFormat.UInt32 }; go.AddComponent<MeshFilter>().sharedMesh = page.LineMesh;
-                page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterial = _heightLineMaterial; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
+                page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterials = new[] { _heightLineMaterial, _heightLineFaint }; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
             }
             if (_modelIdentity.Length < lines.Count) { _modelIdentity = new int[Mathf.Max(lines.Count, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
-            page.LineMesh.SetVertices(lines); page.LineMesh.SetIndices(_modelIdentity, 0, lines.Count, MeshTopology.Lines, 0, true);
+            page.LineMesh.SetVertices(lines); page.LineMesh.subMeshCount = 2; page.LineMesh.SetIndices(_modelIdentity, 0, main, MeshTopology.Lines, 0, true); page.LineMesh.SetIndices(_modelIdentity, main, lines.Count - main, MeshTopology.Lines, 1, true);
+        }
+        // Every 20m bright, every 5m fainter; the large map shows the 20m ones only.
+        private Material _heightLineFaint; private bool _heightLineLarge;
+        private void SyncHeightLines()
+        {
+            if (!_heightLineFaint || _heightLineLarge == _minimapExpanded) return;
+            _heightLineLarge = _minimapExpanded; _minimapSceneVersion++;
+            _heightLineFaint.color = new Color(0.6f, 1f, 1f, _minimapExpanded ? 0f : 0.34f);
         }
         private RawImage HoloSheet(string name, Texture2D texture)
         {
@@ -93,9 +106,10 @@ namespace SecondChance
                 rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = new Vector2(4f, 4f); rect.offsetMax = new Vector2(-4f, -4f);
                 _blockBeam = beam.GetComponent<MinimapHoloBeam>(); _blockBeam.raycastTarget = false;
                 var scan = new Texture2D(1, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }; for (int i = 0; i < 4; i++) scan.SetPixel(0, i, new Color(0f, 0.08f, 0.12f, i < 2 ? 0f : 0.3f)); scan.Apply();
-                var sweep = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; for (int i = 0; i < 64; i++) { float t = i / 63f; sweep.SetPixel(0, i, new Color(0.6f, 1f, 1f, i == 0 || i == 63 ? 0f : 0.4f * t * t * t)); } sweep.Apply();
+                var sweep = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; for (int i = 0; i < 64; i++) { float t = i / 63f; sweep.SetPixel(0, i, new Color(0.6f, 1f, 1f, i == 0 || i == 63 ? 0f : 0.26f * Mathf.Sin(t * Mathf.PI) * Mathf.Sin(t * Mathf.PI))); } sweep.Apply();
                 _blockScan = HoloSheet("SecondChanceHoloScan", scan); _blockSweep = HoloSheet("SecondChanceHoloSweep", sweep);
             }
+            SyncHeightLines();
             if (!_blockBeam) return;
             if (_blockBeam.enabled != on) { _blockBeam.enabled = on; _blockScan.enabled = on; _blockSweep.enabled = on; }
             if (!on) return;
@@ -253,6 +267,13 @@ namespace SecondChance
             GL.End();
             if (HoloLook)
             {
+                // The higher ground stands over the survivor, the more it is
+                // glass: a pixel whose ground is over a level is seen before
+                // that level's plane.
+                if (!_blockGlass) { _blockGlass = new Material(_blockClear) { name = "SecondChanceBlockGlass" }; _blockGlass.SetInt("_ZTest", (int)CompareFunction.Greater); }
+                _blockGlass.SetPass(0); GL.Begin(GL.QUADS); GL.Color(new Color(1f, 1f, 1f, 0.62f));
+                foreach (float over in BlockGlassAt) { float y = over * MapElevation.VerticalScale; Quad(new Vector3(-h * 3f, y, near), new Vector3(-h * 3f, y, h * 4f), new Vector3(h * 3f, y, h * 4f), new Vector3(h * 3f, y, near)); }
+                GL.End();
                 // The cut front dissolves downward into the beam.
                 if (!_blockFade) { _blockFade = new Material(_blockClear) { name = "SecondChanceBlockFade" }; }
                 _blockFade.SetPass(0); GL.Begin(GL.QUADS);

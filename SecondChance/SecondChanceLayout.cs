@@ -127,6 +127,23 @@ namespace SecondChance
         }
         private bool _layoutChanged, _layoutStale, _layoutRoofs;
 
+        // Auto-check: how do the pieces that were not found differ from what is here?
+        private void LayoutStrangers()
+        {
+            var known = ReadLayout(LayoutPath(_layoutScene)); var here = new List<(string Key, Collider C)>();
+            foreach (var c in FindObjectsOfType<Collider>(true)) if (c.gameObject.layer == LayerIndex.world.intVal && !c.isTrigger) here.Add((LayoutKey(c), c));
+            foreach (var h in here) known.Remove(h.Key);
+            var full = ReadLayout(LayoutPath(_layoutScene)); here.RemoveAll(h => full.ContainsKey(h.Key));
+            var tally = new Dictionary<string, int>(); foreach (var h in here) { string n = h.C.name + (h.Key.Contains("(Clone)") ? "*" : ""); tally.TryGetValue(n, out int k); tally[n] = k + 1; }
+            var words = new List<string>(); foreach (var pair in tally) words.Add(pair.Key + " " + pair.Value);
+            AutoLog("  here but unknown " + here.Count + ": " + string.Join(" | ", words.GetRange(0, Math.Min(18, words.Count))));
+            var shown = new HashSet<string>();
+            foreach (var pair in known)
+            {
+                string name = pair.Key.Split('<', '@')[0]; if (shown.Count >= 5 || !shown.Add(name)) continue;
+                AutoLog("  lost " + pair.Key); int n = 0; foreach (var h in here) if (h.C.name == name && n++ < 3) AutoLog("    here " + h.Key + (LayoutOn(h.C) ? "" : " off"));
+            }
+        }
         // ---- Making the library (auto-check `pieces`, never during play) ----
 
         private sealed class PartGroup { public string Name; public readonly List<int> Parts = new List<int>(); public Bounds Box; }
