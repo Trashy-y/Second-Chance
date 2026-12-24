@@ -1,5 +1,5 @@
 # Prime Meridian after Limbo: the big map had no items there twice (v0.7.260).
-timeout 4
+timeout 5
 window 1280 720
 mute
 start
@@ -28,4 +28,17 @@ whole 1
 wait 1.5
 holoitems meridian-3
 screen meridian-3
+whole 0
+trystage solusweb
+wait 3
+whole 1
+wait 1.5
+screen solusweb
+whole 0
+trystage golemplains
+wait 5
+aim 0 8
+whole 1
+screen plains
+whole 0
 quit

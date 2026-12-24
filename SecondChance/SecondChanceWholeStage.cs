@@ -58,7 +58,7 @@ namespace SecondChance
         // Called every LateUpdate; body is null when nobody is alive to follow.
         private void UpdateWholeStage(CharacterBody body)
         {
-            if (_wholeSource != null && _wholeSource != _modelMap) ClearWholeStage();
+            if (_wholeSource != null && _wholeSource != _modelMap) ClearWholeStage(body && _modelMap != null);
             // Made ready as soon as the stage's model is there: the minimap shows it too.
             if (_wholeSource == null && body && ModelMapActive && _modelRampMaterial && _layoutTask == null) StartWholeStage(); // once this visit's layout is settled
             if (_wholeTask != null || _wholeModel != null && !WholeReady) LoadWholeStage();
@@ -293,9 +293,12 @@ namespace SecondChance
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
             "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");
 
-        private void ClearWholeStage()
+        // keep: the same stage changed its layout under an open map. The table
+        // stays and opens again with the new model; it used to vanish (v0.7.261).
+        private void ClearWholeStage(bool keep = false)
         {
-            DropHologram(); _wholeFailed = false;
+            if (!keep) DropHologram(); else if (_holoState == HoloState.Open) { SetHolo(HoloState.Waiting); _holoWhy = "waiting for a new layout"; }
+            _wholeFailed = false;
             _wholeBuildId++; _wholeTask = null; _wholeModel = null; _wholeSource = null; _wholeUploaded = 0;
             foreach (var mesh in _wholeMeshes) if (mesh) Destroy(mesh);
             _wholeMeshes.Clear();
