@@ -1,0 +1,25 @@
+# Why the floor was not drawn on Aphelian Sanctuary and at a Sundered Grove spot.
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage ancientloft
+wait 4
+underfoot x
+screen loft-4s
+wait 4
+underfoot x
+screen loft-8s
+groundcheck ancientloft
+blockcheck ancientloft 8
+trystage rootjungle
+wait 7
+groundcheck rootjungle
+tp 106.9 -4 163
+wait 4
+underfoot x
+screen rj-spot
+blockcheck rootjungle 10
+screen rj-last
+quit

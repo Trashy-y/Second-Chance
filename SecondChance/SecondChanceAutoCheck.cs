@@ -510,6 +510,14 @@ namespace SecondChance
                     for (int i = 0; i < order.Count && i < 5; i++) AutoLog("  lost " + lost[order[i]].n + " at " + lost[order[i]].at.ToString("F1") + " " + order[i]);
                     break;
                 }
+                case "underfoot":
+                {
+                    // What the survivor stands on, and what the map has there.
+                    var who = LocalBody(); if (!who) { AutoLog("underfoot: nobody"); break; } var foot = who.footPosition;
+                    string on = Physics.Raycast(foot + Vector3.up, Vector3.down, out var under, 300f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? LayoutKey(under.collider) + " " + under.distance.ToString("F1") + "m down, model gap " + (_modelMap != null ? _modelMap.GapAt(under.point.x, under.point.y, under.point.z).ToString("F1") : "none") + ", whole scan gap " + (_layoutBase != null ? _layoutBase.GapAt(under.point.x, under.point.y, under.point.z).ToString("F1") : "none") + ", roof from " + (_modelMap != null ? _modelMap.RoofBase(under.point.x, under.point.z).ToString("F1") : "") : "nothing";
+                    AutoLog("underfoot " + foot.ToString("F1") + " grounded " + (who.characterMotor && who.characterMotor.isGrounded) + " on " + on + " | pages waiting " + _modelWanted.Count + " colour height " + _modelColourY.ToString("F1") + " top " + _modelTop.ToString("F1"));
+                    break;
+                }
                 case "blockcheck":
                 {
                     // Is ground drawn under the survivor on the floating model, at walkable spots all over the stage?
