@@ -157,7 +157,7 @@ namespace SecondChance
                 Rotation = back * look, Perspective = true, Aspect = 1f,
                 Fov = 2f * Mathf.Atan2(half, distance) * Mathf.Rad2Deg,
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
-                Player = WholePoint(body.footPosition)
+                Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
             };
             _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull);
 

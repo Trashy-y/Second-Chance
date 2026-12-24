@@ -1,0 +1,47 @@
+# Hologram minimap against the plain one, and the table far below the stage.
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage moon2
+wait 5
+whole 1
+screen moon2-table
+whole 0
+capture moon2-new
+mini 0
+wait 4
+capture moon2-old
+mini 1
+trystage voidraid
+wait 5
+whole 1
+screen voidraid-table
+whole 0
+capture voidraid-new
+mini 0
+wait 4
+capture voidraid-old
+mini 1
+trystage solutionalhaunt
+wait 5
+whole 1
+screen solutionalhaunt-table
+whole 0
+capture solutionalhaunt-new
+mini 0
+wait 4
+capture solutionalhaunt-old
+mini 1
+trystage rootjungle
+wait 5
+whole 1
+screen rootjungle-table
+whole 0
+capture rootjungle-new
+mini 0
+wait 4
+capture rootjungle-old
+mini 1
+quit

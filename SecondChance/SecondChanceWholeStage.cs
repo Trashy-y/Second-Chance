@@ -187,7 +187,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, SkipGhost; public float Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, SkipGhost, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -222,7 +222,8 @@ namespace SecondChance
             {
                 if (!pose.SkipGhost) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
                 var slabs = pose.Small ? WholeSlabsSmall : WholeSlabs;
-                if (pose.Flat) Draw(cut, true, pose.Near, pose.Far, WholeSlabs[1].Cap);
+                if (pose.Uncut) Draw(cut, true, pose.Near, pose.Far, float.PositiveInfinity);
+                else if (pose.Flat) Draw(cut, true, pose.Near, pose.Far, WholeSlabs[1].Cap);
                 else
                 {
                     const float seam = 0.02f;
