@@ -148,10 +148,12 @@ namespace SecondChance
         }
         private void StageModelForNewStage(string scene)
         {
-            if (!string.IsNullOrEmpty(scene) && (scene == _modelMapScene && _modelMap != null || scene == _modelMapLoadScene && _modelMapLoad != null))
+            if (!string.IsNullOrEmpty(scene) && (scene == _modelMapScene && _layoutBase != null || scene == _modelMapLoadScene && _modelMapLoad != null))
             {
                 ClearModelPages();
                 _modelNextScan = 0f;
+                // The same stage again, or loaded before its objects were there.
+                if (_layoutBase != null) { _modelMap = null; _layoutTask = null; _layoutStale = true; }
                 return;
             }
             LoadStageModel(scene);
@@ -159,6 +161,7 @@ namespace SecondChance
         private void LoadStageModel(string scene)
         {
             ClearModelPages();
+            _layoutBase = null; _layoutTask = null; _layoutPieces.Clear();
             _modelMap = null; _modelMapScene = null; _modelMapLoad = null; _modelMapLoadScene = null;
             if (string.IsNullOrEmpty(scene)) { _modelMapStatus = "no scene"; return; }
             string path = ModelMapPath(scene);
@@ -171,6 +174,7 @@ namespace SecondChance
 
         private void PollStageModel()
         {
+            if (_modelMapLoad == null) { if (_layoutStale && _layoutBase != null) StartLayout(_modelMapScene, _layoutBase); else UpdateLayout(); }
             if (_modelMapLoad == null || !_modelMapLoad.IsCompleted) return;
             var task = _modelMapLoad; _modelMapLoad = null;
             string scene = _modelMapLoadScene;
@@ -182,10 +186,11 @@ namespace SecondChance
                 Logger.LogWarning("[MINIMAP] Stage model " + _modelMapStatus);
                 return;
             }
-            _modelMap = task.Result; _modelMapScene = scene; _modelRevealed.Clear();
-            _modelMapStatus = scene + ": " + _modelMap.SourceTriangles + " model triangles -> " + _modelMap.Triangles + " map triangles, " + _modelMap.PageCount + " pages" + (_modelMap.FromCache ? " (cached)" : "") + ", ready in " +
+            var map = task.Result; _modelMapScene = scene; _modelRevealed.Clear();
+            _modelMapStatus = scene + ": " + map.SourceTriangles + " model triangles -> " + map.Triangles + " map triangles, " + map.PageCount + " pages" + (map.FromCache ? " (cached)" : "") + ", ready in " +
                 _modelMapLoadWatch.Elapsed.TotalSeconds.ToString("F2") + "s";
             Logger.LogInfo("[MINIMAP] Stage model " + _modelMapStatus);
+            StartLayout(scene, map);
             _modelNextScan = 0f;
         }
 

@@ -33,6 +33,12 @@ namespace SecondChance
 
         // Nine floats (three corners) per triangle.
         private float[] tris = new float[9 * 1024];
+        // Which part of the scan each triangle came from (v0.7.231), so pieces a
+        // visit's random layout leaves out can be left out of the map.
+        private ushort[] partOf = new ushort[1024];
+        private int part = -1;
+        private bool[] hidden = new bool[0];
+        private bool Hidden(int t) => partOf[t] < hidden.Length && hidden[partOf[t]];
         private int count;
         // Per page: triangle numbers; a big one is stored as ~index.
         private readonly Dictionary<(int, int), List<int>> pages = new Dictionary<(int, int), List<int>>();
@@ -59,6 +65,7 @@ namespace SecondChance
             if (!StageModel.LoadParts(path, (kind, name, v, nv, ix, ni) =>
             {
                 bool probe = kind == StageModel.Kind.Probe;
+                map.part++;
                 if (probe && map.ProbeCluster > 0) ni = map.DropHiddenRaw(v, ix, ni);
                 int axis = probe && probeError > 0 ? ProbeAxis(name) : -1;
                 if (axis < 0) { map.AddPart(v, nv, ix, ni, probe ? map.ProbeCluster : map.Cluster); return; }
@@ -76,7 +83,7 @@ namespace SecondChance
         // lists are saved after the first load and read back next time; the
         // roof grid is rebuilt from them. key names the source file and the
         // mod version, so a new version or a rescanned stage starts over.
-        private const int CacheMagic = 0x53434d32; // "SCM2" (v0.7.186 adds the roof grid)
+        private const int CacheMagic = 0x53434d33; // "SCM3" (v0.7.231 adds each triangle's part)
         public void SaveCache(string path, string key)
         {
             if (finished == null) return;
@@ -89,6 +96,7 @@ namespace SecondChance
                 var bytes = new byte[count * 9 * 4]; Buffer.BlockCopy(tris, 0, bytes, 0, bytes.Length); w.Write(bytes);
                 bytes = new byte[count]; Buffer.BlockCopy(facings, 0, bytes, 0, count); w.Write(bytes);
                 bytes = new byte[count * 4]; Buffer.BlockCopy(scanNormals, 0, bytes, 0, bytes.Length); w.Write(bytes);
+                bytes = new byte[count * 2]; Buffer.BlockCopy(partOf, 0, bytes, 0, bytes.Length); w.Write(bytes);
                 w.Write(finished.Count);
                 foreach (var pair in finished)
                 {
@@ -135,6 +143,7 @@ namespace SecondChance
                     map.tris = new float[n * 9]; Buffer.BlockCopy(r.ReadBytes(n * 9 * 4), 0, map.tris, 0, n * 9 * 4);
                     map.facings = new sbyte[n]; Buffer.BlockCopy(r.ReadBytes(n), 0, map.facings, 0, n);
                     map.scanNormals = new int[n]; Buffer.BlockCopy(r.ReadBytes(n * 4), 0, map.scanNormals, 0, n * 4);
+                    map.partOf = new ushort[n]; Buffer.BlockCopy(r.ReadBytes(n * 2), 0, map.partOf, 0, n * 2);
                     int pagesN = r.ReadInt32();
                     map.finished = new Dictionary<(int, int), int[]>(pagesN);
                     for (int i = 0; i < pagesN; i++)
@@ -177,7 +186,7 @@ namespace SecondChance
         public bool FromCache { get; private set; }
         // Change when a prepared map would come out different: the caches are
         // rebuilt then, not on every mod update.
-        public const string CacheFormat = "map-190";
+        public const string CacheFormat = "map-231";
         private static string CacheKey(string path, string version)
         {
             var info = new System.IO.FileInfo(path);
@@ -541,6 +550,8 @@ namespace SecondChance
             if (tris.Length < (count + 1) * 9) Array.Resize(ref tris, tris.Length * 2);
             if (facings.Length < count + 1) Array.Resize(ref facings, facings.Length * 2);
             facings[count] = facing;
+            if (partOf.Length < count + 1) Array.Resize(ref partOf, partOf.Length * 2);
+            partOf[count] = (ushort)Math.Max(0, Math.Min(part, 65535));
             if (scanNormals.Length < count + 1) Array.Resize(ref scanNormals, scanNormals.Length * 2);
             scanNormals[count] = scanNormal;
             int o = count * 9;
@@ -578,6 +589,43 @@ namespace SecondChance
             occupied.TryGetValue(key, out int m);
             occupied[key] = m | 1 << ((z - key.Item2 * PageCells) * PageCells + (x - key.Item1 * PageCells));
         }
+        // This visit's map (v0.7.231): the same stage without the hidden parts.
+        // The scan holds every piece the game may switch on; triangles are
+        // shared, only page lists, roofs and heights are made anew. touched
+        // gets the pages that differ from the layout shown before.
+        public ModelMap ForLayout(bool[] hide, bool[] before, HashSet<(int, int)> touched)
+        {
+            var map = (ModelMap)MemberwiseClone();
+            map.hidden = hide; map.finished = new Dictionary<(int, int), int[]>(finished.Count);
+            bool any = false;
+            foreach (var pair in finished)
+            {
+                int kept = 0; bool changed = false;
+                foreach (int entry in pair.Value)
+                {
+                    int p = partOf[entry >= 0 ? entry : ~entry];
+                    bool now = p < hide.Length && hide[p], was = before != null && p < before.Length && before[p];
+                    if (!now) kept++;
+                    if (now != was) changed = true;
+                }
+                // Roofs spread a few metres, so the pages around change too.
+                if (changed && touched != null)
+                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) touched.Add((pair.Key.Item1 + x, pair.Key.Item2 + z));
+                if (kept == pair.Value.Length) { map.finished.Add(pair.Key, pair.Value); continue; }
+                any = true;
+                if (kept == 0) continue;
+                var list = new int[kept]; int n = 0;
+                foreach (int entry in pair.Value) if (!map.Hidden(entry >= 0 ? entry : ~entry)) list[n++] = entry;
+                map.finished.Add(pair.Key, list);
+            }
+            if (!any) return map;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            map.BuildRoofGrid();
+            map.RoofGridMs = watch.Elapsed.TotalMilliseconds;
+            map.pageHeights = new Dictionary<(int, int), (float, float)>(); map.lowest = float.NaN;
+            map.MeasurePages();
+            return map;
+        }
         public static int Slab(float y) => (int)Math.Floor(y / SlabHeight);
 
         public void Finish()
@@ -586,7 +634,7 @@ namespace SecondChance
             finished = new Dictionary<(int, int), int[]>(pages.Count);
             foreach (var pair in pages) finished[pair.Key] = pair.Value.ToArray();
             pages.Clear();
-            Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count); Array.Resize(ref scanNormals, count);
+            Array.Resize(ref tris, count * 9); Array.Resize(ref facings, count); Array.Resize(ref scanNormals, count); Array.Resize(ref partOf, count);
             var roofWatch = System.Diagnostics.Stopwatch.StartNew();
             BuildRoofGrid();
             RoofGridMs = roofWatch.Elapsed.TotalMilliseconds;
@@ -1143,19 +1191,19 @@ namespace SecondChance
             // Floor heights per column, in column order (two passes: count, fill).
             int cells = roofW * roofH;
             var start = new int[cells + 1];
-            for (int t = 0; t < count; t++) if (facings[t] > 0) Rasterize(t, (col, y) => start[col + 1]++);
+            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => start[col + 1]++);
             for (int c = 0; c < cells; c++) start[c + 1] += start[c];
             var floorsY = new float[start[cells]];
             var next = new int[cells];
             Array.Copy(start, next, cells);
-            for (int t = 0; t < count; t++) if (facings[t] > 0) Rasterize(t, (col, y) => floorsY[next[col]++] = y);
+            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => floorsY[next[col]++] = y);
             next = null;
             var lowest = new float[cells];
             for (int c = 0; c < cells; c++) lowest[c] = float.PositiveInfinity;
             var bare = new bool[cells];
             for (int t = 0; t < count; t++)
             {
-                if (facings[t] >= 0 || facings[t] == -2 && !OverhangRoofs) continue;
+                if (facings[t] >= 0 || facings[t] == -2 && !OverhangRoofs || Hidden(t)) continue;
                 Rasterize(t, (col, c) =>
                 {
                     if (facings[t] == -1 && !bare[col])
@@ -1591,7 +1639,7 @@ namespace SecondChance
                 new View { Half = half, Sin = (float)Math.Sin(degrees * Math.PI / 180), Cos = (float)Math.Cos(degrees * Math.PI / 180), Vertical = vertical };
         }
         // No page farther than this is drawn (the map reveals 256m around).
-        private readonly Dictionary<(int, int), (float, float)> pageHeights = new Dictionary<(int, int), (float, float)>();
+        private Dictionary<(int, int), (float, float)> pageHeights = new Dictionary<(int, int), (float, float)>();
         // While loading, on the worker, so walking never waits for it.
         private void MeasurePages() { foreach (var key in finished.Keys) PageHeights(key.Item1, key.Item2); _ = LowestGround; }
         private (float Min, float Max) PageHeights(int px, int pz)

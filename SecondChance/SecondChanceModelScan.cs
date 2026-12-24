@@ -25,6 +25,31 @@ namespace SecondChance
             return (a.center - b.center).magnitude <= tolerance && (a.size - b.size).magnitude <= 2f * tolerance;
         }
 
+        // One object's surface: exact where its shape can be read, else by rays.
+        private static IEnumerator ScanCollider(StageModel model, Collider c, float spacing, long[] rays, System.Diagnostics.Stopwatch slice)
+        {
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            if (c is MeshCollider mc)
+            {
+                if (!mc.sharedMesh) yield break;
+                if (mc.sharedMesh.isReadable)
+                {
+                    AddModelMesh(model, StageModel.Kind.Mesh, c.name + "/" + mc.sharedMesh.name, mc.sharedMesh, c.transform.localToWorldMatrix, verts, tris); yield break;
+                }
+                // The visible model on the same object, when it has the
+                // collider's size and can be read (exact if it is the same shape).
+                var filter = c.GetComponent<MeshFilter>(); var renderer = c.GetComponent<MeshRenderer>();
+                if (filter && filter.sharedMesh && filter.sharedMesh.isReadable && renderer && BoundsMatch(renderer.bounds, c.bounds))
+                {
+                    AddModelMesh(model, StageModel.Kind.Visual, c.name + "/" + filter.sharedMesh.name, filter.sharedMesh, filter.transform.localToWorldMatrix, verts, tris); yield break;
+                }
+                yield return ProbeCollider(model, c, spacing, rays, slice);
+            }
+            else if (c is BoxCollider box) AddBox(model, box);
+            else if (c is SphereCollider sphere) AddRound(model, c, sphere.center, sphere.radius, 0f, 1);
+            else if (c is CapsuleCollider capsule) AddRound(model, c, capsule.center, capsule.radius, capsule.height, capsule.direction);
+        }
+
         private IEnumerator ScanStageModel(float spacing, bool writeObj)
         {
             string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "unknown";
@@ -34,43 +59,16 @@ namespace SecondChance
             int world = LayerMask.GetMask("World");
             int meshes = 0, shapes = 0, visuals = 0, probes = 0, skipped = 0;
             long rays = 0;
-            var verts = new List<Vector3>(); var tris = new List<int>();
             foreach (var c in UnityEngine.Object.FindObjectsOfType<Collider>())
             {
                 if (slice.ElapsedMilliseconds > 25) { yield return null; slice.Restart(); }
                 if (!c || !c.enabled || c.isTrigger || !c.gameObject.activeInHierarchy || ((1 << c.gameObject.layer) & world) == 0) continue;
-                string name = c.name;
-                if (c is MeshCollider mc)
-                {
-                    if (!mc.sharedMesh) continue;
-                    if (mc.sharedMesh.isReadable)
-                    {
-                        AddModelMesh(model, StageModel.Kind.Mesh, name + "/" + mc.sharedMesh.name, mc.sharedMesh, c.transform.localToWorldMatrix, verts, tris);
-                        meshes++; continue;
-                    }
-                    // The visible model on the same object, when it has the
-                    // collider's size and can be read (exact if it is the same shape).
-                    var filter = c.GetComponent<MeshFilter>(); var renderer = c.GetComponent<MeshRenderer>();
-                    if (filter && filter.sharedMesh && filter.sharedMesh.isReadable && renderer && BoundsMatch(renderer.bounds, c.bounds))
-                    {
-                        AddModelMesh(model, StageModel.Kind.Visual, name + "/" + filter.sharedMesh.name, filter.sharedMesh, filter.transform.localToWorldMatrix, verts, tris);
-                        visuals++; continue;
-                    }
-                    var counter = new long[1];
-                    yield return ProbeCollider(model, c, spacing, counter, slice);
-                    rays += counter[0]; probes++;
-                    continue;
-                }
-                if (c is BoxCollider box)
-                {
-                    // Big invisible boxes are out-of-bounds blockers, not ground.
-                    var r = c.GetComponent<Renderer>();
-                    if (!(r && r.enabled) && Mathf.Max(c.bounds.size.x, c.bounds.size.z) > 120f) { skipped++; continue; }
-                    AddBox(model, box); shapes++; continue;
-                }
-                if (c is SphereCollider sphere) { AddRound(model, c, sphere.center, sphere.radius, 0f, 1); shapes++; continue; }
-                if (c is CapsuleCollider capsule) { AddRound(model, c, capsule.center, capsule.radius, capsule.height, capsule.direction); shapes++; continue; }
-                skipped++;
+                if (BigBlocker(c)) { skipped++; continue; }
+                int first = model.Parts.Count; var counter = new long[1];
+                yield return ScanCollider(model, c, spacing, counter, slice);
+                model.EndPart(); rays += counter[0];
+                if (model.Parts.Count == first) { skipped++; continue; }
+                switch (model.Parts[first].Kind) { case StageModel.Kind.Mesh: meshes++; break; case StageModel.Kind.Shape: shapes++; break; case StageModel.Kind.Visual: visuals++; break; default: probes++; break; }
             }
             model.EndPart();
             Directory.CreateDirectory(ModelFolder);

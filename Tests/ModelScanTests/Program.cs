@@ -359,6 +359,17 @@ static class Program
             return 0;
         }
         // --buildcache <model>: prepares its map cache as the game would.
+        if (args.Length >= 2 && args[0] == "--layouttime")
+        {
+            // How long making the map for another layout takes: --layouttime model...
+            foreach (string path in args.Skip(1))
+            {
+                var whole = ModelMap.LoadWithCache(path, ModelMap.CacheFormat); var hide = new bool[4]; hide[3] = true;
+                var w = System.Diagnostics.Stopwatch.StartNew(); var other = whole.ForLayout(hide, null, new HashSet<(int, int)>());
+                Console.WriteLine(Path.GetFileNameWithoutExtension(path) + ": " + whole.Triangles + " triangles, layout " + w.ElapsedMilliseconds + "ms, roofs " + other.RoofGridMs.ToString("F0") + "ms");
+            }
+            return 0;
+        }
         if (args.Length >= 2 && args[0] == "--buildcache")
         {
             var w = System.Diagnostics.Stopwatch.StartNew(); bool built = ModelMap.BuildCache(args[1], ModelMap.CacheFormat);
@@ -933,6 +944,27 @@ static class Program
         }
         ModelMap.BackRoofs = true;
         WholeStageChecks();
+        {
+            // A random piece (part 1) over the ground (part 0), switched off.
+            var m = new StageModel { Scene = "layout" };
+            for (int k = 0; k < 2; k++)
+            {
+                m.BeginPart(StageModel.Kind.Mesh, "piece" + k); float y = k * 20f, s = k == 0 ? 60f : 10f;
+                m.AddVertex(1, y, 1); m.AddVertex(1, y, s); m.AddVertex(s, y, s); m.AddVertex(s, y, 1); m.AddTriangle(0, 1, 2); m.AddTriangle(0, 2, 3); m.EndPart();
+            }
+            string path = Path.Combine(Path.GetTempPath(), "sc-layout-test.scmodel"); m.Save(path);
+            var whole = ModelMap.Load(path); var touched = new HashSet<(int, int)>();
+            var off = whole.ForLayout(new[] { false, true }, null, touched);
+            Check(whole.GapAt(5, 20, 5) < 0.1f && off.GapAt(5, 20, 5) > 19f, "a piece that is off is not in the layout's map");
+            Check(off.GapAt(5, 0, 5) < 0.1f && off.GapAt(40, 0, 40) < 0.1f, "the ground stays");
+            Check(touched.Contains((0, 0)), "its page is made again");
+            var page = new ModelMap.Page(); off.Worker().BuildPage(0, 0, null, page); int without = page.TriangleCount; whole.Worker().BuildPage(0, 0, null, page);
+            Check(without > 0 && page.TriangleCount > without, "its triangles are not drawn");
+            string cache = Path.ChangeExtension(path, ".cache"); whole.SaveCache(cache, "k"); var back = ModelMap.LoadCache(cache, "k");
+            Check(back != null && back.ForLayout(new[] { false, true }, null, null).GapAt(5, 20, 5) > 19f, "the cache keeps each triangle's part");
+            var same = new HashSet<(int, int)>(); whole.ForLayout(new[] { false, true }, new[] { false, true }, same); Check(same.Count == 0, "an unchanged layout touches no page");
+            File.Delete(path); File.Delete(cache);
+        }
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
         return failed == 0 ? 0 : 1;
     }
