@@ -497,6 +497,8 @@ namespace SecondChance
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
+                case "lines": // lines <label> [spots]: long thin lines in the minimap, which layer draws them, and the model under them
+                    yield return ThinLines(step[1], step.Length > 2 ? (int)F(2) : 30); break;
                 case "cracks": // cracks <label> [spots]: see-through hairlines in the minimap's ground, for several places of the lower copy
                     yield return Cracks(step[1], step.Length > 2 ? (int)F(2) : 12); break;
                 case "parts": // parts <label>: the same picture with one layer left out at a time
@@ -997,6 +999,56 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
+        private IEnumerator ThinLines(string label, int spots)
+        {
+            var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null; int count = nodes ? nodes.GetNodeCount() : 0; int size = _minimapTexture.width; var read = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            int found = 0, done = 0, saved = 0, longest = 0; var inv = CultureInfo.InvariantCulture; var lengths = new List<int>();
+            float[] Shot(string without)
+            {
+                _mapWithout = without;
+                foreach (var page in _modelPages.Values) { ShowPage(page, true); if (without == "fill") page.Fill.enabled = false; if (without == "lines" && page.LineRenderer) page.LineRenderer.enabled = false; if (without == "pits" && page.PitRenderer) page.PitRenderer.enabled = false; }
+                _minimapCamera.Render(); var active = RenderTexture.active; RenderTexture.active = _minimapTexture; read.ReadPixels(new Rect(0, 0, size, size), 0, 0); RenderTexture.active = active;
+                var raw = read.GetRawTextureData(); var light = new float[size * size]; for (int i = 0; i < light.Length; i++) light[i] = raw[i * 4] * 0.3f + raw[i * 4 + 1] * 0.59f + raw[i * 4 + 2] * 0.11f + (255 - raw[i * 4 + 3]) * 0.05f; return light;
+            }
+            // Longest run of rows with a narrow streak, moving at most a pixel a row; short gaps count as the same line.
+            (int Rows, int X, int Y, int X2, int Y2) Longest(float[] l)
+            {
+                var best = (0, 0, 0, 0, 0); var run = new int[size]; var gap = new int[size]; var from = new int[size]; var run2 = new int[size]; var gap2 = new int[size]; var from2 = new int[size];
+                for (int y = 2; y < size - 2; y++)
+                {
+                    for (int x = 6; x < size - 6; x++)
+                    {
+                        int p = y * size + x; float side = Mathf.Abs(l[p - 4] - l[p + 4]), up = Mathf.Min(l[p] - l[p - 4], l[p] - l[p + 4]), down = Mathf.Min(l[p - 4] - l[p], l[p + 4] - l[p]); bool streak = side < 9f && (up > 6f || down > 6f);
+                        int k = x; if (run[x - 1] > run[k]) k = x - 1; if (run[x + 1] > run[k]) k = x + 1;
+                        run2[x] = streak ? run[k] + 1 : gap[k] < 5 && run[x] > 0 ? run[x] : 0; gap2[x] = streak ? 0 : gap[x] + 1; from2[x] = run2[x] == 1 && streak ? p : streak ? from[k] : from[x];
+                        if (streak && run2[x] > best.Item1) best = (run2[x], from2[x] % size, from2[x] / size, x, y);
+                    }
+                    (run, run2) = (run2, run); (gap, gap2) = (gap2, gap); (from, from2) = (from2, from);
+                }
+                return best;
+            }
+            for (int s = 0; s < spots && count > 0; s++)
+            {
+                if (!nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex((int)((s + 0.5f) * count / spots)), out Vector3 at)) continue;
+                Submit("sc_test_position " + at.x.ToString(inv) + " " + (at.y + 1f).ToString(inv) + " " + at.z.ToString(inv)); yield return new WaitForSecondsRealtime(0.35f);
+                float until = Time.realtimeSinceStartup + 4f; while (Time.realtimeSinceStartup < until && (_modelWanted.Count > 0 || ModelJobs() > 0)) yield return null;
+                yield return new WaitForEndOfFrame(); done++; var line = Longest(Shot("none")); lengths.Add(line.Rows); longest = Mathf.Max(longest, line.Rows); if (line.Rows < 60) continue;
+                found++; if (saved >= 8) continue; saved++;
+                string layers = ""; foreach (string part in new[] { "fill", "lines", "pits", "glow", "glass", "deep", "skirt" }) layers += " " + part + ":" + Longest(Shot(part)).Rows;
+                _mapWithout = ""; foreach (var page in _modelPages.Values) ShowPage(page, true); CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, "line-" + label + "-" + saved + ".png"));
+                AutoLog("line " + label + " " + saved + ": " + line.Rows + " rows from " + line.X + "," + (size - 1 - line.Y) + " to " + line.X2 + "," + (size - 1 - line.Y2) + " (from the top left) at " + at.ToString("F1") + ", without" + layers);
+                foreach (int off in new[] { -5, 0, 5 })
+                {
+                    var ray = _minimapCamera.ViewportPointToRay(new Vector3(((line.X + line.X2) * 0.5f + off + 0.5f) / size, ((line.Y + line.Y2) * 0.5f + 0.5f) / size, 0f));
+                    Vector3 World(Vector3 v) { v = (v - _blockAt) / MinimapWorldScale; v.y /= MapElevation.VerticalScale; return v + _blockFoot; }
+                    Vector3 o = World(ray.origin), d = World(ray.origin + ray.direction) - o; string what = ""; int n = 0;
+                    foreach (var hit in _modelMap.RayHits(o.x, o.y, o.z, d.x, d.y, d.z)) { if (n++ > 3) break; Vector3 h = o + d * hit.At; what += " | " + h.ToString("F1") + " facing " + hit.Facing + (hit.Big ? " big" : "") + " [" + string.Join(" ", System.Linq.Enumerable.Select(hit.Corners, c => c.ToString("F1", inv))) + "]"; }
+                    AutoLog("   " + off + "px:" + what);
+                }
+            }
+            _mapWithout = ""; foreach (var page in _modelPages.Values) ShowPage(page, true); _minimapSceneVersion++; Destroy(read);
+            AutoLog("lines " + label + ": " + found + " of " + done + " spots with a line of 60 rows or more, longest " + longest + " | " + string.Join(" ", lengths));
+        }
         private IEnumerator Cracks(string label, int spots)
         {
             var sides = new[] { 0f, 0.1f, 0.25f, 0.5f }; var total = new long[sides.Length]; var worst = new int[sides.Length]; var rows = new List<string>(); float was = ModelFillSide;
