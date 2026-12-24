@@ -25,7 +25,6 @@ namespace SecondChance
         // Metres in front of the survivor where a slab starts, and its cap. A
         // cap never exceeds start * sin(pitch), so it cannot hide the survivor.
         private static readonly (float Start, float Cap)[] WholeSlabs = { (48f, 30f), (20f, 12f), (0f, 3f) };
-        private static readonly (float Start, float Cap)[] WholeSlabsSmall = { (20f, 12f), (0f, 3f) }; // the minimap sees no further, and each slab costs time
         private const float WholeCapBehind = 30f;
 
         internal bool WholeStageOpen => HologramOut;
@@ -101,7 +100,7 @@ namespace SecondChance
                 _wholeRoot = new GameObject("SecondChanceWholeStage");
                 _wholeRoot.transform.SetParent(_minimapSceneRoot.transform, false);
                 _wholeRoot.transform.position = _minimapSceneRoot.transform.position + new Vector3(-2000f, 0f, 0f);
-                _wholeRoot.transform.localScale = new Vector3(MinimapWorldScale, MapElevation.VerticalScale, MinimapWorldScale); // as the minimap, so its icons fit
+                _wholeRoot.transform.localScale = new Vector3(MinimapWorldScale, MapElevation.VerticalScale, MinimapWorldScale);
                 MakeWholeMaterial();
             }
             // One piece per frame, so opening the view never stalls the game.
@@ -184,7 +183,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -200,7 +199,7 @@ namespace SecondChance
             if (pose.Perspective) cam.fieldOfView = pose.Fov; else cam.orthographicSize = pose.Half;
             float depth = Vector3.Dot(pose.Player - t.position, t.forward);
             _wholeMaterial.SetTextureOffset("_MainTex", _modelRampMaterial.GetTextureOffset("_MainTex"));
-            float bright = pose.Small ? 1.8f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // as bright as the exact map beneath
+            float bright = pose.Uncut ? 2f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // far overhead is dark rust: lifted to be seen
             void Draw(RenderTexture target, bool clear, float near, float far, float cap)
             {
                 near = Mathf.Max(pose.Near, near); far = Mathf.Min(pose.Far, far); bool empty = far <= near;
@@ -218,20 +217,17 @@ namespace SecondChance
             float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; // nothing here casts any
             try
             {
-                if (full) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
-                var slabs = pose.Small ? WholeSlabsSmall : WholeSlabs;
+                Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
                 if (pose.Uncut) Draw(cut, true, pose.Near, pose.Far, float.PositiveInfinity);
-                else if (pose.Flat) Draw(cut, true, pose.Near, pose.Far, WholeSlabs[1].Cap);
                 else
                 {
                     const float seam = 0.02f;
                     Draw(cut, true, depth - seam, pose.Far, WholeCapBehind);
-                    for (int i = slabs.Length - 1; i >= 0; i--)
-                        Draw(cut, false, i == 0 ? pose.Near : depth - slabs[i - 1].Start * MinimapWorldScale - seam, depth - slabs[i].Start * MinimapWorldScale, slabs[i].Cap);
+                    for (int i = WholeSlabs.Length - 1; i >= 0; i--)
+                        Draw(cut, false, i == 0 ? pose.Near : depth - WholeSlabs[i - 1].Start * MinimapWorldScale - seam, depth - WholeSlabs[i].Start * MinimapWorldScale, WholeSlabs[i].Cap);
                 }
             }
             finally { RenderSettings.fog = fog; QualitySettings.shadowDistance = shadows; }
-            if (pose.Small) return; // the glass carries the minimap's
             // Scan lines are added light: they only show where the model is.
             if (!_wholeScan)
             {
@@ -290,7 +286,7 @@ namespace SecondChance
         {
             ClearWholeStage();
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
-            foreach (var t in new[] { _wholeCut, _wholeFull, _miniCut }) if (t) { t.Release(); Destroy(t); }
+            foreach (var t in new[] { _wholeCut, _wholeFull }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
             foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft, _miniDome }) if (o) Destroy(o);
         }

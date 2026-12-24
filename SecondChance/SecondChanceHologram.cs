@@ -164,7 +164,7 @@ namespace SecondChance
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
             float flicker = _holoLight;
-            _holoCutMaterial.SetVector("_Color", new Vector4(0.75f, 0.75f, 0.78f, HoloAlpha * flicker));
+            _holoCutMaterial.SetVector("_Color", new Vector4(0.9f, 0.9f, 0.93f, HoloAlpha * flicker));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));

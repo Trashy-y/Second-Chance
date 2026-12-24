@@ -1,0 +1,28 @@
+# The final look on Titanic Plains: throw, table, dying, large and flat minimap.
+timeout 3
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 5
+holoquick
+wait 0.3
+screen throw
+wait 2
+screen table
+holodie
+wait 1.1
+screen dying
+wait 3.2
+screen gone
+expanded 1
+wait 1
+screen large
+expanded 0
+flat 1
+wait 1
+screen flat
+flat 0
+wholeframes golemplains
+quit

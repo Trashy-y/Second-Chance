@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.218";
+        public const string PluginVersion = "0.7.219";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -972,9 +972,7 @@ namespace SecondChance
                         _minimapCamera.orthographicSize, _minimapSceneVersion, Time.unscaledTime, 0.001f);
                     // Test: redraw only every MapRedrawEvery frames while it moves.
                     if (redraw && MapRedrawEvery > 1 && Time.frameCount % MapRedrawEvery != 0) { redraw = false; _minimapRenderGate.Invalidate(); }
-                    bool mini = MiniHologram;
-                    if (mini && (redraw || !_miniCut)) RenderMiniHologram(user.cachedBody);
-                    ShowMiniGlass(mini);
+                    ShowMiniGlass(MiniHologram);
                     _minimapCamera.enabled = redraw;
                     if (!_minimapRouteFailed)
                     {
@@ -2005,7 +2003,8 @@ namespace SecondChance
         private void MinimapFillLightOn(Camera cam)
         {
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
-            if (cam && cam == _wholeCamera)
+            bool mini = cam && cam == _minimapCamera && MiniHologram;
+            if (cam && cam == _wholeCamera || mini)
             {
                 // Cyan light from behind the model gives it its glowing edges.
                 if (!_holoRimLight)
@@ -2014,7 +2013,10 @@ namespace SecondChance
                     _holoRimLight = go.AddComponent<Light>(); _holoRimLight.type = LightType.Directional; _holoRimLight.shadows = LightShadows.None;
                     _holoRimLight.renderMode = LightRenderMode.ForceVertex; _holoRimLight.color = new Color(0.25f, 0.85f, 1f); _holoRimLight.intensity = 0.55f;
                 }
-                _holoRimLight.transform.rotation = Quaternion.LookRotation(-cam.transform.forward + Vector3.down * 0.2f); _holoRimLight.enabled = true;
+                // Level for the minimap, so flat ground keeps its height colour.
+                Vector3 back = -cam.transform.forward; if (mini) back.y = 0f;
+                if (back.sqrMagnitude < 0.01f) return; // straight down has no far edges
+                _holoRimLight.transform.rotation = Quaternion.LookRotation(back + Vector3.down * (mini ? 0f : 0.2f)); _holoRimLight.enabled = true;
             }
         }
         private void MinimapFillLightOff(Camera cam)

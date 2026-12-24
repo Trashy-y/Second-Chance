@@ -5,46 +5,28 @@ using UnityEngine.UI;
 
 namespace SecondChance
 {
-    // The minimap as a small hologram (v0.7.211). Underneath lies the exact,
-    // page-built map, so nothing is ever missing. Over it lies the whole-stage
-    // model of the thrown map, seen through the same camera, for its clean cut
-    // (the exact map tears and flattens high roofs). A glass dome covers both.
+    // The minimap as a small hologram (v0.7.219): the exact, page-built map
+    // under a glass dome, with scan lines and cyan light on its far edges. The
+    // thrown map's lighter model was tried here (v0.7.211-218) and dropped: it
+    // leaves out ground nobody walks on, and up close its merged corners tear.
     public sealed partial class SecondChancePlugin
     {
         private ConfigEntry<bool> _miniHologram;
-        private const int MiniSize = 512;
-        private RenderTexture _miniCut;
-        private MinimapSweepImage _miniClean, _miniGlass; private Texture2D _miniDome;
+        private MinimapSweepImage _miniGlass; private Texture2D _miniDome;
         private Light _holoRimLight;
-        private bool MiniHologram => _miniHologram != null && _miniHologram.Value && WholeReady && ModelMapActive && _minimapHolographicStyle && _minimapRawImage;
+        private bool MiniHologram => _miniHologram != null && _miniHologram.Value && ModelMapActive && _minimapHolographicStyle && _minimapRawImage;
 
-        private void RenderMiniHologram(CharacterBody body)
-        {
-            MakeWholeCamera();
-            if (!_miniCut) { _miniCut = WholeTarget("SecondChanceMiniCut", MiniSize); }
-            // The minimap camera looks at its scene root, where the survivor stands.
-            var eye = _minimapCamera.transform; Vector3 player = WholePoint(body.footPosition);
-            RenderWhole(new WholePose
-            {
-                Position = player + (eye.position - _minimapSceneRoot.transform.position) - eye.forward * 60f, Rotation = eye.rotation, Player = player,
-                Half = _minimapCamera.orthographicSize, Aspect = 1f, Near = 0.05f, Far = 260f, Flat = eye.forward.y < -0.99f, Small = true, Back = new Color(0f, 0f, 0f, 0f)
-            }, _miniCut, null);
-        }
-        // The clean model and the glass lie between the map and its icons.
+        // The glass lies between the map and its icons.
         private void ShowMiniGlass(bool show)
         {
-            if (show && !_miniClean)
+            if (show && !_miniGlass)
             {
                 if (!_miniDome) _miniDome = DomeTexture(512);
-                MinimapSweepImage Layer(string name, Texture texture, Color tint, int order)
-                {
-                    var go = new GameObject(name, typeof(RectTransform), typeof(MinimapSweepImage)); var r = go.GetComponent<RectTransform>(); r.SetParent(_minimapRawImage.transform, false);
-                    r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; r.SetSiblingIndex(order);
-                    var image = go.GetComponent<MinimapSweepImage>(); image.texture = texture; image.color = tint; image.raycastTarget = false; return image;
-                }
-                _miniClean = Layer("Clean", _miniCut, Color.white, 0); _miniGlass = Layer("Glass", _miniDome, Color.white, 1);
+                var go = new GameObject("Glass", typeof(RectTransform), typeof(MinimapSweepImage)); var r = go.GetComponent<RectTransform>(); r.SetParent(_minimapRawImage.transform, false);
+                r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; r.SetSiblingIndex(0);
+                _miniGlass = go.GetComponent<MinimapSweepImage>(); _miniGlass.texture = _miniDome; _miniGlass.raycastTarget = false;
             }
-            if (_miniClean && _miniClean.gameObject.activeSelf != show) { _miniClean.gameObject.SetActive(show); _miniGlass.gameObject.SetActive(show); }
+            if (_miniGlass && _miniGlass.gameObject.activeSelf != show) { _miniGlass.gameObject.SetActive(show); _minimapSceneVersion++; }
         }
 
         // A glass dome seen from above: honeycomb that tightens toward the rim,
