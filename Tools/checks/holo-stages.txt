@@ -1,0 +1,55 @@
+# The thrown table and minimap on the awkward stages.
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage fungal
+wait 4
+whole 1
+screen fungal-table
+capture fungal-minimap
+whole 0
+trystage voidraid
+wait 4
+whole 1
+screen voidraid-table
+capture voidraid-minimap
+whole 0
+trystage solutionalhaunt
+wait 4
+whole 1
+screen solutionalhaunt-table
+capture solutionalhaunt-minimap
+whole 0
+trystage moon2
+wait 4
+whole 1
+screen moon2-table
+capture moon2-minimap
+whole 0
+trystage ancientloft
+wait 4
+whole 1
+screen ancientloft-table
+capture ancientloft-minimap
+whole 0
+trystage sulfurpools
+wait 4
+whole 1
+screen sulfurpools-table
+capture sulfurpools-minimap
+whole 0
+trystage dampcavesimple
+wait 4
+whole 1
+screen dampcavesimple-table
+capture dampcavesimple-minimap
+whole 0
+trystage lakes
+wait 4
+whole 1
+screen lakes-table
+capture lakes-minimap
+whole 0
+quit

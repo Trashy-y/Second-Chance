@@ -1,0 +1,20 @@
+# Cost of the hologram minimap and the open table: off / minimap / minimap + table, walking.
+timeout 4
+window 1920 1080
+mute
+start
+god
+trystage rootjungle
+wait 10
+wholeframes rootjungle
+trystage golemplains
+wait 5
+wholeframes golemplains
+trystage frozenwall
+wait 5
+whole 1
+screen fw-table
+holodie
+wait 1.3
+screen fw-dying
+quit

@@ -144,6 +144,7 @@ namespace SecondChance
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             float mapRadius = size / HoloTableToMap, perWorld = area.Radius * MinimapWorldScale / mapRadius; // model units per metre
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
+            floor = Mathf.Max(floor, area.Y - area.Radius * 0.2f); // deep stages reach through the table instead of floating over it
             Vector3 anchor = WholePoint(new Vector3(area.X, floor, area.Z));
             Vector3 middle = _holoCentre + lean * Vector3.up * (0.22f * mapRadius) * grow;
             Vector3 toMiddle = middle - eye; float distance = toMiddle.magnitude, half = mapRadius * HoloCard;
@@ -166,7 +167,8 @@ namespace SecondChance
             _holoCutMaterial.SetVector("_Color", new Vector4(0.6f, 0.6f, 0.62f, HoloAlpha * flicker));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
-            if (_holoTextGlow) _holoTextGlow.SetColor("_FaceColor", new Color(0.55f, 0.95f, 1f, flicker));
+            _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
+            _holoTexts.gameObject.SetActive(flicker > 0.3f); // letters keep a dark outline, so they go out at once
 
             // You: a white arrow lying on the map, under a thin beam.
             Vector3 onMap = _holoCentre + lean * ((WholePoint(body.footPosition) - anchor) / perWorld) * grow, up = lean * Vector3.up;
@@ -287,7 +289,7 @@ namespace SecondChance
                 var t = go.AddComponent<TextMeshPro>(); var font = RoR2.UI.HGTextMeshProUGUI.defaultLanguageFont; if (font) t.font = font;
                 t.text = text; t.fontSize = points; t.alignment = align; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = 4;
                 t.rectTransform.pivot = new Vector2(align == TextAlignmentOptions.Left ? 0f : 0.5f, 0.5f); t.rectTransform.sizeDelta = new Vector2(size * 2f, size * 0.3f); t.rectTransform.localPosition = at;
-                if (!_holoTextGlow) { _holoTextGlow = new Material(t.fontSharedMaterial); _holoOwned.Add(_holoTextGlow); }
+                if (!_holoTextGlow) { _holoTextGlow = new Material(t.fontSharedMaterial); _holoTextGlow.SetColor("_FaceColor", new Color(0.55f, 0.95f, 1f, 1f)); _holoOwned.Add(_holoTextGlow); }
                 t.fontSharedMaterial = _holoTextGlow;
             }
         }
