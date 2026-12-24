@@ -1,0 +1,29 @@
+# The same on Sundered Grove, a calm look at both maps, and M pressed mid-fight (v0.7.285).
+timeout 7
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 5
+aim 10 14
+whole 1
+holoitems plains
+screen plains-calm
+whole 0
+trystage rootjungle
+wait 14
+aim 90 12
+whole 1
+holoitems grove
+screen grove-calm
+whole 0
+fight 40
+wait 6
+pairs grove 20
+pairs grove-big 20 big
+fightreport grove
+screen grove-fight
+openframes grove-fight 4
+fight 0
+quit

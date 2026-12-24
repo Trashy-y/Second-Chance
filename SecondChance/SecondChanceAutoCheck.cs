@@ -425,7 +425,7 @@ namespace SecondChance
                     break;
                 }
                 case "fightreport":
-                    AutoLog("fight " + step[1] + ": alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count + ", kills " + _fightKills + ", projectiles " + InstanceTracker.GetInstancesList<RoR2.Projectile.ProjectileController>().Count + ", effects " + FindObjectsOfType<EffectComponent>().Length); break;
+                    AutoLog("fight " + step[1] + ": alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count + ", kills " + _fightKills + ", projectiles " + InstanceTracker.GetInstancesList<RoR2.Projectile.ProjectileController>().Count + ", longest look for hiding ground " + _blockProbeWorst.ToString("F1") + "ms"); _blockProbeWorst = 0; break;
                 case "markercheck":
                 {
                     // Goes to every purchasable thing (chests, shrines, drones...)

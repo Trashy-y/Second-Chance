@@ -132,6 +132,7 @@ namespace SecondChance
         }
 
         // Every LateUpdate before anything is projected.
+        private int _blockProbe; private float _blockNear; private double _blockProbeWorst; // the last for the auto-check
         private void UpdateFloatingMap(CharacterBody body)
         {
             bool on = FloatingWanted;
@@ -155,13 +156,17 @@ namespace SecondChance
 
             _blockFoot = body.footPosition; _blockAt = OnModel(_blockFoot);
             float half = _blockHalf = BlockReach * MinimapWorldScale, metres = BlockReach;
-            if (Time.time >= _blockNextProbe)
+            // Four parts, one a frame: together they took 7 ms at once on Sundered
+            // Grove (v0.7.286). Just switched on, all of them at once.
+            bool whole = _blockFront <= 0f; if (whole) _blockProbe = 0;
+            long probeBegan = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (bool more = _blockProbe > 0 || Time.time >= _blockNextProbe; more; more = whole && _blockProbe > 0)
             {
-                _blockNextProbe = Time.time + 0.25f;
+                if (_blockProbe == 0) _blockNextProbe = Time.time + 0.25f;
                 // High ground in front would hide the survivor: the front face
                 // is cut that much nearer, never closer than a few metres.
-                float near = half, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
-                for (int i = 0; i < 28 && near == half; i++)
+                float near = _blockProbe == 0 ? half : _blockNear, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
+                for (int i = 0; _blockProbe == 0 && i < 28 && near == half; i++)
                 {
                     float d = half * (0.06f + 0.94f * i / 27f); if (d * slope > BlockCeiling * MapElevation.VerticalScale) break; // what stands higher is not drawn
                     for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * 5f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
@@ -170,13 +175,16 @@ namespace SecondChance
                 // probes above pass by: the model itself is asked.
                 Vector3 eye = _minimapCamera.transform.position - _blockAt; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
                 float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
-                for (int side = -1; side <= 1; side++)
+                if (_blockProbe > 0)
                 {
+                    int side = _blockProbe - 2;
                     float at = _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop);
                     if (at * climb * MinimapWorldScale < BlockCeiling * MapElevation.VerticalScale) near = Mathf.Min(near, Mathf.Max(half * 0.09f, at * MinimapWorldScale - half * 0.03f));
                 }
-                if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
+                _blockNear = near; _blockProbe = (_blockProbe + 1) % 4;
+                if (_blockProbe == 0 && (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f)) _blockWantFront = near;
             }
+            double probeMs = (System.Diagnostics.Stopwatch.GetTimestamp() - probeBegan) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (!whole && probeMs > _blockProbeWorst) _blockProbeWorst = probeMs;
             // Always the same size: deeper ground fades out instead (v0.7.251).
             float down = _blockDown = half * BlockDeep;
 
