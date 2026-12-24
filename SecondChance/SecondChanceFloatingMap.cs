@@ -111,8 +111,11 @@ namespace SecondChance
             _minimapRawImage.color = new Color(1f, 1f, 1f, _minimapOpacity != null ? _minimapOpacity.Value : 0.9f);
             _blockBeam.color = new Color(1f, 1f, 1f, 0.94f + 0.06f * Mathf.PerlinNoise(Time.unscaledTime * 6f, 3f));
             var size = _minimapRawImage.rectTransform.rect.size;
-            Vector2 At(float x) { Vector3 v = cam.WorldToViewportPoint(_blockAt + new Vector3(x, 0f, -0.75f) * _blockHalf); return new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y); }
-            _blockBeam.Aim(At(-0.62f), At(0.62f));
+            _blockBeam.Aim(i =>
+            {
+                float a = i * Mathf.PI * 2f / MinimapHoloBeam.Points; Vector3 v = cam.WorldToViewportPoint(_blockAt + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * _blockHalf);
+                return new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y);
+            });
         }
 
         private bool FloatingWanted => _floatingMap != null && _floatingMap.Value && _modelMapShown && ModelMapActive && !(_minimapFlatView != null && _minimapFlatView.Value);

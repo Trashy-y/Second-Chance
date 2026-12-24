@@ -217,7 +217,7 @@ namespace SecondChance
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.8f * grow * nearer;
+            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 

@@ -92,7 +92,7 @@ namespace SecondChance
                 }
             }
             // No outline: the window melts into the model around it (v0.7.251).
-            Color full = Texture ? Color.white : new Color(0.01f, 0.05f, 0.08f, 0.72f), gone = full; gone.a = 0f;
+            Color full = Texture ? Color.white : new Color(0.01f, 0.05f, 0.08f, 0.6f), gone = full; gone.a = 0f;
             Band(0f, radius * 0.72f, full, full); Band(radius * 0.72f, radius, full, gone);
         }
     }
