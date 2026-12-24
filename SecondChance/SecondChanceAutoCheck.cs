@@ -495,6 +495,8 @@ namespace SecondChance
                     break;
                 case "steps": yield return MeasureSteps(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
+                case "tune": // tune <label> [rounds]: no map; the game's own load, and what could lighten it
+                    yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 15, false, true); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
                     yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 20, step.Length > 3); break;
                 case "frames":
@@ -977,9 +979,10 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
-        private IEnumerator PairFrames(string label, int rounds, bool big)
+        private IEnumerator PairFrames(string label, int rounds, bool big, bool tune = false)
         {
-            var names = big ? new[] { "minimap only", "both, all at once", "both, in turns" } : new[] { "no map", "all at once", "in turns" }; int nm = names.Length, parts = MapCpuNames.Length;
+            float shadowsWere = QualitySettings.shadowDistance; int cascadesWere = QualitySettings.shadowCascades; bool feetWere = HiddenFeet.On; if (tune) HiddenFeet.Hook();
+            var names = tune ? new[] { "as it is", "hidden feet", "shadows 120m", "shadows 120m x2", "no shadows" } : big ? new[] { "minimap only", "both, all at once", "both, in turns" } : new[] { "no map", "all at once", "in turns" }; int nm = names.Length, parts = MapCpuNames.Length;
             var mean = new float[nm, rounds]; var slow = new int[nm]; var count = new int[nm]; var own = new long[nm]; var part = new long[nm, parts];
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate; bool enabled = _minimapEnabled.Value;
             if (big) { _holoForever = true; if (!WholeStageOpen) ToggleWholeStage(); yield return new WaitForSecondsRealtime(3f); }
@@ -988,7 +991,8 @@ namespace SecondChance
                 for (int r = 0; r < rounds; r++)
                     for (int k = 0; k < nm; k++)
                     {
-                        int mode = (k + r) % nm; _mapTakeTurns = mode == 2; bool on = big || mode != 0;
+                        int mode = (k + r) % nm; _mapTakeTurns = tune || mode == 2; bool on = !tune && (big || mode != 0);
+                        if (tune) { HiddenFeet.On = mode == 1; QualitySettings.shadowDistance = mode < 2 ? shadowsWere : mode == 4 ? 0f : 120f; QualitySettings.shadowCascades = mode == 3 ? 2 : cascadesWere; }
                         if (_minimapEnabled.Value != on) { _minimapEnabled.Value = on; ApplyMinimapRuntimeState(on); }
                         _holoTestHidden = big && mode == 0;
                         float begin = Time.realtimeSinceStartup, sum = 0f; int n = 0; bool counting = false;
@@ -1006,9 +1010,11 @@ namespace SecondChance
             }
             finally
             {
+                HiddenFeet.On = feetWere; QualitySettings.shadowDistance = shadowsWere; QualitySettings.shadowCascades = cascadesWere;
                 _mapTakeTurns = true; _holoTestHidden = false; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
                 if (big) { _holoForever = false; if (WholeStageOpen) ToggleWholeStage(); }
             }
+            if (tune) AutoLog("tune " + label + ": screen " + Screen.width + "x" + Screen.height + ", feet solved " + HiddenFeet.Solved + " skipped " + HiddenFeet.Skipped);
             for (int m = 0; m < nm; m++)
             {
                 double all = 0, d = 0, dd = 0; for (int r = 0; r < rounds; r++) { all += mean[m, r]; double x = mean[m, r] - mean[0, r]; d += x; dd += x * x; }
@@ -1024,13 +1030,14 @@ namespace SecondChance
         }
         private IEnumerator Fight()
         {
-            var kinds = new[] { "LemurianMaster", "BeetleMaster", "WispMaster", "GolemMaster", "LemurianBruiserMaster", "GreaterWispMaster" }; int n = 0; float nextKill = 0f; string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "";
+            var kinds = new[] { "LemurianMaster", "BeetleMaster", "WispMaster", "GolemMaster", "LemurianBruiserMaster", "GreaterWispMaster" }; int n = 0; float nextKill = 0f, nextSpawn = 0f; string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "";
             while (_fightSize > 0 && SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == scene)
             {
                 yield return null; var body = LocalBody(); if (!body) continue;
                 var members = TeamComponent.GetTeamMembers(TeamIndex.Monster);
-                if (members.Count < _fightSize)
+                if (members.Count < _fightSize && (Time.time >= nextSpawn || _fightSpawned < _fightSize))
                 {
+                    nextSpawn = Time.time + 0.2f; // five a second: more than any stage sends
                     var prefab = MasterCatalog.FindMasterPrefab(kinds[n % kinds.Length]); float a = n * 2.4f, r = 12f + n % 5 * 5f; n++; _fightSpawned++;
                     if (prefab) new MasterSummon { masterPrefab = prefab, position = body.footPosition + new Vector3(Mathf.Cos(a) * r, 6f, Mathf.Sin(a) * r), rotation = Quaternion.identity, teamIndexOverride = TeamIndex.Monster, ignoreTeamMemberLimit = true }.Perform();
                 }
