@@ -1,4 +1,4 @@
-# Long thin lines in the minimap (v0.7.297): how many spots have one, and what draws it.
+# Long thin lines in the minimap (v0.7.298): how many spots have one, and what draws it.
 timeout 5
 window 1280 720
 mute
@@ -6,7 +6,8 @@ start
 god
 trystage rootjungle
 wait 4
-lines rootjungle 60
+lines hill 50 20 150 -230 -90
+lines rootjungle 40
 trystage golemplains
 wait 3
 lines golemplains 40

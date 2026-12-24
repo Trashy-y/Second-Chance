@@ -497,8 +497,8 @@ namespace SecondChance
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
-                case "lines": // lines <label> [spots]: long thin lines in the minimap, which layer draws them, and the model under them
-                    yield return ThinLines(step[1], step.Length > 2 ? (int)F(2) : 30); break;
+                case "lines": // lines <label> [spots] [x0 x1 z0 z1]: long thin lines in the minimap, which layer draws them, and the model under them
+                    yield return ThinLines(step[1], step.Length > 2 ? (int)F(2) : 30, step.Length > 6 ? new Rect(F(3), F(5), F(4) - F(3), F(6) - F(5)) : (Rect?)null); break;
                 case "cracks": // cracks <label> [spots]: see-through hairlines in the minimap's ground, for several places of the lower copy
                     yield return Cracks(step[1], step.Length > 2 ? (int)F(2) : 12); break;
                 case "parts": // parts <label>: the same picture with one layer left out at a time
@@ -999,16 +999,18 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
-        private IEnumerator ThinLines(string label, int spots)
+        private IEnumerator ThinLines(string label, int spots, Rect? area)
         {
-            var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null; int count = nodes ? nodes.GetNodeCount() : 0; int size = _minimapTexture.width; var read = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null; int size = _minimapTexture.width; var read = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var places = new List<Vector3>(); for (int i = 0; nodes && i < nodes.GetNodeCount(); i++) if (nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex(i), out Vector3 p) && (area == null || area.Value.Contains(new Vector2(p.x, p.z)))) places.Add(p);
+            int count = places.Count; var tour = new List<Vector3>(); for (int s = 0; s < spots && count > 0; s++) tour.Add(places[(int)((s + 0.5f) * count / spots)]); var rows = new Dictionary<Vector3, int>(); bool again = false;
             int found = 0, done = 0, saved = 0, longest = 0; var inv = CultureInfo.InvariantCulture; var lengths = new List<int>();
             float[] Shot(string without)
             {
                 _mapWithout = without;
                 foreach (var page in _modelPages.Values) { ShowPage(page, true); if (without == "fill") page.Fill.enabled = false; if (without == "lines" && page.LineRenderer) page.LineRenderer.enabled = false; if (without == "pits" && page.PitRenderer) page.PitRenderer.enabled = false; }
                 _minimapCamera.Render(); var active = RenderTexture.active; RenderTexture.active = _minimapTexture; read.ReadPixels(new Rect(0, 0, size, size), 0, 0); RenderTexture.active = active;
-                var raw = read.GetRawTextureData(); var light = new float[size * size]; for (int i = 0; i < light.Length; i++) light[i] = raw[i * 4] * 0.3f + raw[i * 4 + 1] * 0.59f + raw[i * 4 + 2] * 0.11f + (255 - raw[i * 4 + 3]) * 0.05f; return light;
+                var raw = read.GetRawTextureData(); var light = new float[size * size]; for (int i = 0; i < light.Length; i++) { float solid = raw[i * 4 + 3] / 255f; light[i] = (raw[i * 4] * 0.3f + raw[i * 4 + 1] * 0.59f + raw[i * 4 + 2] * 0.11f) * solid + 12f * (1f - solid); } return light;
             }
             // Longest run of rows with a narrow streak, moving at most a pixel a row; short gaps count as the same line.
             (int Rows, int X, int Y, int X2, int Y2) Longest(float[] l)
@@ -1027,15 +1029,18 @@ namespace SecondChance
                 }
                 return best;
             }
-            for (int s = 0; s < spots && count > 0; s++)
+            for (int s = 0; s <= tour.Count; s++)
             {
-                if (!nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex((int)((s + 0.5f) * count / spots)), out Vector3 at)) continue;
+                // Second round: back to the worst spots, for pictures and causes.
+                if (s == tour.Count) { if (again) break; again = true; tour = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(System.Linq.Enumerable.Where(tour, p => rows[p] >= 60), p => rows[p]), 8)); s = -1; continue; }
+                Vector3 at = tour[s];
                 Submit("sc_test_position " + at.x.ToString(inv) + " " + (at.y + 1f).ToString(inv) + " " + at.z.ToString(inv)); yield return new WaitForSecondsRealtime(0.35f);
                 float until = Time.realtimeSinceStartup + 4f; while (Time.realtimeSinceStartup < until && (_modelWanted.Count > 0 || ModelJobs() > 0)) yield return null;
-                yield return new WaitForEndOfFrame(); done++; var line = Longest(Shot("none")); lengths.Add(line.Rows); longest = Mathf.Max(longest, line.Rows); if (line.Rows < 60) continue;
-                found++; if (saved >= 8) continue; saved++;
+                yield return new WaitForEndOfFrame(); var line = Longest(Shot("none"));
+                if (!again) { done++; rows[at] = line.Rows; lengths.Add(line.Rows); longest = Mathf.Max(longest, line.Rows); if (line.Rows >= 60) found++; continue; }
+                saved++;
                 string layers = ""; foreach (string part in new[] { "fill", "lines", "pits", "glow", "glass", "deep", "skirt" }) layers += " " + part + ":" + Longest(Shot(part)).Rows;
-                _mapWithout = ""; foreach (var page in _modelPages.Values) ShowPage(page, true); CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, "line-" + label + "-" + saved + ".png"));
+                _mapWithout = ""; foreach (var page in _modelPages.Values) ShowPage(page, true); Shot("none"); File.WriteAllBytes(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, "line-" + label + "-" + saved + ".png"), read.EncodeToPNG());
                 AutoLog("line " + label + " " + saved + ": " + line.Rows + " rows from " + line.X + "," + (size - 1 - line.Y) + " to " + line.X2 + "," + (size - 1 - line.Y2) + " (from the top left) at " + at.ToString("F1") + ", without" + layers);
                 foreach (int off in new[] { -5, 0, 5 })
                 {
