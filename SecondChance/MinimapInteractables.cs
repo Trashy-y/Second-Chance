@@ -122,7 +122,7 @@ namespace SecondChance
             var result=new List<MarkerSnapshot>();MaximumProjectionErrorPixels=0;
             if(!image || !camera || !terrain) return result.ToArray();
             Canvas canvas=image.canvas;
-            Camera uiCamera=canvas && canvas.renderMode!=RenderMode.ScreenSpaceOverlay?canvas.worldCamera:null;
+            Camera uiCamera=canvas && canvas.renderMode!=RenderMode.ScreenSpaceOverlay?canvas.rootCanvas.worldCamera:null;
             Rect rect=image.rectTransform.rect,uv=image.uvRect;
             Matrix4x4 projection=camera.projectionMatrix*camera.worldToCameraMatrix;
             foreach(var marker in markers.Values)

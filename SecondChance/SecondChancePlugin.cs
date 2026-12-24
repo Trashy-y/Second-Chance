@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.290";
+        public const string PluginVersion = "0.7.291";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1612,8 +1612,8 @@ namespace SecondChance
             if(!rect || !rect.gameObject.activeInHierarchy) return;
             Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
             Canvas targetCanvas=parent.GetComponentInParent<Canvas>();
-            Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? sourceCanvas.worldCamera : null;
-            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? targetCanvas.worldCamera : null;
+            Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? sourceCanvas.rootCanvas.worldCamera : null;
+            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay ? targetCanvas.rootCanvas.worldCamera : null;
             rect.GetWorldCorners(_currencyCorners);
             foreach(var corner in _currencyCorners)
             {
@@ -1647,14 +1647,14 @@ namespace SecondChance
             }
             float right=float.MinValue,top=float.MinValue;
             Canvas targetCanvas=parent.GetComponentInParent<Canvas>();
-            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?targetCanvas.worldCamera:null;
+            Camera targetCamera=targetCanvas && targetCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?targetCanvas.rootCanvas.worldCamera:null;
             foreach(var skill in _minimapSkillAnchors)
             {
                 if(!skill || !skill.gameObject.activeInHierarchy) continue;
                 var rect=skill.transform as RectTransform;
                 if(!rect) continue;
                 Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
-                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
+                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.rootCanvas.worldCamera:null;
                 rect.GetWorldCorners(_currencyCorners);
                 foreach(var corner in _currencyCorners)
                 {
@@ -1670,7 +1670,7 @@ namespace SecondChance
                 if(!equipment || !equipment.gameObject.activeInHierarchy || equipment.displayAlternateEquipment)continue;
                 var rect=equipment.iconImage ? equipment.iconImage.rectTransform : equipment.asyncIconImage ? equipment.asyncIconImage.transform as RectTransform : equipment.transform as RectTransform;if(!rect)continue;
                 Canvas sourceCanvas=rect.GetComponentInParent<Canvas>();
-                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.worldCamera:null;
+                Camera sourceCamera=sourceCanvas && sourceCanvas.renderMode!=RenderMode.ScreenSpaceOverlay?sourceCanvas.rootCanvas.worldCamera:null;
                 rect.GetWorldCorners(_currencyCorners);float left=float.MaxValue,edge=float.MinValue,iconTop=float.MinValue;
                 foreach(var corner in _currencyCorners)
                 {
@@ -1735,6 +1735,9 @@ namespace SecondChance
             panelRect.sizeDelta = MinimapPanelSize(_minimapExpanded);
 
             _minimapPanelObject.GetComponent<MinimapRadarFrame>().raycastTarget=false;
+            // A canvas of its own: the radar beam moves every frame, and each time
+            // the game put its whole HUD together again (v0.7.291).
+            _minimapPanelObject.AddComponent<Canvas>();
 
             GameObject rawObject = new GameObject(
                 "SecondChanceMinimapRawImage",

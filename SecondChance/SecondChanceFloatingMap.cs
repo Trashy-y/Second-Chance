@@ -68,12 +68,11 @@ namespace SecondChance
             }
         }
         // One draw for both kinds: every 20m bright, the 10m between fainter.
-        private static readonly Color LineBright = new Color(0.6f, 1f, 1f, 0.42f), LineFaint = new Color(0.6f, 1f, 1f, 0.16f);
-        private readonly List<Color> _lineTint = new List<Color>();
-        private void UploadLines(ModelMapPage page, List<Vector3> lines, List<Vector3> between)
+        private static readonly Color32 LineBright = new Color(0.6f, 1f, 1f, 0.42f), LineFaint = new Color(0.6f, 1f, 1f, 0.16f);
+        private static readonly VertexAttributeDescriptor[] LineLayout = { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4) };
+        private void UploadLines(ModelMapPage page, LineVertex[] lines, int count)
         {
-            int main = lines.Count; lines.AddRange(between);
-            if (lines.Count == 0) return;
+            if (count == 0) { if (page.LineRenderer) page.LineMesh.Clear(); return; }
             if (!page.LineRenderer)
             {
                 if (!_heightLineMaterial)
@@ -85,9 +84,9 @@ namespace SecondChance
                 page.LineMesh = new Mesh { indexFormat = IndexFormat.UInt32 }; go.AddComponent<MeshFilter>().sharedMesh = page.LineMesh;
                 page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterial = _heightLineMaterial; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
             }
-            if (_modelIdentity.Length < lines.Count) { _modelIdentity = new int[Mathf.Max(lines.Count, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
-            _lineTint.Clear(); for (int i = 0; i < lines.Count; i++) _lineTint.Add(i < main ? LineBright : LineFaint);
-            page.LineMesh.SetVertices(lines); page.LineMesh.SetColors(_lineTint); page.LineMesh.SetIndices(_modelIdentity, 0, lines.Count, MeshTopology.Lines, 0, true);
+            const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices; var mesh = page.LineMesh; mesh.Clear();
+            mesh.SetVertexBufferParams(count, LineLayout); mesh.SetVertexBufferData(lines, 0, 0, count, 0, quiet); mesh.SetIndexBufferParams(count, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, count, quiet);
+            mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, count, MeshTopology.Lines), quiet); var around = page.Mesh.bounds; around.Expand(HeightLineLift * 2f + 1f); mesh.bounds = around;
         }
         // The beam below, on the HUD: the map is not drawn again for it.
         private void UpdateHoloLook(Camera cam)
@@ -109,7 +108,7 @@ namespace SecondChance
             if (_blockBeam.enabled != on) _blockBeam.enabled = on;
             if (!on) return;
             _minimapRawImage.color = new Color(1f, 1f, 1f, _minimapOpacity != null ? _minimapOpacity.Value : 0.9f);
-            _blockBeam.color = new Color(1f, 1f, 1f, 0.94f + 0.06f * Mathf.PerlinNoise(Time.unscaledTime * 6f, 3f));
+            _blockBeam.canvasRenderer.SetAlpha(0.94f + 0.06f * Mathf.PerlinNoise(Time.unscaledTime * 6f, 3f)); // not its colour: that made its whole mesh anew each frame
             var size = _minimapRawImage.rectTransform.rect.size;
             _blockBeam.Aim(i =>
             {
@@ -132,7 +131,7 @@ namespace SecondChance
         }
 
         // Every LateUpdate before anything is projected.
-        private int _blockProbe; private float _blockNear; private double _blockProbeWorst; // the last for the auto-check
+        private float _blockNear; private System.Threading.Tasks.Task<float> _sight; private ModelMap _sightSource, _sightMap; private double _blockProbeWorst; // the last for the auto-check
         private void UpdateFloatingMap(CharacterBody body)
         {
             bool on = FloatingWanted;
@@ -156,33 +155,45 @@ namespace SecondChance
 
             _blockFoot = body.footPosition; _blockAt = OnModel(_blockFoot);
             float half = _blockHalf = BlockReach * MinimapWorldScale, metres = BlockReach;
-            // Four parts, one a frame: together they took 7 ms at once on Sundered
-            // Grove (v0.7.286). Just switched on, all of them at once.
-            bool whole = _blockFront <= 0f; if (whole) _blockProbe = 0;
+            // The rays here, the model on a worker: it took up to 1.9 ms of a
+            // frame on Sundered Grove (v0.7.290). Just switched on, all at once.
+            bool whole = _blockFront <= 0f; if (whole) _sight = null;
             long probeBegan = System.Diagnostics.Stopwatch.GetTimestamp();
-            for (bool more = _blockProbe > 0 || Time.time >= _blockNextProbe; more; more = whole && _blockProbe > 0)
+            if (_sight == null && (whole || Time.time >= _blockNextProbe))
             {
-                if (_blockProbe == 0) _blockNextProbe = Time.time + 0.25f;
+                _blockNextProbe = Time.time + 0.25f;
                 // High ground in front would hide the survivor: the front face
                 // is cut that much nearer, never closer than a few metres.
-                float near = _blockProbe == 0 ? half : _blockNear, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
-                for (int i = 0; _blockProbe == 0 && i < 28 && near == half; i++)
+                float near = half, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
+                for (int i = 0; i < 28 && near == half; i++)
                 {
                     float d = half * (0.06f + 0.94f * i / 27f); if (d * slope > BlockCeiling * MapElevation.VerticalScale) break; // what stands higher is not drawn
                     for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * 5f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
                 }
+                _blockNear = near;
                 // The same for ground standing over lower ground, which the
-                // probes above pass by: the model itself is asked.
-                Vector3 eye = _minimapCamera.transform.position - _blockAt; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
-                float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
-                if (_blockProbe > 0)
+                // rays above pass by: the model itself is asked.
+                Vector3 eye = _minimapCamera.transform.position - _blockAt, foot = _blockFoot; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
+                float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f, top = _modelTop, scale = MinimapWorldScale;
+                if (_sightSource != _modelMap) { _sightSource = _modelMap; _sightMap = _modelMap.Worker(); }
+                var map = _sightMap;
+                float Look()
                 {
-                    int side = _blockProbe - 2;
-                    float at = _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop);
-                    if (at * climb * MinimapWorldScale < BlockCeiling * MapElevation.VerticalScale) near = Mathf.Min(near, Mathf.Max(half * 0.09f, at * MinimapWorldScale - half * 0.03f));
+                    float found = float.PositiveInfinity;
+                    for (int side = -1; side <= 1; side++)
+                    {
+                        float at = map.SightBlocked(foot.x + side * 4f, foot.y + 1f, foot.z - (side == 0 ? 0f : 2f), climb * scale / MapElevation.VerticalScale, metres, cut - 1f, top);
+                        if (at * climb * scale < BlockCeiling * MapElevation.VerticalScale) found = Mathf.Min(found, Mathf.Max(half * 0.09f, at * scale - half * 0.03f));
+                    }
+                    return found;
                 }
-                _blockNear = near; _blockProbe = (_blockProbe + 1) % 4;
-                if (_blockProbe == 0 && (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f)) _blockWantFront = near;
+                if (whole) _sight = System.Threading.Tasks.Task.FromResult(Look());
+                else { float found = float.PositiveInfinity; _sight = System.Threading.Tasks.Task.Run(() => { WholeStageModel.Quietly(() => found = Look()); return found; }); }
+            }
+            if (_sight != null && _sight.IsCompleted)
+            {
+                float near = _sight.IsFaulted ? _blockNear : Mathf.Min(_blockNear, _sight.Result); _sight = null;
+                if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             double probeMs = (System.Diagnostics.Stopwatch.GetTimestamp() - probeBegan) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (!whole && probeMs > _blockProbeWorst) _blockProbeWorst = probeMs;
             // Always the same size: deeper ground fades out instead (v0.7.251).

@@ -698,8 +698,10 @@ namespace SecondChance
                 w.splitPieces = last.splitPieces; w.splitFacing = last.splitFacing; w.splitNormal = last.splitNormal; w.band = last.band;
                 w.smoothIndex = last.smoothIndex; w.smoothSum = last.smoothSum; w.cornerSlot = last.cornerSlot;
                 w.roofSplitOut = last.roofSplitOut; w.roofSplitFacing = last.roofSplitFacing; w.roofSplitNormal = last.roofSplitNormal; w.roofWork = last.roofWork;
+                w.sightPiece = last.sightPiece; w.sightKey = last.sightKey;
                 return w;
             }
+            w.sightPiece = new List<float>(); w.sightKey = new int[1];
             w.poly = new List<float>(); w.polyOut = new List<float>(); w.cornerScratch = new int[cornerScratch.Length];
             w.hiddenCells = new List<int>[hiddenCells.Length]; w.hiddenDrop = new bool[0];
             w.splitPieces = new List<float>(); w.splitFacing = new List<sbyte>(); w.splitNormal = new List<int>(); w.band = new float[band.Length];
@@ -1702,7 +1704,7 @@ namespace SecondChance
         // climb metres per metre south) first meets ground the map draws over
         // it; infinity when the spot is in plain view. Roofs over cutAbove are
         // not drawn, ground over top is drawn pressed onto it.
-        private readonly List<float> sightPiece = new List<float>(); private readonly int[] sightKey = new int[1];
+        private List<float> sightPiece = new List<float>(); private int[] sightKey = new int[1];
         public float SightBlocked(float x, float y, float z, float climb, float reach, float cutAbove, float top)
         {
             float best = float.PositiveInfinity;

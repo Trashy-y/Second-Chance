@@ -6,6 +6,8 @@ start
 god
 trystage rootjungle
 wait 14
+blockcheck rootjungle 4
+screen grove
 fight 40
 wait 8
 slowframes grove 30
