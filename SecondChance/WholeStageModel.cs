@@ -19,7 +19,7 @@ namespace SecondChance
         public float CentreX, CentreY, CentreZ, Radius, HalfHeight;
 
         public const float Voxel = 8f, Column = 4f, Reach = 80f, Outline = 60f, Merge = 1f;
-        private const int ChunkTriangles = 60000;
+        private const int ChunkTriangles = 30000;
 
         // Columns within Reach of walkable ground, as a plain grid: heavy stages
         // ask it millions of times.
@@ -70,7 +70,9 @@ namespace SecondChance
         {
             // Far pages are never even built: Sundered Grove keeps a quarter of its own.
             var ground = Walkable(nodes) ? new NearGround(nodes) : null;
-            var keys = map.PageKeys().Where(k => ground == null || ground.Touches(k.Item1 * ModelMap.PageSize, k.Item2 * ModelMap.PageSize, ModelMap.PageSize)).ToArray();
+            var keys = map.PageKeys().Where(k => ground == null || ground.Touches(k.Item1 * ModelMap.PageSize, k.Item2 * ModelMap.PageSize, ModelMap.PageSize))
+                // Neighbours end up in the same chunk, so a view of one place skips the rest.
+                .OrderBy(k => (int)Math.Floor(k.Item1 / 3f)).ThenBy(k => (int)Math.Floor(k.Item2 / 3f)).ThenBy(k => k.Item1).ThenBy(k => k.Item2).ToArray();
             var parts = new (float[] V, float[] N)[keys.Length];
             workers = Math.Max(1, workers);
             Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, w =>
@@ -126,6 +128,12 @@ namespace SecondChance
                 model.Chunks.Add(new Chunk { Edge = edge, Position = pos.ToArray(), Normal = nor.ToArray(), Index = idx.ToArray() });
                 corners.Clear(); seen.Clear(); pos.Clear(); nor.Clear(); idx.Clear();
             }
+            // Cliffs end in a clean flat base a little under the lowest ground,
+            // where the hologram stands on its table (v0.7.211).
+            float floor = float.NegativeInfinity;
+            if (filter) { var ys = new List<float>(); for (int i = 1; i < nodes.Length; i += 3) ys.Add(nodes[i]); ys.Sort(); floor = ys[(int)(0.01f * (ys.Count - 1))] - Base; }
+            model.Floor = floor;
+            var cutV = new float[18]; var cutN = new float[18];
             foreach (var part in parts)
             {
                 if (stop != null && stop()) return null;
@@ -136,6 +144,20 @@ namespace SecondChance
                     model.SourceTriangles++;
                     float cx = (v[o] + v[o + 3] + v[o + 6]) / 3f, cy = (v[o + 1] + v[o + 4] + v[o + 7]) / 3f, cz = (v[o + 2] + v[o + 5] + v[o + 8]) / 3f;
                     if (filter && (!near.Has(cx, cz) || !reached.Contains(BlockAt(cx, cy, cz)))) { model.SceneryTriangles++; continue; }
+                    if (v[o + 1] < floor || v[o + 4] < floor || v[o + 7] < floor)
+                    {
+                        int left = ClipBelow(part.V, part.N, o, floor, cutV, cutN);
+                        for (int q = 0; q < left; q++) Add(cutV, cutN, q * 9);
+                    }
+                    else Add(v, n, o);
+                }
+                if (idx.Count >= ChunkTriangles * 3) { Flush(); if (model.Triangles > most) return model; } // too fine: tried again coarser
+            }
+            Flush();
+            model.Frame(filter ? nodes : null);
+            return model;
+            void Add(float[] v, float[] n, int o)
+            {
                     float fx = n[o] + n[o + 3] + n[o + 6], fy = n[o + 1] + n[o + 4] + n[o + 7], fz = n[o + 2] + n[o + 5] + n[o + 8];
                     // Corners merge only with corners facing the same way, so
                     // ledges and thin walls keep both of their sides.
@@ -152,18 +174,31 @@ namespace SecondChance
                         }
                         nor[id[k] * 3] += n[o + k * 3]; nor[id[k] * 3 + 1] += n[o + k * 3 + 1]; nor[id[k] * 3 + 2] += n[o + k * 3 + 2];
                     }
-                    if (id[0] == id[1] || id[1] == id[2] || id[0] == id[2]) continue; // smaller than the grid
+                    if (id[0] == id[1] || id[1] == id[2] || id[0] == id[2]) return; // smaller than the grid
                     int a = id[0], b = id[1], c = id[2];
                     if (ModelMap.Backwards(v[o], v[o + 1], v[o + 2], v[o + 3], v[o + 4], v[o + 5], v[o + 6], v[o + 7], v[o + 8], fx, fy, fz)) (b, c) = (c, b);
                     int lo = Math.Min(a, Math.Min(b, c)), hi = Math.Max(a, Math.Max(b, c));
-                    if (!seen.Add((long)lo << 42 | (long)(a + b + c - lo - hi) << 21 | (long)hi)) continue;
+                    if (!seen.Add((long)lo << 42 | (long)(a + b + c - lo - hi) << 21 | (long)hi)) return;
                     idx.Add(a); idx.Add(b); idx.Add(c);
-                }
-                if (idx.Count >= ChunkTriangles * 3) { Flush(); if (model.Triangles > most) return model; } // too fine: tried again coarser
             }
-            Flush();
-            model.Frame(filter ? nodes : null);
-            return model;
+        }
+        public const float Base = 25f;
+        public float Floor = float.NegativeInfinity;
+        // The part of a triangle above the floor, as 0 to 2 triangles.
+        private static int ClipBelow(float[] v, float[] n, int o, float floor, float[] outV, float[] outN)
+        {
+            int count = 0; Span<float> pv = stackalloc float[12]; Span<float> pn = stackalloc float[12];
+            for (int k = 0; k < 3; k++)
+            {
+                int a = o + k * 3, b = o + (k + 1) % 3 * 3; bool inA = v[a + 1] >= floor, inB = v[b + 1] >= floor;
+                if (inA) { for (int j = 0; j < 3; j++) { pv[count * 3 + j] = v[a + j]; pn[count * 3 + j] = n[a + j]; } count++; }
+                if (inA == inB) continue;
+                float t = (floor - v[a + 1]) / (v[b + 1] - v[a + 1]);
+                for (int j = 0; j < 3; j++) { pv[count * 3 + j] = v[a + j] + (v[b + j] - v[a + j]) * t; pn[count * 3 + j] = n[a + j] + (n[b + j] - n[a + j]) * t; }
+                pv[count * 3 + 1] = floor; count++;
+            }
+            for (int q = 0; q + 2 < count; q++) for (int k = 0; k < 3; k++) for (int j = 0; j < 3; j++) { int from = (k == 0 ? 0 : q + k) * 3 + j; outV[q * 9 + k * 3 + j] = pv[from]; outN[q * 9 + k * 3 + j] = pn[from]; }
+            return Math.Max(0, count - 2);
         }
 
         // Every 8m block of the model that hangs together with walkable ground.

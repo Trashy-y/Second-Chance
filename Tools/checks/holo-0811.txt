@@ -1,0 +1,46 @@
+# The thrown hologram table and the glass-dome minimap (v0.7.211).
+timeout 280
+window 1600 900
+mute
+start
+trystage golemplains
+god 1
+wait 9
+screen gp-0-before
+holoquick
+wait 0.25
+screen gp-1-throw
+wait 0.15
+screen gp-2-open
+wait 2
+screen gp-3-table
+wholedump gp-whole
+capture gp-minimap
+expanded 1
+wait 1
+capture gp-minimap-large
+screen gp-4-large
+expanded 0
+flat 1
+wait 1
+capture gp-minimap-flat
+flat 0
+holodie
+wait 1.2
+screen gp-5-dying
+wait 1.0
+screen gp-6-dying
+wait 2.5
+screen gp-7-gone
+trystage rootjungle
+wait 10
+whole 1
+screen rj-3-table
+capture rj-minimap
+whole 0
+trystage frozenwall
+wait 9
+whole 1
+screen fw-3-table
+capture fw-minimap
+quit

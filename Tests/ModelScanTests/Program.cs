@@ -183,6 +183,10 @@ static class Program
         var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 4000);
         Check(small.Triangles <= 4000 && small.Triangles > 100 && small.MergedAt > 1f, "whole stage: heavy stages are merged down " + small.Triangles);
         Check(WholeStageModel.FromTriangles(parts, null, () => true) == null, "whole stage: stops when the stage changes");
+        Quad(new[] { 0f, -80, 80 }, new[] { 0f, 10, 80 }, new[] { 40f, 10, 80 }, new[] { 40f, -80, 80 }, 0, 0, 1); // a cliff far below the ground
+        var deep = WholeStageModel.FromTriangles(new[] { (v.ToArray(), n.ToArray()) }, nodes.ToArray()); float low = 1e9f, high = -1e9f;
+        foreach (var c in deep.Chunks) for (int i = 0; i < c.Position.Length; i += 3) if (Math.Abs(c.Position[i + 2] - 80) < 0.01f && c.Normal[i + 2] > 0.9f) { low = Math.Min(low, c.Position[i + 1]); high = Math.Max(high, c.Position[i + 1]); }
+        Check(Math.Abs(deep.Floor - (1 - WholeStageModel.Base)) < 0.01f && Math.Abs(low - deep.Floor) < 0.01f && high == 10, "whole stage: cliffs end in a flat base " + low + ".." + high);
         var here = m.AreaAt(5000, 0); Check(here.X == m.CentreX && here.Radius == m.Radius, "whole stage: an ordinary stage has one picture");
         var apart = new List<float>(nodes); for (int i = 0; i < nodes.Count; i += 3) { apart.Add(nodes[i] + 6000); apart.Add(300); apart.Add(nodes[i + 2]); }
         var arenas = WholeStageModel.FromTriangles(parts, apart.ToArray()); var one = arenas.AreaAt(20, 20); var two = arenas.AreaAt(6100, 60);

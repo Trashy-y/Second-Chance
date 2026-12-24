@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.210";
+        public const string PluginVersion = "0.7.211";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -773,9 +773,9 @@ namespace SecondChance
                     }
 
                     if (_minimapRawImage && _minimapTexture &&
-                        _minimapRawImage.texture != _minimapTexture)
+                        _minimapRawImage.texture != MinimapPicture)
                     {
-                        _minimapRawImage.texture = _minimapTexture;
+                        _minimapRawImage.texture = MinimapPicture;
                     }
                     if (_minimapTranslationPivot && _minimapRotationPivot)
                     {
@@ -972,11 +972,14 @@ namespace SecondChance
                         _minimapCamera.orthographicSize, _minimapSceneVersion, Time.unscaledTime, 0.001f);
                     // Test: redraw only every MapRedrawEvery frames while it moves.
                     if (redraw && MapRedrawEvery > 1 && Time.frameCount % MapRedrawEvery != 0) { redraw = false; _minimapRenderGate.Invalidate(); }
-                    _minimapCamera.enabled = redraw;
+                    bool mini = MiniHologram;
+                    if (mini && (redraw || !_miniCut)) RenderMiniHologram(user.cachedBody);
+                    ShowMiniGlass(mini);
+                    _minimapCamera.enabled = redraw && !mini;
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
-                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle && CutawayWindow, redraw); }
+                            _minimapSceneRoot.transform, MapElevation.VerticalScale, _minimapHolographicStyle && CutawayWindow && !mini, redraw); }
                         catch (System.Exception ex)
                         {
                             _minimapRouteFailed = true;
@@ -2002,10 +2005,22 @@ namespace SecondChance
         private void MinimapFillLightOn(Camera cam)
         {
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
+            if (cam && cam == _wholeCamera)
+            {
+                // Cyan light from behind the model gives it its glowing edges.
+                if (!_holoRimLight)
+                {
+                    var go = new GameObject("SecondChanceHoloRimLight"); go.transform.SetParent(_minimapSceneRoot.transform, false);
+                    _holoRimLight = go.AddComponent<Light>(); _holoRimLight.type = LightType.Directional; _holoRimLight.shadows = LightShadows.None;
+                    _holoRimLight.renderMode = LightRenderMode.ForceVertex; _holoRimLight.color = new Color(0.25f, 0.85f, 1f); _holoRimLight.intensity = 0.55f;
+                }
+                _holoRimLight.transform.rotation = Quaternion.LookRotation(-cam.transform.forward + Vector3.down * 0.2f); _holoRimLight.enabled = true;
+            }
         }
         private void MinimapFillLightOff(Camera cam)
         {
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight) _minimapFillLight.enabled = false;
+            if (_holoRimLight) _holoRimLight.enabled = false;
         }
         // Ambient probe brightness plus each directional light on level ground.
         private static float StageLightLevel()
