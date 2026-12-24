@@ -78,17 +78,28 @@ namespace SecondChance
             _holoWide = size;
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
             _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            // As low as the ground under it allows, to be looked down on.
-            float height = _holoLand.y + 0.95f;
-            for (int i = 0; i < 18; i++)
-            {
-                float a = i * 60f * Mathf.Deg2Rad + (i / 6) * 0.35f, out_ = size * (1.03f - 0.33f * (i / 6)); Vector3 spot = _holoLand + new Vector3(Mathf.Cos(a) * out_, 2.6f, Mathf.Sin(a) * out_);
-                if (Physics.Raycast(spot, Vector3.down, out var under, 2.6f, world, QueryTriggerInteraction.Ignore)) height = Mathf.Max(height, under.point.y + 0.25f);
-            }
-            _holoCentre = new Vector3(_holoLand.x, Mathf.Max(height, body.footPosition.y + 0.3f), _holoLand.z);
+            LayHologram(size, body.footPosition.y);
             _holoSeed = UnityEngine.Random.value * 100f; _holoSqueeze = 0f;
             BuildHologram(size);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
+        }
+        // The beam stands straight off the ground, so the table lies along it:
+        // level on level ground, with the slope on a hill (v0.7.257). As low as
+        // the ground under it allows, to be looked down on.
+        private const float HoloSteepest = 25f; private Quaternion _holoLie = Quaternion.identity; private float _holoHead;
+        private void LayHologram(float size, float foot)
+        {
+            const int around = 12; var at = new Vector3[around * 2]; Vector2 slope = Vector2.zero; float squares = 0f, middle = 0f;
+            for (int i = 0; i < at.Length; i++)
+            {
+                float a = i * 360f / around * Mathf.Deg2Rad, out_ = size * (i < around ? 1f : 0.55f); at[i] = new Vector3(Mathf.Cos(a) * out_, 0f, Mathf.Sin(a) * out_);
+                if (Physics.Raycast(_holoLand + at[i] + Vector3.up * 4f, Vector3.down, out var under, 8f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore)) at[i].y = under.point.y - _holoLand.y;
+                slope += new Vector2(at[i].x, at[i].z) * at[i].y; squares += out_ * out_ * 0.5f; middle += at[i].y / at.Length;
+            }
+            slope /= squares; var up = new Vector3(-slope.x, 1f, -slope.y).normalized;
+            _holoLie = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, up), HoloSteepest); up = _holoLie * Vector3.up;
+            float height = 0.95f; foreach (var p in at) height = Mathf.Max(height, Mathf.Min(2.4f, Vector3.Dot(p, up) + 0.25f));
+            _holoCentre = _holoLand + up * height; _holoCentre.y = Mathf.Max(_holoCentre.y, foot + 0.3f); _holoHead = 0f;
         }
         private void SetHolo(HoloState state) { _holoState = state; _holoTime = 0f; }
         private void PutOutHologram(float over)
@@ -151,8 +162,7 @@ namespace SecondChance
             if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
             float size = _holoWide;
-            // Level like a table, the stage upright on it (v0.7.254).
-            Vector3 eye = cam.transform.position; Quaternion lean = Quaternion.identity;
+            Vector3 eye = cam.transform.position; Quaternion lean = _holoLie;
             _holoTable.SetPositionAndRotation(_holoCentre, lean); _holoTable.localScale = Vector3.one * grow;
             _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
 
@@ -200,7 +210,7 @@ namespace SecondChance
             float flicker = _holoLight;
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
-            SetGlow(_holoGlow, 0.42f * flicker);
+            SetGlow(_holoGlow, 0.34f * flicker);
             _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.985f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
             _holoTexts.gameObject.SetActive(flicker > 0.3f); // letters keep a dark outline, so they go out at once
@@ -219,14 +229,15 @@ namespace SecondChance
             // Text and tokens lie flat on the screen, or they look skewed. The header
             // moves down over the map rather than off the top of the screen.
             Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; 
-            // Just over the stage and its tokens, as they look from here.
-            Vector3 away = Vector3.ProjectOnPlane(_holoCentre - eye, Vector3.up).normalized; float tall = Mathf.Max(0f, _holoMap(new Vector3(area.X, area.Y + area.HalfHeight, area.Z)).y - _holoCentre.y) + size * 0.24f;
-            float over = Mathf.Clamp(Vector3.Dot(away * size * 0.7f + Vector3.up * tall, cardUp) / size - 0.80f, -0.6f, 0.1f);
-            float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 1.4f)).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 0.4f)).y;
-            float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
+            // Just over the highest token, as it looks from here.
+            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoCentre, cardUp) / size + 0.05f);
+            _holoHead = _holoHead <= 0f ? highest : Mathf.Lerp(_holoHead, highest, 1f - Mathf.Exp(-Time.deltaTime * 5f));
+            float over = _holoHead + 0.07f - 0.98f * head;
+            float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 1.5f * head)).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 0.5f * head)).y;
+            float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot) * head, 0f, 0.6f) : 0f;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
+            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 
