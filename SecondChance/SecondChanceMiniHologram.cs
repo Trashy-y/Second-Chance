@@ -15,7 +15,7 @@ namespace SecondChance
         private const int MiniSize = 512;
         private RenderTexture _miniCut, _miniFull;
         private MinimapSweepImage _miniGhost, _miniGlass; private Texture2D _miniDome;
-        private Light _holoRimLight;
+        private Light _holoRimLight; private int _miniGhostWait;
         private bool MiniHologram => _miniHologram != null && _miniHologram.Value && WholeReady && ModelMapActive && _minimapHolographicStyle && _minimapRawImage;
         private RenderTexture MinimapPicture => MiniHologram && _miniCut ? _miniCut : _minimapTexture;
 
@@ -28,8 +28,9 @@ namespace SecondChance
             RenderWhole(new WholePose
             {
                 Position = player + (eye.position - _minimapSceneRoot.transform.position) - eye.forward * 60f, Rotation = eye.rotation, Player = player,
-                Half = _minimapCamera.orthographicSize, Aspect = 1f, Near = 0.05f, Far = 260f, Flat = eye.forward.y < -0.99f, Back = new Color(0.02f, 0.045f, 0.06f, 0f)
+                Half = _minimapCamera.orthographicSize, Aspect = 1f, Near = 0.05f, Far = 260f, Flat = eye.forward.y < -0.99f, Small = true, SkipGhost = _miniGhostWait > 0, Back = new Color(0.02f, 0.045f, 0.06f, 0f)
             }, _miniCut, _miniFull);
+            _miniGhostWait = _miniGhostWait > 0 ? _miniGhostWait - 1 : 2; // the faint ghost every third time is enough
         }
         // The ghost and the glass lie between the map and its icons.
         private void ShowMiniGlass(bool show)

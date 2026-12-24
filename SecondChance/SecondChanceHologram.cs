@@ -164,7 +164,7 @@ namespace SecondChance
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
             float flicker = _holoLight;
-            _holoCutMaterial.SetVector("_Color", new Vector4(0.6f, 0.6f, 0.62f, HoloAlpha * flicker));
+            _holoCutMaterial.SetVector("_Color", new Vector4(0.75f, 0.75f, 0.78f, HoloAlpha * flicker));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
@@ -238,7 +238,8 @@ namespace SecondChance
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);
             _holoCardCut = Piece("Map", card.Build("SecondChanceHoloCard"), _holoCutMaterial, 2);
-            _holoCardGhost = Piece("Ghost", card.Build("SecondChanceHoloCard"), _holoGhostMaterial, 1);
+            // The ghost fades out toward its rim: high cave roofs reach past the card.
+            _holoCardGhost = Piece("Ghost", FadingDisc(), _holoGhostMaterial, 1);
             var arrow = new HoloMesh(); Color dark = new Color(0.02f, 0.03f, 0.05f, 1f);
             void Head(float s, float y, Color c) { arrow.Triangle(new Vector3(0f, y, 1.25f * s), new Vector3(0.95f * s, y, -1f * s), new Vector3(0f, y, -0.5f * s), c); arrow.Triangle(new Vector3(0f, y, 1.25f * s), new Vector3(0f, y, -0.5f * s), new Vector3(-0.95f * s, y, -1f * s), c); }
             Head(1.45f, 0f, dark); Head(1f, 0f, Color.white);
@@ -266,6 +267,15 @@ namespace SecondChance
             BuildHoloTexts(size);
         }
 
+        private static Mesh FadingDisc()
+        {
+            const int steps = 48; var at = new List<Vector3> { Vector3.zero }; var tint = new List<Color> { Color.white }; var index = new List<int>();
+            foreach (float r in new[] { 0.34f, 0.5f })
+                for (int i = 0; i < steps; i++) { float a = i * Mathf.PI * 2f / steps; at.Add(new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * r); tint.Add(new Color(1f, 1f, 1f, r < 0.4f ? 1f : 0f)); }
+            for (int i = 0; i < steps; i++) { int a = 1 + i, b = 1 + (i + 1) % steps, c = a + steps, d = b + steps; index.AddRange(new[] { 0, a, b, a, c, d, a, d, b }); }
+            var uv = new List<Vector2>(); foreach (var p in at) uv.Add(new Vector2(p.x + 0.5f, p.y + 0.5f));
+            var m = new Mesh { name = "SecondChanceHoloGhost" }; m.SetVertices(at); m.SetUVs(0, uv); m.SetColors(tint); m.SetTriangles(index, 0); m.RecalculateBounds(); return m;
+        }
         private void BuildHoloTexts(float size)
         {
             _holoTexts = new GameObject("Texts").transform; _holoTexts.SetParent(_wholePanel.transform, false); _holoTextGlow = null;

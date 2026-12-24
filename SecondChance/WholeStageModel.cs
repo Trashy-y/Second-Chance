@@ -131,7 +131,7 @@ namespace SecondChance
             // Cliffs end in a clean flat base a little under the lowest ground,
             // where the hologram stands on its table (v0.7.211).
             float floor = float.NegativeInfinity;
-            if (filter) { var ys = new List<float>(); for (int i = 1; i < nodes.Length; i += 3) ys.Add(nodes[i]); ys.Sort(); floor = ys[(int)(0.01f * (ys.Count - 1))] - Base; }
+            if (filter) { var ys = new List<float>(); for (int i = 1; i < nodes.Length; i += 3) ys.Add(nodes[i]); floor = ys.Min() - Base; } // the very lowest: a low arena may hold few nodes (moon2)
             model.Floor = floor;
             var cutV = new float[18]; var cutN = new float[18];
             foreach (var part in parts)

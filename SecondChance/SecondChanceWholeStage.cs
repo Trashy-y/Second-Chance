@@ -25,6 +25,7 @@ namespace SecondChance
         // Metres in front of the survivor where a slab starts, and its cap. A
         // cap never exceeds start * sin(pitch), so it cannot hide the survivor.
         private static readonly (float Start, float Cap)[] WholeSlabs = { (48f, 30f), (20f, 12f), (0f, 3f) };
+        private static readonly (float Start, float Cap)[] WholeSlabsSmall = { (20f, 12f), (0f, 3f) }; // the minimap sees no further, and each slab costs time
         private const float WholeCapBehind = 30f;
 
         internal bool WholeStageOpen => HologramOut;
@@ -186,7 +187,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat; public float Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Flat, Small, SkipGhost; public float Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -216,19 +217,21 @@ namespace SecondChance
             // The stage's mist is meant for the stage itself: the cutting shader
             // would draw it over the model as a grey sheet (v0.7.210).
             bool fog = _wholeStageFog = RenderSettings.fog; RenderSettings.fog = false;
+            float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; // nothing here casts any
             try
             {
-                Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
+                if (!pose.SkipGhost) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
+                var slabs = pose.Small ? WholeSlabsSmall : WholeSlabs;
                 if (pose.Flat) Draw(cut, true, pose.Near, pose.Far, WholeSlabs[1].Cap);
                 else
                 {
                     const float seam = 0.02f;
                     Draw(cut, true, depth - seam, pose.Far, WholeCapBehind);
-                    for (int i = WholeSlabs.Length - 1; i >= 0; i--)
-                        Draw(cut, false, i == 0 ? pose.Near : depth - WholeSlabs[i - 1].Start * MinimapWorldScale - seam, depth - WholeSlabs[i].Start * MinimapWorldScale, WholeSlabs[i].Cap);
+                    for (int i = slabs.Length - 1; i >= 0; i--)
+                        Draw(cut, false, i == 0 ? pose.Near : depth - slabs[i - 1].Start * MinimapWorldScale - seam, depth - slabs[i].Start * MinimapWorldScale, slabs[i].Cap);
                 }
             }
-            finally { RenderSettings.fog = fog; }
+            finally { RenderSettings.fog = fog; QualitySettings.shadowDistance = shadows; }
             // Scan lines are added light: they only show where the model is.
             if (!_wholeScan)
             {

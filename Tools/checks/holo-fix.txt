@@ -1,0 +1,41 @@
+# The stages that went wrong, and Titanic Plains to compare.
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage moon2
+wait 4
+whole 1
+screen moon2-table
+capture moon2-minimap
+whole 0
+trystage voidraid
+wait 4
+whole 1
+screen voidraid-table
+capture voidraid-minimap
+whole 0
+trystage fungal
+wait 4
+whole 1
+screen fungal-table
+capture fungal-minimap
+whole 0
+trystage golemplains
+wait 4
+whole 1
+screen golemplains-table
+capture golemplains-minimap
+whole 0
+expanded 1
+wait 1
+screen golemplains-large
+expanded 0
+flat 1
+wait 1
+screen golemplains-flat
+flat 0
+window 1920 1080
+wholeframes golemplains
+quit
