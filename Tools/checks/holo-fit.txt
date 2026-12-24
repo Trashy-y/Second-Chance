@@ -9,11 +9,13 @@ wait 3
 holofit golemplains
 tofit
 whole 1
+holowhere golemplains-wall
 screen golemplains-wall
 whole 0
 tograss
 aim 0 18
 whole 1
+holowhere plains-lean
 screen plains-lean
 whole 0
 trystage blackbeach
@@ -21,6 +23,7 @@ wait 3
 holofit blackbeach
 tofit
 whole 1
+holowhere blackbeach-wall
 screen blackbeach-wall
 whole 0
 trystage foggyswamp
@@ -28,6 +31,7 @@ wait 3
 holofit foggyswamp
 tofit
 whole 1
+holowhere foggyswamp-wall
 screen foggyswamp-wall
 whole 0
 trystage rootjungle
@@ -35,6 +39,7 @@ wait 3
 holofit rootjungle
 tofit
 whole 1
+holowhere rootjungle-wall
 screen rootjungle-wall
 whole 0
 trystage frozenwall
@@ -42,6 +47,7 @@ wait 3
 holofit frozenwall
 tofit
 whole 1
+holowhere frozenwall-wall
 screen frozenwall-wall
 whole 0
 trystage goolake
@@ -49,6 +55,7 @@ wait 3
 holofit goolake
 tofit
 whole 1
+holowhere goolake-wall
 screen goolake-wall
 whole 0
 quit

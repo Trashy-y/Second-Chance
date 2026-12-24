@@ -127,7 +127,8 @@ namespace SecondChance
         // top above eye level (seen edge-on), rock in the line of sight.
         private static float TableSpot(Vector3 foot, Vector3 eye, Vector3 way, float size, float reach, out Vector3 land, out float height)
         {
-            int world = LayerIndex.world.mask; Vector3 over = foot + way * reach; bool Ground(Vector3 at, out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, foot.y + 5f, at.z), Vector3.down, out hit, 13f, world, QueryTriggerInteraction.Ignore);
+            int world = LayerIndex.world.mask; Vector3 over = foot + way * reach; float from = Physics.Raycast(foot + Vector3.up, Vector3.up, out var roof, 4f, world, QueryTriggerInteraction.Ignore) ? Mathf.Max(1f, 0.7f + roof.distance) : 5f; // under an overhang, not on top of it
+            bool Ground(Vector3 at, out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, foot.y + from, at.z), Vector3.down, out hit, 13f, world, QueryTriggerInteraction.Ignore);
             land = Ground(over, out var middle) ? middle.point : new Vector3(over.x, foot.y, over.z); // over a drop it hovers
             float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.55f; // over the grass
             for (int i = 0; i < 12; i++)
