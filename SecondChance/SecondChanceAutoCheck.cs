@@ -848,7 +848,7 @@ namespace SecondChance
             bool wholeWas = WholeStageOpen;
             var modes = _framesFloat ? new[] { "off", "floating", "round" } : _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
             int nm = modes.Length; var times = new List<float>[nm]; for (int m = 0; m < nm; m++) times[m] = new List<float>();
-            var collections = new int[nm]; int draws = 0;
+            var collections = new int[nm]; int draws = 0; var late = new long[nm]; var draw = new long[nm];
             try
             {
                 for (int r = 0; r < rounds; r++)
@@ -870,10 +870,10 @@ namespace SecondChance
                             if (_modelMapRoot && _modelMapRoot.activeSelf == _modelHiddenForTest) _modelMapRoot.SetActive(!_modelHiddenForTest);
                             if (t < settle) continue;
                             if (mode == 1) draws = Math.Max(draws, ModelDrawCalls());
-                            if (!counting) { counting = true; gc = GC.CollectionCount(0); continue; }
+                            if (!counting) { counting = true; gc = GC.CollectionCount(0); late[mode] -= _mapCpuLate; draw[mode] -= _mapCpuDraw; continue; }
                             times[mode].Add(Time.unscaledDeltaTime * 1000f);
                         }
-                        collections[mode] += GC.CollectionCount(0) - gc;
+                        collections[mode] += GC.CollectionCount(0) - gc; late[mode] += _mapCpuLate; draw[mode] += _mapCpuDraw;
                     }
             }
             finally
@@ -889,7 +889,7 @@ namespace SecondChance
                 var s = times[m]; s.Sort(); if (s.Count == 0) continue;
                 double sum = 0; int slow = 0; foreach (float x in s) { sum += x; if (x > 33.3f) slow++; }
                 AutoLog("frames " + label + " " + modes[m] + ": mean " + (sum / s.Count).ToString("F2", inv) + "ms median " + s[s.Count / 2].ToString("F2", inv) + " p95 " + s[(int)(s.Count * 0.95)].ToString("F2", inv) +
-                    " p99 " + s[(int)(s.Count * 0.99)].ToString("F2", inv) + " max " + s[s.Count - 1].ToString("F1", inv) + " over33ms " + slow + " of " + s.Count + " gc " + collections[m]);
+                    " p99 " + s[(int)(s.Count * 0.99)].ToString("F2", inv) + " max " + s[s.Count - 1].ToString("F1", inv) + " over33ms " + slow + " of " + s.Count + " gc " + collections[m] + " | own work: update " + (late[m] * 1000.0 / System.Diagnostics.Stopwatch.Frequency / s.Count).ToString("F2", inv) + "ms edges " + (draw[m] * 1000.0 / System.Diagnostics.Stopwatch.Frequency / s.Count).ToString("F2", inv) + "ms");
             }
         }
 

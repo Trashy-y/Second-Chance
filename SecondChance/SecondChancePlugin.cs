@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.244";
+        public const string PluginVersion = "0.7.245";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -950,6 +950,7 @@ namespace SecondChance
         {
             if(_minimapEnabled==null || !_minimapEnabled.Value || _minimapDisabledAfterError || !_minimapRawImage || !_minimapCamera) return;
             long mapTimingStart=_frameCapture!=null && _frameCapture.Sampling?System.Diagnostics.Stopwatch.GetTimestamp():0;
+            long lateBegan=System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 LocalUser user=LocalUserManager.GetFirstLocalUser();
@@ -986,6 +987,7 @@ namespace SecondChance
                             Logger.LogWarning("[MINIMAP] Local route view unavailable; using ordinary map. " + ex);
                         }
                     }
+                    _mapCpuLate+=System.Diagnostics.Stopwatch.GetTimestamp()-lateBegan;
                 }
                 else
                 {

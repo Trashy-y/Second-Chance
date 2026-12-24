@@ -252,6 +252,25 @@ namespace SecondChance
         private void FinishBlock(Camera cam)
         {
             if (!cam || !_blockOn || cam != _minimapCamera && cam != _portCamera) return;
+            long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); _mapCpuDraw += System.Diagnostics.Stopwatch.GetTimestamp() - began;
+        }
+        internal long _mapCpuDraw, _mapCpuLate; // ticks spent, read by the frame check
+        // Ground along the front edge, probed again only after the survivor has
+        // moved a little: the probes were most of the map's cost (v0.7.245).
+        private const float BlockTopStep = 0.4f; private readonly float[] _blockTopSaved = new float[BlockSteps + 1];
+        private Vector3 _blockTopFoot; private float _blockTopHalf, _blockTopUntil;
+        private void ProbeBlockTop(float h, float z, float metres)
+        {
+            if (_blockTopHalf != h || Time.time >= _blockTopUntil || Mathf.Max(Mathf.Abs(_blockFoot.x - _blockTopFoot.x), Mathf.Max(Mathf.Abs(_blockFoot.y - _blockTopFoot.y), Mathf.Abs(_blockFoot.z - _blockTopFoot.z))) > BlockTopStep)
+            {
+                _blockTopHalf = h; _blockTopFoot = _blockFoot; _blockTopUntil = Time.time + 1f;
+                for (int i = 0; i <= BlockSteps; i++) _blockTopSaved[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z + z / MinimapWorldScale);
+            }
+            float rise = (_blockTopFoot.y - _blockFoot.y) * MapElevation.VerticalScale;
+            for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = _blockTopSaved[i] + rise;
+        }
+        private void DrawBlock(Camera cam)
+        {
             if (!_blockFace)
             {
                 Material Make(string name, BlendMode from, BlendMode to, CompareFunction test, int write)
@@ -269,7 +288,7 @@ namespace SecondChance
 
             GL.PushMatrix(); GL.LoadProjectionMatrix(cam.projectionMatrix); GL.modelview = cam.worldToCameraMatrix;
             float h = _blockHalf, floor = -_blockDown, near = -_blockHalf, z = near + h * 0.004f, metres = h / MinimapWorldScale;
-            for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z + z / MinimapWorldScale);
+            ProbeBlockTop(h, z, metres);
             // Slits narrower than a few metres are closed: they are cracks between rocks.
             for (int i = 1; i < BlockSteps; i++)
             {
