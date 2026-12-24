@@ -1,0 +1,32 @@
+# Final looks of the floating minimap.
+timeout 4
+window 1920 1080
+mute
+start
+god
+trystage rootjungle
+wait 6
+screen rootjungle
+trystage frozenwall
+wait 6
+screen frozenwall
+trystage blackbeach
+wait 6
+screen blackbeach
+trystage skymeadow
+wait 6
+screen skymeadow
+trystage golemplains
+wait 6
+screen golemplains
+expanded 1
+wait 2.5
+screen gp-large
+expanded 0
+flat 1
+wait 1.5
+screen gp-flat
+flat 0
+wait 1.5
+screen gp-back
+quit

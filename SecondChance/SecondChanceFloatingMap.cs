@@ -142,6 +142,13 @@ namespace SecondChance
             GL.PushMatrix(); GL.LoadProjectionMatrix(cam.projectionMatrix); GL.modelview = cam.worldToCameraMatrix;
             float h = _blockHalf, floor = -_blockDown, near = -_blockFront, z = near + h * 0.004f, metres = h / MinimapWorldScale;
             for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z + z / MinimapWorldScale);
+            // Slits narrower than a few metres are closed: they are cracks between rocks.
+            for (int i = 1; i < BlockSteps; i++)
+            {
+                float left = float.NegativeInfinity, right = float.NegativeInfinity;
+                for (int k = 1; k <= 3; k++) { if (i - k >= 0 && _blockTop[i - k] > left) left = _blockTop[i - k]; if (i + k <= BlockSteps && _blockTop[i + k] > right) right = _blockTop[i + k]; }
+                float rim = Mathf.Min(left, right); if (!float.IsNegativeInfinity(rim) && !(_blockTop[i] >= rim - h * 0.15f)) _blockTop[i] = rim;
+            }
             _blockFace.SetPass(0); GL.Begin(GL.QUADS);
             float level = float.IsNaN(_modelColourY) ? 0f : _blockFoot.y - _modelColourY;
             Color Tint(float y, float light) { var c = MapElevation.Ramp(y / MapElevation.VerticalScale + level); var k = new Color(c.R * light, c.G * light, c.B * light).linear; k.a = 1f; return k; }
