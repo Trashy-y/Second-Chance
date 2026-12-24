@@ -57,6 +57,7 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
+            ahead = Quaternion.Euler(0f, 17f, 0f) * ahead; // a little to the right, where the survivor does not hide the projector
             float size = _holoSize.Value, reach = size + 3.4f;
             int world = LayerIndex.world.mask;
             Vector3 chest = body.corePosition;
@@ -145,9 +146,12 @@ namespace SecondChance
             _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
-            float mapRadius = size / HoloTableToMap, perWorld = area.Radius * MinimapWorldScale / mapRadius; // model units per metre
+            // Tall stages, and a survivor high above, are drawn smaller so they fit too.
+            float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 1.5f, (body.footPosition.y - bottom) * 0.75f));
+            wide = Mathf.Min(wide, area.Radius * 3f);
+            float mapRadius = size / HoloTableToMap, perWorld = wide * MinimapWorldScale / mapRadius; // model units per metre
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
-            floor = Mathf.Max(floor, area.Y - area.Radius * 0.2f); // deep stages reach through the table instead of floating over it
+            floor = Mathf.Max(floor, area.Y - Mathf.Max(area.Radius * 0.2f, wide > area.Radius ? area.HalfHeight : 0f)); // deep stages reach through the table instead of floating over it
             Vector3 anchor = WholePoint(new Vector3(area.X, floor, area.Z));
             Vector3 middle = _holoCentre + lean * Vector3.up * (0.22f * mapRadius) * grow;
             Vector3 toMiddle = middle - eye; float distance = toMiddle.magnitude, half = mapRadius * HoloCard;
@@ -171,10 +175,10 @@ namespace SecondChance
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
             float flicker = _holoLight;
-            _holoCutMaterial.SetVector("_Color", new Vector4(0.8f, 0.8f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
+            _holoCutMaterial.SetVector("_Color", new Vector4(0.66f, 0.66f, 0.68f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
-            _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.82f * Mathf.Clamp01(flicker)));
+            _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.95f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
             _holoTexts.gameObject.SetActive(flicker > 0.3f); // letters keep a dark outline, so they go out at once
 
@@ -264,7 +268,7 @@ namespace SecondChance
             // The projector's beam, brightest at the lens.
             var cone = _holoConeMesh = new Mesh { name = "SecondChanceHoloCone" }; cone.MarkDynamic(); cone.SetVertices(_holoConeAt);
             var coneTint = new Color[12]; var coneUv = new Vector2[12]; var coneIndex = new List<int>();
-            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.42f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.035f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
+            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.26f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.012f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
             cone.colors = coneTint; cone.uv = coneUv; cone.SetTriangles(coneIndex, 0); _holoCone = Piece("Beam", cone, _holoGlow, -2);
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);

@@ -68,7 +68,7 @@ namespace SecondChance
         private void PlaceHoloItems(System.Func<Vector3, Vector3> map, Quaternion look, Vector3 up, float size, float grow, float light)
         {
             RefreshHoloItems();
-            float token = size * 0.042f * grow, stem = size * 0.13f * grow;
+            float token = size * 0.05f * grow, stem = size * 0.13f * grow;
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target || !item.Root) continue;
@@ -82,7 +82,7 @@ namespace SecondChance
                 s.localRotation = Quaternion.FromToRotation(Vector3.up, down.sqrMagnitude > 1e-6f ? down.normalized : Vector3.down); s.localPosition = Vector3.zero;
                 s.localScale = new Vector3(0.22f / item.Big, Mathf.Max(0.05f, (stem + unit) * Mathf.Sqrt(down.x * down.x + down.y * down.y) / unit), 1f);
                 float a = Mathf.Clamp01(light); Color tint = item.Tint; tint.a = a;
-                item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a);
+                item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = item.Big > 1f ? new Color(1f, 1f, 1f, a) : tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a);
             }
         }
         // Auto-check: how many there are, and how far each token's foot is from
