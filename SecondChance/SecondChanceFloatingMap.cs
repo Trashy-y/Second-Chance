@@ -12,7 +12,7 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private BepInEx.Configuration.ConfigEntry<bool> _floatingMap;
-        private const float BlockPitch = 50f, BlockFov = 30f, BlockFill = 0.97f, BlockUp = 0.3f, BlockDeep = 0.62f, BlockSpare = 24f;
+        private const float BlockPitch = 50f, BlockFov = 30f, BlockFill = 0.97f, BlockUp = 0.3f, BlockDeep = 0.46f, BlockSpare = 24f;
         private const int BlockSteps = 72;
         // How much ground the model shows: metres from the survivor to its edge.
         private BepInEx.Configuration.ConfigEntry<float> _blockSlice;
@@ -41,7 +41,11 @@ namespace SecondChance
         private bool _holoLookShown;
         private Material _blockGlass;
         // Ground this far over the survivor turns to glass step by step.
-        private static readonly float[] BlockGlassAt = { 14f, 18f, 22f, 26f, 30f, 34f };
+        private static readonly float[] BlockGlassAt = { 13f, 15.5f, 18f, 20.5f, 23f };
+        private const float GlassKeep = 0.6f;
+        // Higher hills are left open like a floor plan: a sheet of far-off
+        // hilltop hid the ground you can walk on (v0.7.252).
+        private const float BlockCeiling = 26f;
 
         // Where a triangle crosses each full 10m of height: glowing lines that
         // stay on the ground as you walk, one pixel wide at any slope.
@@ -130,7 +134,7 @@ namespace SecondChance
             bool on = FloatingWanted;
             if (on != _blockOn)
             {
-                _blockOn = on; _blockWantDown = _blockDown = _blockFront = _blockWantFront = 0f; _blockNextProbe = 0f; _modelNextScan = 0f; _minimapSceneVersion++;
+                _blockOn = on; _blockWantDown = _blockDown = _blockFront = _blockWantFront = 0f; _blockNextProbe = 0f; _modelNextScan = 0f; _minimapSceneVersion++; foreach (var page in _modelPages.Values) page.AppliedY = float.NaN;
                 _minimapCamera.ResetProjectionMatrix(); _minimapCamera.ResetCullingMatrix();
                 _minimapCamera.orthographic = !on; _minimapCamera.backgroundColor = on ? Color.clear : new Color(0.045f, 0.05f, 0.055f, 0.92f);
                 if (!on) UpdateMinimapCameraView();
@@ -138,7 +142,7 @@ namespace SecondChance
             }
             var frame = _minimapPanelObject.GetComponent<MinimapRadarFrame>(); if (frame.enabled == on) frame.enabled = !on;
             ((MinimapSweepImage)_minimapRawImage).SetWhole(on);
-            _minimapInteractables.Block = on;
+            _minimapInteractables.Block = on; MinimapRadarPulse.Soft = on;
             if (_blockBeamMask)
             {
                 // The radar beam lights the model only, not the air around it.
@@ -156,7 +160,7 @@ namespace SecondChance
                 float near = half, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
                 for (int i = 0; i < 28 && near == half; i++)
                 {
-                    float d = half * (0.06f + 0.94f * i / 27f);
+                    float d = half * (0.06f + 0.94f * i / 27f); if (d * slope > BlockCeiling * MapElevation.VerticalScale) break; // what stands higher is not drawn
                     for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * 5f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
                 }
                 // The same for ground standing over lower ground, which the
@@ -164,7 +168,10 @@ namespace SecondChance
                 Vector3 eye = _minimapCamera.transform.position - _blockAt; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
                 float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
                 for (int side = -1; side <= 1; side++)
-                    near = Mathf.Min(near, Mathf.Max(half * 0.09f, _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop) * MinimapWorldScale - half * 0.03f));
+                {
+                    float at = _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop);
+                    if (at * climb * MinimapWorldScale < BlockCeiling * MapElevation.VerticalScale) near = Mathf.Min(near, Mathf.Max(half * 0.09f, at * MinimapWorldScale - half * 0.03f));
+                }
                 if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             // Always the same size: deeper ground fades out instead (v0.7.251).
@@ -232,7 +239,7 @@ namespace SecondChance
             if (_blockTopHalf != h || Time.time >= _blockTopUntil || Mathf.Max(Mathf.Abs(_blockFoot.x - _blockTopFoot.x), Mathf.Max(Mathf.Abs(_blockFoot.y - _blockTopFoot.y), Mathf.Abs(_blockFoot.z - _blockTopFoot.z))) > BlockTopStep)
             {
                 _blockTopHalf = h; _blockTopFoot = _blockFoot; _blockTopUntil = Time.time + 1f;
-                for (int i = 0; i <= BlockSteps; i++) { Vector2 at = RimAt(i) * metres * 0.997f; _blockTopSaved[i] = BlockGround(_blockFoot.x + at.x, _blockFoot.z + at.y); }
+                for (int i = 0; i <= BlockSteps; i++) { Vector2 at = RimAt(i) * metres * 0.997f; float g = BlockGround(_blockFoot.x + at.x, _blockFoot.z + at.y); _blockTopSaved[i] = g > BlockCeiling * MapElevation.VerticalScale ? float.NaN : g; }
             }
             float rise = (_blockTopFoot.y - _blockFoot.y) * MapElevation.VerticalScale;
             for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = _blockTopSaved[i] + rise;
@@ -291,9 +298,9 @@ namespace SecondChance
             if (HoloLook)
             {
                 if (main) { _rimGlowNear.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 0); _rimGlowFar.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 1); }
-                _blockGlass.SetPass(0); GL.Begin(GL.QUADS); foreach (float over in BlockGlassAt) Level(over * MapElevation.VerticalScale, 0.74f); GL.End();
+                _blockGlass.SetPass(0); GL.Begin(GL.QUADS); foreach (float over in BlockGlassAt) Level(over * MapElevation.VerticalScale, GlassKeep); GL.End();
             }
-            _blockDeepFade.SetPass(0); GL.Begin(GL.QUADS); for (int i = 0; i < 6; i++) Level(-h * Mathf.Lerp(BlockDeep * 0.6f, BlockDeep, i / 5f), i == 5 ? 0f : 0.72f); GL.End();
+            _blockDeepFade.SetPass(0); GL.Begin(GL.QUADS); for (int i = 0; i < 6; i++) Level(-h * Mathf.Lerp(BlockDeep * 0.5f, BlockDeep, i / 5f), i == 5 ? 0f : 0.72f); GL.End();
             _rimKillNear.SetPass(0); var gone = _rimCutNear ? _rimCutNear : _rimCutNear = RimMesh("SecondChanceRimGone", (_minimapCamera.transform.position - _blockAt) / h - Vector3.up * (_minimapCamera.transform.position - _blockAt).y / h, new[] { (1f, 1f) }, new Color(1f, 1f, 1f, 0f));
             Graphics.DrawMeshNow(gone, place, 0);
             if (main) DrawRimSkirt(h, metres);
@@ -314,7 +321,7 @@ namespace SecondChance
             }
             float level = float.IsNaN(_modelColourY) ? 0f : _blockFoot.y - _modelColourY, deep = -h * BlockDeep;
             // As see-through as the ground above it.
-            float Solid(float y) { float s = 1f; foreach (float over in BlockGlassAt) if (y > over * MapElevation.VerticalScale) s *= 0.74f; return s * Mathf.InverseLerp(deep, deep * 0.6f, y); }
+            float Solid(float y) { float s = 1f; foreach (float over in BlockGlassAt) if (y > over * MapElevation.VerticalScale) s *= GlassKeep; return s * Mathf.InverseLerp(deep, deep * 0.5f, y); }
             Color Tint(float y, float light, float solid) { var c = MapElevation.Ramp(y / MapElevation.VerticalScale + level); var k = new Color(c.R * light, c.G * light, c.B * light).linear; k.a = solid * Solid(y); return k; }
             _rimSkirt.SetPass(0); GL.Begin(GL.QUADS); float lip = h * 0.012f, skirt = h * 0.11f; var none = new Color(0f, 0f, 0f, 0f); var glow = new Color(0.10f, 0.42f, 0.46f, 0f);
             for (int i = 0; i < BlockSteps; i++)

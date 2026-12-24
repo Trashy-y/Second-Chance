@@ -142,7 +142,8 @@ namespace SecondChance
         private static Color HoloRamp(float y)
         {
             var c = MapElevation.Ramp(y); float value = Mathf.Max(c.R, Mathf.Max(c.G, c.B)), lift = (0.5f + 0.5f * value) / value;
-            return new Color(c.R * lift, c.G * lift, c.B * lift);
+            // Pure blue glared: lifted colours lean to a softer steel blue.
+            return Color.Lerp(new Color(c.R * lift, c.G * lift, c.B * lift), new Color(0.34f, 0.52f, 0.74f), 0.55f * (1f - value));
         }
         // Height lines: the same cutting material, in the ground's colour made light.
         private Material _wholeLineMaterial; private Texture2D _wholeLineRamp;

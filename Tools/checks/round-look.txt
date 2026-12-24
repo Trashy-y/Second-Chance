@@ -5,7 +5,7 @@ mute
 start
 god
 trystage golemplains
-wait 3
+wait 5
 screen mini-golemplains
 whole 1
 wait 2
@@ -13,7 +13,7 @@ screen big-golemplains
 holoitems golemplains
 whole 0
 trystage nest
-wait 3
+wait 5
 screen mini-nest
 whole 1
 wait 2
@@ -24,13 +24,13 @@ trystage rootjungle
 wait 4
 screen mini-rootjungle
 trystage goolake
-wait 3
+wait 5
 screen mini-goolake
 trystage skymeadow
-wait 3
+wait 5
 screen mini-skymeadow
 trystage frozenwall
-wait 3
+wait 5
 screen mini-frozenwall
 blockcheck frozenwall 3
 screen spot-frozenwall

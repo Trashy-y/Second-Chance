@@ -9,6 +9,7 @@ namespace SecondChance
     internal sealed class MinimapRadarPulse : MaskableGraphic
     {
         private struct Ring { public Vector2 Position; public float Start; }
+        public static bool Soft; // over the floating model a bright wedge looked like a pane of glass
         private const int TrailSteps=28,RingSteps=24,MaxRings=32;
         private const float TrailAngle=0.75f,RingLife=0.9f,RingStart=3f,RingEnd=17f;
         private static readonly Color Phosphor=new Color(0.48f,0.94f,0.82f,1f);
@@ -39,8 +40,8 @@ namespace SecondChance
                 float t=i/(float)TrailSteps;
                 Vector2 d=Dir(head-t*TrailAngle);
                 float fade=(1-t)*(1-t);
-                mesh.AddVert(centre+d*inner,Tint(0.05f*fade),Vector2.zero);
-                mesh.AddVert(centre+d*outer,Tint(0.2f*fade),Vector2.zero);
+                mesh.AddVert(centre+d*inner,Tint((Soft?0.02f:0.05f)*fade),Vector2.zero);
+                mesh.AddVert(centre+d*outer,Tint((Soft?0.09f:0.2f)*fade),Vector2.zero);
             }
             for(int i=0;i<TrailSteps;i++)
             {
@@ -52,8 +53,8 @@ namespace SecondChance
             Vector2 dir=Dir(head),side=new Vector2(-dir.y,dir.x)*0.75f;
             Vector2 root=centre+dir*inner,tip=centre+dir*outer;
             start=mesh.currentVertCount;
-            mesh.AddVert(root-side,Tint(0.15f),Vector2.zero);mesh.AddVert(tip-side,Tint(0.6f),Vector2.zero);
-            mesh.AddVert(tip+side,Tint(0.6f),Vector2.zero);mesh.AddVert(root+side,Tint(0.15f),Vector2.zero);
+            mesh.AddVert(root-side,Tint(Soft?0.05f:0.15f),Vector2.zero);mesh.AddVert(tip-side,Tint(Soft?0.22f:0.6f),Vector2.zero);
+            mesh.AddVert(tip+side,Tint(Soft?0.22f:0.6f),Vector2.zero);mesh.AddVert(root+side,Tint(Soft?0.05f:0.15f),Vector2.zero);
             mesh.AddTriangle(start,start+1,start+2);mesh.AddTriangle(start,start+2,start+3);
 
             // Ping rings: expand and fade from each item the beam just crossed.

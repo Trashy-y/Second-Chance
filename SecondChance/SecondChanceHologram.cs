@@ -19,7 +19,7 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 31f, HoloTableToMap = 1.1f, HoloCard = 1.32f;
+        private const float HoloLean = 31f, HoloTableToMap = 1.18f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;

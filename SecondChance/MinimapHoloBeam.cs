@@ -23,7 +23,11 @@ namespace SecondChance
             }
             // The beam: faint, brightest at the emitter.
             Vector2 a0 = foot + Vector2.left * w, b0 = foot + Vector2.right * w, a1 = r.center + left, b1 = r.center + right;
-            Quad(a0, Glow(0.22f), a1, Glow(0f), b1, Glow(0f), b0, Glow(0.22f));
+            const int bands = 8; for (int i = 0; i < bands; i++)
+            {
+                float s = i / (float)bands, t = (i + 1f) / bands; Color low = Glow(0.2f * (1f - s) * (1f - s)), high = Glow(0.2f * (1f - t) * (1f - t));
+                Quad(Vector2.Lerp(a0, a1, s), low, Vector2.Lerp(a0, a1, t), high, Vector2.Lerp(b0, b1, t), high, Vector2.Lerp(b0, b1, s), low);
+            }
             // The emitter: a flat bright lens with a soft glow around it.
             void Lens(float size, float middle)
             {

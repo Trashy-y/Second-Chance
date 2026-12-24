@@ -330,7 +330,7 @@ namespace SecondChance
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
         }
-        private float DrawAbove(ModelMapPage page, float z) => Mathf.Min(1e6f, ModelMap.DrawAbove(_modelView, page.Pz, z, ViewSpare * 2f));
+        private float DrawAbove(ModelMapPage page, float z) => Mathf.Min(_blockOn ? BlockCeiling : 1e6f, ModelMap.DrawAbove(_modelView, page.Pz, z, ViewSpare * 2f));
         private float DrawBelow(ModelMapPage page, float z) => Mathf.Min(1e6f, ModelMap.DrawBelow(_modelView, page.Pz, z, ViewSpare * 2f));
         // Map icons sit where their ground is drawn: ground more than
         // ModelFlattenAbove over the survivor is pressed onto the plateau
