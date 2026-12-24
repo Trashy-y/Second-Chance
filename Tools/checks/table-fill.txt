@@ -1,0 +1,27 @@
+# How soon does the stage appear on the M map after it opens?
+timeout 3
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 2.5
+whole 1
+wait 1
+screen golemplains-1s
+wait 2
+screen golemplains-3s
+wait 3
+screen golemplains-6s
+whole 0
+trystage nest
+wait 2.5
+whole 1
+wait 1
+screen nest-1s
+wait 2
+screen nest-3s
+wait 3
+screen nest-6s
+whole 0
+quit

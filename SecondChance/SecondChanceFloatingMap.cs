@@ -177,6 +177,12 @@ namespace SecondChance
                     float d = half * (0.06f + 0.94f * i / 27f);
                     for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * metres * 0.07f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
                 }
+                // The same for ground standing over lower ground, which the
+                // probes above pass by: the model itself is asked.
+                Vector3 eye = _minimapCamera.transform.position - _blockAt; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
+                float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
+                for (int side = -1; side <= 1; side++)
+                    near = Mathf.Min(near, Mathf.Max(half * 0.09f, _modelMap.SightBlocked(_blockFoot.x + side * metres * 0.07f, _blockFoot.y + 1f, _blockFoot.z, climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop) * MinimapWorldScale - half * 0.03f));
                 if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             float down = _blockDown <= 0f ? _blockWantDown : Mathf.Lerp(_blockDown, _blockWantDown, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 3f));

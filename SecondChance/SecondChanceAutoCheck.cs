@@ -568,6 +568,7 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(1.5f);
                     if (WholeStageOpen) AutoLog("hologram at " + _holoCentre.ToString("F1") + " on " + _holoLand.ToString("F1") + " state " + _holoState);
                     if (WholeStageOpen) AutoLog(WholeStageReport() + " | worst frame meanwhile " + worst.ToString("F0") + "ms, " + slow + " over 33ms");
+                    if (WholeStageOpen) { yield return new WaitForEndOfFrame(); float share = WholeDrawnShare(); AutoLog("whole stage on the M map: " + (share < 0.02f ? "MISSING, " : "drawn, ") + (share * 100f).ToString("F0") + "% of its picture"); }
                     break;
                 }
                 case "shaders":

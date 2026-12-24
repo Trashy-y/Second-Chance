@@ -1,0 +1,54 @@
+# M map shows the stage; nothing hides the survivor at the five flagged spots; lag (v0.7.240).
+timeout 6
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 2.5
+whole 1
+wait 1
+screen table-golemplains
+holoitems golemplains
+whole 0
+trystage nest
+wait 2.5
+whole 1
+wait 1
+screen table-nest
+holoitems nest
+whole 0
+trystage dampcavesimple
+wait 2.5
+blockcheck dampcavesimple 4
+trystage itdampcave
+wait 2.5
+blockcheck itdampcave 4
+trystage meridian
+wait 2.5
+blockcheck meridian 4
+trystage sanctum
+wait 2.5
+blockcheck sanctum 4
+trystage skymeadow
+wait 2.5
+blockcheck skymeadow 4
+trystage skymeadow
+wait 2.5
+tp 285.3 21.9 -112.5
+wait 2.5
+screen skymeadow-spot
+trystage sanctum
+wait 2.5
+tp 133.4 41.3 -174.3
+wait 2.5
+screen sanctum-spot
+trystage dampcavesimple
+wait 2.5
+tp -147.1 -121.3 -94.3
+wait 2.5
+screen dampcave-spot
+trystage rootjungle
+wait 5
+floatframes rootjungle
+quit

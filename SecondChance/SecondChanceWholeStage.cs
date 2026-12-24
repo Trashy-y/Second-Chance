@@ -177,6 +177,8 @@ namespace SecondChance
             _wholeCut = WholeTarget("SecondChanceWholeCut", WholeSize); _wholeFull = WholeTarget("SecondChanceWholeFull", WholeSize);
             var go = new GameObject("SecondChanceWholeCamera"); go.transform.SetParent(_minimapSceneRoot.transform, false);
             _wholeCamera = go.AddComponent<Camera>(); _wholeCamera.CopyFrom(_minimapCamera);
+            // The floating minimap sets its own; copied, they hid the whole stage (v0.7.225-239).
+            _wholeCamera.ResetProjectionMatrix(); _wholeCamera.ResetCullingMatrix(); _wholeCamera.ResetWorldToCameraMatrix();
             _wholeCamera.enabled = false; _wholeCamera.useOcclusionCulling = false; _wholeCamera.renderingPath = RenderingPath.Forward;
         }
         private RenderTexture WholeTarget(string name, int size)
@@ -263,6 +265,15 @@ namespace SecondChance
             GL.End(); GL.PopMatrix(); RenderTexture.active = old;
         }
 
+        // Auto-check: how much of the M map's picture the stage fills.
+        private float WholeDrawnShare()
+        {
+            if (!_wholeCut) return 0f;
+            var old = RenderTexture.active; RenderTexture.active = _wholeCut; var shot = new Texture2D(_wholeCut.width, _wholeCut.height, TextureFormat.RGBA32, false);
+            shot.ReadPixels(new Rect(0, 0, shot.width, shot.height), 0, 0); shot.Apply(); RenderTexture.active = old;
+            var px = shot.GetPixels32(); Destroy(shot); int n = 0; foreach (var q in px) if (q.a > 128) n++;
+            return n / (float)px.Length;
+        }
         // Auto-check: both pictures as the camera drew them, without the panel.
         private void DumpWholeStage(string path)
         {

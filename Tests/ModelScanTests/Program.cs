@@ -950,7 +950,9 @@ static class Program
             for (int k = 0; k < 2; k++)
             {
                 m.BeginPart(StageModel.Kind.Mesh, "piece" + k); float y = k * 20f, s = k == 0 ? 60f : 10f;
-                m.AddVertex(1, y, 1); m.AddVertex(1, y, s); m.AddVertex(s, y, s); m.AddVertex(s, y, 1); m.AddTriangle(0, 1, 2); m.AddTriangle(0, 2, 3); m.EndPart();
+                m.AddVertex(1, y, 1); m.AddVertex(1, y, s); m.AddVertex(s, y, s); m.AddVertex(s, y, 1); m.AddTriangle(0, 1, 2); m.AddTriangle(0, 2, 3);
+                if (k == 1) { m.AddVertex(1, 19.5f, 1); m.AddVertex(1, 19.5f, s); m.AddVertex(s, 19.5f, s); m.AddVertex(s, 19.5f, 1); m.AddTriangle(4, 6, 5); m.AddTriangle(4, 7, 6); }
+                m.EndPart();
             }
             string path = Path.Combine(Path.GetTempPath(), "sc-layout-test.scmodel"); m.Save(path);
             var whole = ModelMap.Load(path); var touched = new HashSet<(int, int)>();
@@ -963,7 +965,20 @@ static class Program
             string cache = Path.ChangeExtension(path, ".cache"); whole.SaveCache(cache, "k"); var back = ModelMap.LoadCache(cache, "k");
             Check(back != null && back.ForLayout(new[] { false, true }, null, null).GapAt(5, 20, 5) > 19f, "the cache keeps each triangle's part");
             var same = new HashSet<(int, int)>(); whole.ForLayout(new[] { false, true }, new[] { false, true }, same); Check(same.Count == 0, "an unchanged layout touches no page");
+            Check(Math.Abs(whole.SightBlocked(5, 1, 18, 2, 30, 30, 40) - 9.5f) < 0.1f, "a slab in the line of sight is found");
+            Check(float.IsInfinity(whole.SightBlocked(5, 1, 18, 2, 30, 12, 40)), "a roof that is cut away hides nothing");
+            Check(float.IsInfinity(whole.SightBlocked(30, 1, 40, 2, 30, 12, 40)), "open ground is in plain view");
             File.Delete(path); File.Delete(cache);
+            // High ground with nothing under it is never cut, so it can hide the survivor.
+            var h = new StageModel { Scene = "sight" };
+            foreach (var (y, z0, z1) in new[] { (0f, 20f, 60f), (30f, 1f, 18f) })
+            {
+                h.BeginPart(StageModel.Kind.Mesh, "ground" + y);
+                h.AddVertex(1, y, z0); h.AddVertex(1, y, z1); h.AddVertex(60, y, z1); h.AddVertex(60, y, z0); h.AddTriangle(0, 1, 2); h.AddTriangle(0, 2, 3); h.EndPart();
+            }
+            h.Save(path); var ledge = ModelMap.Load(path); File.Delete(path);
+            Check(Math.Abs(ledge.SightBlocked(5, 1, 25, 2, 30, 12, 40) - 14.5f) < 0.1f, "a high ledge in the line of sight is found");
+            Check(Math.Abs(ledge.SightBlocked(5, 1, 25, 2, 30, 12, 20) - 9.5f) < 0.1f, "a pressed ledge is met at the height it is drawn");
         }
         Console.WriteLine(failed == 0 ? passed + " model scan checks passed" : failed + " model scan checks FAILED");
         return failed == 0 ? 0 : 1;

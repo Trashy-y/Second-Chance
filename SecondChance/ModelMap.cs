@@ -1676,6 +1676,43 @@ namespace SecondChance
             }
             return best;
         }
+        // How far south of a spot its line of sight to the map camera (rising
+        // climb metres per metre south) first meets ground the map draws over
+        // it; infinity when the spot is in plain view. Roofs over cutAbove are
+        // not drawn, ground over top is drawn pressed onto it.
+        private readonly List<float> sightPiece = new List<float>(); private readonly int[] sightKey = new int[1];
+        public float SightBlocked(float x, float y, float z, float climb, float reach, float cutAbove, float top)
+        {
+            float best = float.PositiveInfinity;
+            int px = (int)Math.Floor(x / PageSize);
+            for (int pz = (int)Math.Floor(z / PageSize); pz >= (int)Math.Floor((z - reach) / PageSize); pz--)
+            {
+                if (!finished.TryGetValue((px, pz), out var list)) continue;
+                foreach (int entry in list)
+                {
+                    int t = entry >= 0 ? entry : ~entry, o = t * 9, n = 0;
+                    if (facings[t] == -1) continue;
+                    float d0 = 0, f0 = 0;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int a = o + k * 3, b = o + (k + 1) % 3 * 3; if (tris[a] < x == tris[b] < x) continue;
+                        float s = (x - tris[a]) / (tris[b] - tris[a]), d = z - (tris[a + 2] + (tris[b + 2] - tris[a + 2]) * s);
+                        float f = Math.Min(tris[a + 1] + (tris[b + 1] - tris[a + 1]) * s, top) - y - climb * d;
+                        if (n++ == 0) { d0 = d; f0 = f; continue; }
+                        if (f < 0 == f0 < 0) continue;
+                        float at = d0 + (d - d0) * f0 / (f0 - f);
+                        if (at < 0 || at > reach || at >= best) continue;
+                        if (y + climb * at > y + cutAbove)
+                        {
+                            sightPiece.Clear(); for (int q = 0; q < 9; q++) sightPiece.Add(tris[o + q]);
+                            ClassifyRoofs(sightPiece, 1, sightKey); if (sightKey[0] == 1) continue;
+                        }
+                        best = at;
+                    }
+                }
+            }
+            return best;
+        }
         // Can anything of this page be in the picture (with margin metres to
         // spare)? Ground over flattenAbove is pressed down to it, pits and
         // caps lie at the survivor's feet.
