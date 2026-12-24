@@ -1,0 +1,24 @@
+# Walk round the thrown table; let it run out by itself.
+timeout 3
+window 1600 900
+mute
+start
+god
+trystage golemplains
+wait 5
+holotimed
+wait 2
+screen side-0
+holoaround 90
+screen side-1
+holoaround 180
+screen side-2
+holoaround 270
+screen side-3
+wait 18.5
+screen die-1
+screen die-2
+screen die-3
+wait 4
+screen die-4
+quit

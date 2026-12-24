@@ -526,21 +526,28 @@ namespace SecondChance
                 case "aim":
                 {
                     // aim <yaw> [pitch]: turn the player's own camera.
-                    try
-                    {
-                        var look = Quaternion.Euler(step.Length > 2 ? F(2) : 0f, F(1), 0f) * Vector3.forward; var rig = _cachedMinimapHud.cameraRigController; bool set = false;
-                        for (var type = rig.cameraMode.GetType(); type != null && !set; type = type.BaseType)
-                            foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
-                                if (field.GetValue(rig.cameraMode) is System.Collections.IDictionary all) foreach (var data in all.Values) { var turn = data?.GetType().GetMethod("SetPitchYawFromLookVector"); if (turn != null) { turn.Invoke(data, new object[] { look }); set = true; } }
-                        if (!set) AutoLog("aim: no camera data");
-                    }
-                    catch (Exception e) { AutoLog("aim failed " + e.Message); }
+                    AimCamera(Quaternion.Euler(step.Length > 2 ? F(2) : 0f, F(1), 0f) * Vector3.forward);
                     yield return new WaitForSecondsRealtime(0.4f);
                     break;
                 }
                 case "mini": // mini 0|1: the plain or the hologram minimap
                     _miniHologram.Value = step[1] == "1";
                     break;
+                case "holotimed":
+                    // Throw one that runs out by itself, and log when it does.
+                    _holoForever = false; ToggleWholeStage(); StartCoroutine(LogHologramLife());
+                    break;
+                case "holoaround":
+                {
+                    // holoaround <degrees>: stand on that side of the table, facing it.
+                    var from = Quaternion.Euler(0f, F(1), 0f) * Vector3.forward * (_holoWide + 5f); var at = _holoLand + from + Vector3.up * 1.5f;
+                    if (Physics.Raycast(at + Vector3.up * 6f, Vector3.down, out var hit, 30f, LayerIndex.world.mask)) at = hit.point + Vector3.up * 0.5f;
+                    TeleportHelper.TeleportBody(LocalBody(), at);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    AimCamera(_holoCentre - Vector3.up - LocalBody().corePosition);
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    break;
+                }
                 case "holodie":
                     // Lets its light run out, as after HologramSeconds.
                     if (WholeStageOpen) PutOutHologram(HoloDie);
@@ -881,6 +888,26 @@ namespace SecondChance
                 AutoLog(set != null ? "muted" : "mute unavailable");
             }
             catch (Exception e) { AutoLog("mute failed " + e.Message); }
+        }
+
+        private IEnumerator LogHologramLife()
+        {
+            float start = Time.time; var was = _holoState;
+            while (_holoState != HoloState.None) { if (_holoState != was) { was = _holoState; AutoLog("hologram " + was + " at " + (Time.time - start).ToString("F1") + "s"); } yield return null; }
+            AutoLog("hologram gone at " + (Time.time - start).ToString("F1") + "s, object left: " + (GameObject.Find("SecondChanceHologram") != null));
+        }
+        private void AimCamera(Vector3 look)
+        {
+            try
+            {
+                var rig = _cachedMinimapHud.cameraRigController; bool set = false;
+                for (var type = rig.cameraMode.GetType(); type != null && !set; type = type.BaseType)
+                    foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
+                        if (field.GetValue(rig.cameraMode) is System.Collections.IDictionary all)
+                            foreach (var data in all.Values) { var turn = data?.GetType().GetMethod("SetPitchYawFromLookVector"); if (turn != null) { turn.Invoke(data, new object[] { look }); set = true; } }
+                if (!set) AutoLog("aim: no camera data");
+            }
+            catch (Exception e) { AutoLog("aim failed " + e.Message); }
         }
 
         private void CaptureMinimap(string path)
