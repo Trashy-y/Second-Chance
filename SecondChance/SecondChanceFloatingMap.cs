@@ -229,7 +229,7 @@ namespace SecondChance
             long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); _mapCpuDraw += System.Diagnostics.Stopwatch.GetTimestamp() - began;
         }
         internal long _mapCpuDraw, _mapCpuLate; // ticks spent, read by the frame check
-        internal static readonly string[] MapCpuNames = { "block", "big map", "icons", "window", "big map picture", "big map icons" };
+        internal static readonly string[] MapCpuNames = { "block", "big map", "icons", "window", "big map picture", "big map icons", "camera" };
         internal readonly long[] _mapCpuPart = new long[MapCpuNames.Length];
         private void Lap(int part, ref long since) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); _mapCpuPart[part] += now - since; since = now; }
         // Ground along the front edge, probed again only after the survivor has

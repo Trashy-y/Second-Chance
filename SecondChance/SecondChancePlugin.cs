@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.283";
+        public const string PluginVersion = "0.7.284";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -2014,8 +2014,15 @@ namespace SecondChance
             if (_minimapFillLight) _minimapFillLight.intensity = boost / Mathf.Sin(60f * Mathf.Deg2Rad);
             _minimapSceneVersion++;
         }
+        private float _mapShadows = -1f; private long _mapCameraBegan; private int _mapCameraTest;
         private void MinimapFillLightOn(Camera cam)
         {
+            if (cam && cam == _minimapCamera)
+            {
+                _mapCameraBegan = System.Diagnostics.Stopwatch.GetTimestamp();
+                cam.cullingMask = _mapCameraTest == 3 || _mapCameraTest == 4 ? 1 << _minimapSceneRoot.layer : ~0;
+                if (_mapCameraTest == 2 || _mapCameraTest == 4) { _mapShadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; }
+            }
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
             if (cam && cam == _wholeCamera)
             {
@@ -2031,6 +2038,11 @@ namespace SecondChance
         }
         private void MinimapFillLightOff(Camera cam)
         {
+            if (cam && cam == _minimapCamera)
+            {
+                if (_mapShadows >= 0f) { QualitySettings.shadowDistance = _mapShadows; _mapShadows = -1f; }
+                if (_mapCameraBegan != 0) _mapCpuPart[6] += System.Diagnostics.Stopwatch.GetTimestamp() - _mapCameraBegan;
+            }
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight) _minimapFillLight.enabled = false;
             if (_holoRimLight) _holoRimLight.enabled = false;
         }
