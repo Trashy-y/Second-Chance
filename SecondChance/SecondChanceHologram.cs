@@ -18,8 +18,8 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
-        private const float HoloFlight = 0.6f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 36f, HoloTableToMap = 1.2f, HoloCard = 1.32f, HoloAlpha = 0.98f;
+        private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
+        private const float HoloLean = 36f, HoloTableToMap = 1.2f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
@@ -39,7 +39,7 @@ namespace SecondChance
             _miniHologram = Config.Bind("Minimap", "HologramMinimap", true, "Show the minimap as a small hologram under a glass dome. Off: the plain map.");
             _miniHologram.SettingChanged += (_, __) => _minimapSceneVersion++;
             _holoSeconds = Config.Bind("Minimap", "HologramSeconds", 25f, new ConfigDescription("How long the thrown whole-stage map stays before its light dies.", new AcceptableValueRange<float>(5f, 300f)));
-            _holoSize = Config.Bind("Minimap", "HologramHalfWidth", 3.2f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
+            _holoSize = Config.Bind("Minimap", "HologramHalfWidth", 4f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
         }
 
         private Camera ViewCamera()
@@ -57,7 +57,7 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            float size = _holoSize.Value, reach = size + 3.6f;
+            float size = _holoSize.Value, reach = size + 3.4f;
             int world = LayerIndex.world.mask;
             Vector3 chest = body.corePosition;
             if (Physics.SphereCast(chest + Vector3.up, 0.4f, ahead, out var wall, reach + size, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
@@ -70,8 +70,8 @@ namespace SecondChance
             _holoLand = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y, over.z);
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
             _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.3f + size * 0.62f);
-            _holoSeed = UnityEngine.Random.value * 100f; _holoLean = HoloLean;
+            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.1f + size * 0.6f);
+            _holoSeed = UnityEngine.Random.value * 100f; _holoLean = HoloLean; _holoSqueeze = 0f;
             BuildHologram(size);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
         }
@@ -86,7 +86,7 @@ namespace SecondChance
         {
             _holoState = HoloState.None;
             if (_wholePanel) Destroy(_wholePanel);
-            _wholePanel = null; _holoBolts.Clear();
+            _wholePanel = null; _holoBolts.Clear(); _holoRays.Clear(); _holoItems.Clear(); _holoNextItems = 0f;
             foreach (var o in _holoOwned) if (o) Destroy(o);
             _holoOwned.Clear();
         }
@@ -122,16 +122,18 @@ namespace SecondChance
         private void PlaceHologram(CharacterBody body, Camera cam, float grow)
         {
             // The device: a spinning arc through the air, then still on the ground.
-            float f = _holoState == HoloState.Flying ? Mathf.Clamp01(_holoTime / HoloFlight) : 1f;
-            _holoDevice.position = Vector3.Lerp(_holoFrom, _holoLand + Vector3.up * 0.09f, f) + Vector3.up * (4f * 1.1f * f * (1f - f));
-            _holoDevice.rotation = Quaternion.Euler(f < 1f ? (1f - f) * 720f : 0f, f * 540f, 0f);
+            // It touches down, hops once and settles.
+            const float touch = 0.72f; float f = _holoState == HoloState.Flying ? Mathf.Clamp01(_holoTime / HoloFlight) : 1f, air = Mathf.Min(1f, f / touch), hop = Mathf.Clamp01((f - touch) / (1f - touch));
+            _holoDevice.position = Vector3.Lerp(_holoFrom, _holoLand, air) + Vector3.up * (4f * 1.1f * air * (1f - air) + 4f * 0.28f * hop * (1f - hop));
+            _holoDevice.rotation = Quaternion.Euler((1f - air) * 720f + 14f * Mathf.Sin(hop * Mathf.PI), f * 540f, 0f);
             _holoDevice.localScale = Vector3.one * (_holoState == HoloState.Dark ? Mathf.Clamp01((HoloDark - _holoTime) * 3f) : 1f);
             bool lit = grow > 0.01f && _holoLight > 0.004f && WholeReady;
             _holoTable.gameObject.SetActive(lit); _holoTexts.gameObject.SetActive(lit);
-            foreach (var card in new[] { _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam }) card.gameObject.SetActive(lit);
+            foreach (var card in new[] { _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTop, _holoCone }) card.gameObject.SetActive(lit);
             _holoLamp.intensity = lit ? 2.2f * _holoLight * grow : _holoState == HoloState.Dark ? 0f : 0.5f;
             foreach (var bolt in _holoBolts) bolt.enabled = lit;
-            if (!lit) return;
+            foreach (var ray in _holoRays) ray.enabled = lit;
+            if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
             float size = _holoWide;
             Vector3 eye = cam.transform.position, to = eye - _holoCentre, flat = new Vector3(to.x, 0f, to.z);
@@ -140,6 +142,7 @@ namespace SecondChance
             _holoLean = Mathf.Lerp(_holoLean, Mathf.Clamp(HoloLean - raised, 0f, HoloLean + 12f), 1f - Mathf.Exp(-Time.deltaTime * 5f));
             Quaternion lean = flat.sqrMagnitude > 1e-4f ? Quaternion.AngleAxis(_holoLean, Vector3.Cross(Vector3.up, flat.normalized)) : Quaternion.identity;
             _holoTable.SetPositionAndRotation(_holoCentre, lean); _holoTable.localScale = Vector3.one * grow;
+            _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             float mapRadius = size / HoloTableToMap, perWorld = area.Radius * MinimapWorldScale / mapRadius; // model units per metre
@@ -150,11 +153,15 @@ namespace SecondChance
             Vector3 toMiddle = middle - eye; float distance = toMiddle.magnitude, half = mapRadius * HoloCard;
             if (distance < half * 0.55f) { eye = middle - toMiddle.normalized * half * 0.55f; distance = half * 0.55f; }
             Quaternion look = Quaternion.LookRotation(middle - eye, cam.transform.up), back = Quaternion.Inverse(lean);
+            // Colours stretch over the whole height of the stage around the survivor.
+            float rise = area.Y + area.HalfHeight - body.footPosition.y, fall = body.footPosition.y - (area.Y - area.HalfHeight);
+            float squeeze = Mathf.Clamp(Mathf.Min(40f / Mathf.Max(40f, rise), 40f / Mathf.Max(40f, fall)), 0.12f, 1f);
+            _holoSqueeze = _holoSqueeze <= 0f ? squeeze : Mathf.Lerp(_holoSqueeze, squeeze, 1f - Mathf.Exp(-Time.deltaTime * 2f));
             // The same eye, seen from the model's side.
             var pose = new WholePose
             {
                 Position = anchor + back * (eye - _holoCentre) * perWorld / Mathf.Max(0.05f, grow),
-                Rotation = back * look, Perspective = true, Aspect = 1f,
+                Rotation = back * look, Perspective = true, Aspect = 1f, Squeeze = _holoSqueeze,
                 Fov = 2f * Mathf.Atan2(half, distance) * Mathf.Rad2Deg,
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
                 Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
@@ -164,34 +171,49 @@ namespace SecondChance
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
             float flicker = _holoLight;
-            _holoCutMaterial.SetVector("_Color", new Vector4(0.9f, 0.9f, 0.93f, HoloAlpha * flicker));
+            _holoCutMaterial.SetVector("_Color", new Vector4(0.8f, 0.8f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             SetGlow(_holoGlow, 0.8f * flicker);
+            _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.82f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
             _holoTexts.gameObject.SetActive(flicker > 0.3f); // letters keep a dark outline, so they go out at once
 
             // You: a white arrow lying on the map, under a thin beam.
-            Vector3 onMap = _holoCentre + lean * ((WholePoint(body.footPosition) - anchor) / perWorld) * grow, up = lean * Vector3.up;
+            _holoMap = place => _holoCentre + lean * ((WholePoint(place) - anchor) / perWorld) * grow;
+            Vector3 onMap = _holoMap(body.footPosition), up = lean * Vector3.up;
             Vector3 aim = body.inputBank ? body.inputBank.aimDirection : body.transform.forward; aim.y = 0f;
             Quaternion facing = aim.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(aim) : Quaternion.identity;
             Vector3 lift = -(onMap - eye).normalized * 0.05f;
-            _holoArrow.SetPositionAndRotation(onMap + up * 0.05f + lift, lean * facing); _holoArrow.localScale = Vector3.one * size * 0.075f * grow;
+            _holoArrow.SetPositionAndRotation(onMap + up * 0.05f + lift, lean * facing); _holoArrow.localScale = Vector3.one * size * 0.085f * grow;
             Vector3 side = Vector3.Cross(up, onMap - eye).normalized;
             _holoBeam.SetPositionAndRotation(onMap + up * 0.05f, Quaternion.LookRotation(Vector3.Cross(side, up), up)); _holoBeam.localScale = new Vector3(size * 0.012f, size * 0.34f, 1f) * grow;
             _holoTexts.SetPositionAndRotation(_holoCentre, look); _holoTexts.localScale = Vector3.one * grow;
 
+            PlaceHoloItems(_holoMap, look, up, size, grow, flicker);
+
+            // The beam: from the lens to every corner of the table.
+            Vector3 lens = _holoLand + Vector3.up * 0.34f;
+            for (int i = 0; i < 6; i++)
+            {
+                float an = i * 60f * Mathf.Deg2Rad; var way = new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)); Vector3 corner = _holoTable.TransformPoint(way * size);
+                _holoConeAt[i] = lens + way * 0.12f; _holoConeAt[i + 6] = corner;
+                _holoRays[i].SetPosition(0, _holoConeAt[i]); _holoRays[i].SetPosition(1, corner);
+            }
+            _holoConeMesh.SetVertices(_holoConeAt); _holoConeMesh.RecalculateBounds();
             if (Time.time >= _holoNextBolt)
             {
                 _holoNextBolt = Time.time + UnityEngine.Random.Range(0.05f, 0.11f);
                 for (int i = 0; i < _holoBolts.Count; i++)
                 {
-                    float an = (i % 3 * 120f + 60f * (i / 3)) * Mathf.Deg2Rad;
-                    Bolt(_holoBolts[i], _holoLand + Vector3.up * 0.18f, _holoTable.TransformPoint(new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * size), 0.32f);
+                    float an = i * 120f * Mathf.Deg2Rad;
+                    Bolt(_holoBolts[i], _holoLand + Vector3.up * 0.34f, _holoTable.TransformPoint(new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * size), 0.2f);
                 }
             }
-            foreach (var bolt in _holoBolts) bolt.widthMultiplier = 0.055f * Mathf.Clamp01(flicker * 1.2f);
+            foreach (var bolt in _holoBolts) bolt.widthMultiplier = 0.04f * Mathf.Clamp01(flicker * 1.2f);
         }
-        private WholePose _holoShown;
+        private WholePose _holoShown; private float _holoSqueeze;
+        private Transform _holoTop, _holoCone; private Material _holoTopMaterial; private Mesh _holoConeMesh;
+        private readonly List<Vector3> _holoConeAt = new List<Vector3>(new Vector3[12]); private readonly List<LineRenderer> _holoRays = new List<LineRenderer>();
         private static void Bolt(LineRenderer line, Vector3 from, Vector3 to, float wild)
         {
             int n = line.positionCount;
@@ -235,6 +257,15 @@ namespace SecondChance
                 r.sharedMaterial = material; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.sortingOrder = order;
                 return go.transform;
             }
+            // A dark glass top behind the map, so the world does not shine through it.
+            _holoTopMaterial = HoloMaterial("SecondChanceHoloTop", null); var top = new HoloMesh(); var glass = new Color(0.03f, 0.07f, 0.12f, 1f);
+            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad, b = (i + 1) * 60f * Mathf.Deg2Rad; top.Triangle(Vector3.zero, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size, new Vector3(Mathf.Cos(b), 0f, Mathf.Sin(b)) * size, glass); }
+            _holoTop = Piece("Top", top.Build("SecondChanceHoloTop"), _holoTopMaterial, -1);
+            // The projector's beam, brightest at the lens.
+            var cone = _holoConeMesh = new Mesh { name = "SecondChanceHoloCone" }; cone.MarkDynamic(); cone.SetVertices(_holoConeAt);
+            var coneTint = new Color[12]; var coneUv = new Vector2[12]; var coneIndex = new List<int>();
+            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.42f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.035f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
+            cone.colors = coneTint; cone.uv = coneUv; cone.SetTriangles(coneIndex, 0); _holoCone = Piece("Beam", cone, _holoGlow, -2);
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);
             _holoCardCut = Piece("Map", card.Build("SecondChanceHoloCard"), _holoCutMaterial, 2);
@@ -247,11 +278,18 @@ namespace SecondChance
             var beam = new HoloMesh(); beam.Quad(new Vector3(-0.5f, 0f), new Vector3(0.5f, 0f), new Vector3(0.5f, 1f), new Vector3(-0.5f, 1f), HoloWhite, new Color(1f, 1f, 1f, 0f), true, true);
             _holoBeam = Piece("Beam", beam.Build("SecondChanceHoloBeam"), _holoGlow, 4);
 
-            // The projector itself: a small dark puck with a bright rim.
+            // The projector itself: a dark drum on three feet, with a lens on top.
             var device = new GameObject("Projector"); device.transform.SetParent(_wholePanel.transform, false); _holoDevice = device.transform;
-            var puck = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(puck.GetComponent<Collider>()); puck.transform.SetParent(_holoDevice, false); puck.transform.localScale = new Vector3(0.52f, 0.07f, 0.52f);
-            var body = puck.GetComponent<MeshRenderer>(); if (_modelRampMaterial) { var m = new Material(_modelRampMaterial.shader) { color = new Color(0.10f, 0.12f, 0.16f) }; _holoOwned.Add(m); body.sharedMaterial = m; }
-            var rim = new HoloMesh(); rim.Ring(Vector3.up * 0.075f, 0.27f, 0.10f, 40, HoloCyan * 1.0f); rim.Ring(Vector3.up * 0.08f, 0.12f, 0.12f, 24, HoloWhite);
+            Material metal = null, trim = null;
+            if (_modelRampMaterial) { metal = new Material(_modelRampMaterial.shader) { color = new Color(0.16f, 0.18f, 0.23f) }; trim = new Material(_modelRampMaterial.shader) { color = new Color(0.55f, 0.40f, 0.16f) }; _holoOwned.Add(metal); _holoOwned.Add(trim); }
+            void Part(PrimitiveType type, Vector3 at, Vector3 scale, float turn, Material made)
+            {
+                var go = GameObject.CreatePrimitive(type); Destroy(go.GetComponent<Collider>()); go.transform.SetParent(_holoDevice, false);
+                go.transform.localPosition = at; go.transform.localScale = scale; go.transform.localRotation = Quaternion.Euler(0f, turn, 0f); if (made) go.GetComponent<MeshRenderer>().sharedMaterial = made;
+            }
+            Part(PrimitiveType.Cylinder, Vector3.up * 0.12f, new Vector3(0.74f, 0.06f, 0.74f), 0f, metal); Part(PrimitiveType.Cylinder, Vector3.up * 0.20f, new Vector3(0.62f, 0.035f, 0.62f), 0f, trim); Part(PrimitiveType.Cylinder, Vector3.up * 0.26f, new Vector3(0.40f, 0.05f, 0.40f), 0f, metal);
+            for (int i = 0; i < 3; i++) Part(PrimitiveType.Cube, Quaternion.Euler(0f, i * 120f, 0f) * new Vector3(0f, 0.06f, 0.40f), new Vector3(0.14f, 0.12f, 0.26f), i * 120f, metal);
+            var rim = new HoloMesh(); rim.Ring(Vector3.up * 0.185f, 0.375f, 0.09f, 40, HoloCyan); rim.Ring(Vector3.up * 0.32f, 0.10f, 0.20f, 24, HoloWhite);
             var rimGlow = HoloMaterial("SecondChanceHoloRim", _holoSoft); SetGlow(rimGlow, 1.4f);
             var ring = Piece("Rim", rim.Build("SecondChanceHoloRim"), rimGlow, 1); ring.SetParent(_holoDevice, false);
             var trail = device.AddComponent<TrailRenderer>(); trail.sharedMaterial = rimGlow; trail.time = 0.28f; trail.startWidth = 0.32f; trail.endWidth = 0f; trail.startColor = HoloCyan; trail.endColor = new Color(0.3f, 0.6f, 1f, 0f); trail.shadowCastingMode = ShadowCastingMode.Off;
@@ -260,9 +298,15 @@ namespace SecondChance
 
             for (int i = 0; i < 6; i++)
             {
+                var go = new GameObject("Ray" + i); go.transform.SetParent(_wholePanel.transform, false);
+                var line = go.AddComponent<LineRenderer>(); line.sharedMaterial = _holoGlow; line.positionCount = 2; line.useWorldSpace = true; line.shadowCastingMode = ShadowCastingMode.Off; line.sortingOrder = -2;
+                line.startColor = HoloCyan; line.endColor = new Color(0.3f, 0.85f, 1f, 0.35f); line.startWidth = 0.05f; line.endWidth = 0.09f; _holoRays.Add(line);
+            }
+            for (int i = 0; i < 3; i++)
+            {
                 var go = new GameObject("Bolt" + i); go.transform.SetParent(_wholePanel.transform, false);
-                var line = go.AddComponent<LineRenderer>(); line.sharedMaterial = _holoGlow; line.positionCount = 11; line.useWorldSpace = true; line.shadowCastingMode = ShadowCastingMode.Off; line.sortingOrder = 1;
-                line.startColor = line.endColor = i < 3 ? HoloWhite : HoloViolet; line.widthMultiplier = 0.055f; line.textureMode = LineTextureMode.Stretch; _holoBolts.Add(line);
+                var line = go.AddComponent<LineRenderer>(); line.sharedMaterial = _holoGlow; line.positionCount = 11; line.useWorldSpace = true; line.shadowCastingMode = ShadowCastingMode.Off; line.sortingOrder = -2;
+                line.startColor = line.endColor = i == 0 ? HoloWhite : HoloViolet; line.widthMultiplier = 0.055f; line.textureMode = LineTextureMode.Stretch; _holoBolts.Add(line);
             }
             BuildHoloTexts(size);
         }
@@ -282,7 +326,7 @@ namespace SecondChance
             var scale = new HoloMesh(); const int steps = 24; float x = size * 1.27f, h = size * 0.42f, w = size * 0.022f;
             for (int i = 0; i < steps; i++)
             {
-                Color At(int s) { float y = 44f * (2f * s / steps - 1f); var c = MapElevation.Ramp(y); return new Color(c.R, c.G, c.B, 0.95f); }
+                Color At(int s) { float y = 44f * (2f * s / steps - 1f); var c = HoloRamp(y); c.a = 1f; return c; }
                 float a = h * (2f * i / steps - 1f), b = h * (2f * (i + 1) / steps - 1f);
                 scale.Quad(new Vector3(x - w, a), new Vector3(x + w, a), new Vector3(x + w, b), new Vector3(x - w, b), At(i), At(i + 1), true);
             }

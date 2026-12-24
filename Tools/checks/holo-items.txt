@@ -1,0 +1,46 @@
+# The projector, its items and the dark stages.
+timeout 4
+window 1600 900
+mute
+start
+god
+trystage golemplains
+wait 5
+holoquick
+wait 0.3
+screen gp-throw
+wait 2.2
+screen gp-0
+holoitems golemplains
+holoaround 90
+screen gp-1
+holoaround 180
+screen gp-2
+holoitems golemplains-behind
+holodie
+wait 4.5
+trystage moon2
+wait 5
+whole 1
+screen moon2
+holoitems moon2
+whole 0
+trystage voidraid
+wait 5
+whole 1
+screen voidraid
+holoitems voidraid
+whole 0
+trystage solutionalhaunt
+wait 5
+whole 1
+screen solutionalhaunt
+holoitems solutionalhaunt
+whole 0
+trystage rootjungle
+wait 5
+whole 1
+screen rootjungle
+holoitems rootjungle
+whole 0
+quit

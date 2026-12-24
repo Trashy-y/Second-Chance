@@ -548,6 +548,9 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(0.8f);
                     break;
                 }
+                case "holoitems":
+                    AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
+                    break;
                 case "holodie":
                     // Lets its light run out, as after HologramSeconds.
                     if (WholeStageOpen) PutOutHologram(HoloDie);

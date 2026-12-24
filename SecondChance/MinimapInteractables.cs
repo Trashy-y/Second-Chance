@@ -94,7 +94,7 @@ namespace SecondChance
                 VisibleCount++;
             }
         }
-        private static Vector3 Footprint(MonoBehaviour component,out string kind)
+        internal static Vector3 Footprint(MonoBehaviour component,out string kind)
         {
             Vector3 root=component.transform.position;
             Bounds bounds=new Bounds();bool found=false;

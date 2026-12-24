@@ -132,6 +132,12 @@ namespace SecondChance
             if (WholeReady) { _wholeReadyMs = _wholeWatch.Elapsed.TotalMilliseconds; Logger.LogInfo("[MINIMAP] " + WholeStageReport()); }
         }
 
+        // The height colours, with the dark ends lifted so they glow on the table.
+        private static Color HoloRamp(float y)
+        {
+            var c = MapElevation.Ramp(y); float value = Mathf.Max(c.R, Mathf.Max(c.G, c.B)), lift = (0.5f + 0.5f * value) / value;
+            return new Color(c.R * lift, c.G * lift, c.B * lift);
+        }
         private void MakeWholeMaterial()
         {
             if (!_wholeRamp)
@@ -143,9 +149,9 @@ namespace SecondChance
                 var pixels = new Color[width * rows];
                 for (int i = 0; i < width; i++)
                 {
-                    float y = ((i + 0.5f) / width - 0.5f) * MapElevation.RampSpan; var c = MapElevation.Ramp(y);
+                    float y = ((i + 0.5f) / width - 0.5f) * MapElevation.RampSpan; var c = HoloRamp(y);
                     float over = 1f - WholeAlphaDrop * Mathf.Clamp(y / WholeCapRange, 0f, 1.2f); // only the outline cuts the full picture
-                    for (int row = 0; row < rows; row++) pixels[row * width + i] = new Color(c.R, c.G, c.B, row < rows / 2 ? over : 0f);
+                    for (int row = 0; row < rows; row++) pixels[row * width + i] = new Color(c.r, c.g, c.b, row < rows / 2 ? over : 0f);
                 }
                 _wholeRamp.SetPixels(pixels); _wholeRamp.Apply(false, true);
             }
@@ -183,7 +189,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Uncut; public float Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Uncut; public float Squeeze, Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -198,8 +204,10 @@ namespace SecondChance
             cam.orthographic = !pose.Perspective; cam.aspect = pose.Aspect; cam.backgroundColor = pose.Back;
             if (pose.Perspective) cam.fieldOfView = pose.Fov; else cam.orthographicSize = pose.Half;
             float depth = Vector3.Dot(pose.Player - t.position, t.forward);
-            _wholeMaterial.SetTextureOffset("_MainTex", _modelRampMaterial.GetTextureOffset("_MainTex"));
-            float bright = pose.Uncut ? 2f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // far overhead is dark rust: lifted to be seen
+            // Squeeze fits a tall stage into the colour range; the survivor's level stays teal.
+            _wholeMaterial.SetTextureScale("_MainTex", new Vector2(pose.Squeeze, 1f));
+            _wholeMaterial.SetTextureOffset("_MainTex", new Vector2(0.5f + pose.Squeeze * (_modelRampMaterial.GetTextureOffset("_MainTex").x - 0.5f), 0f));
+            float bright = pose.Uncut ? 1.5f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // far overhead is dark rust: lifted to be seen
             void Draw(RenderTexture target, bool clear, float near, float far, float cap)
             {
                 near = Mathf.Max(pose.Near, near); far = Mathf.Min(pose.Far, far); bool empty = far <= near;
@@ -207,7 +215,7 @@ namespace SecondChance
                 if (empty) far = near + 0.01f;
                 cam.targetTexture = target; cam.clearFlags = clear ? CameraClearFlags.SolidColor : CameraClearFlags.Depth;
                 cam.nearClipPlane = near; cam.farClipPlane = far;
-                _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - WholeAlphaDrop * cap / WholeCapRange);
+                _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - WholeAlphaDrop * cap * pose.Squeeze / WholeCapRange);
                 cam.Render();
                 if (_wholeMark) MarkDrawn(target);
             }
