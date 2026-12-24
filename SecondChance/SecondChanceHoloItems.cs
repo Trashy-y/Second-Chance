@@ -10,7 +10,15 @@ namespace SecondChance
     // of the stage's, not only those the minimap's radar has found.
     public sealed partial class SecondChancePlugin
     {
-        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Raise, Away; public bool OnTable; public Vector2 At; public Vector3 Foot; }
+        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Away; public bool OnTable; public Vector2 At, Want, Shift; public Vector3 Foot; public bool New = true; }
+        // Where a token may move, in token widths across and up.
+        private static readonly Vector2[] HoloPlaces = MakeHoloPlaces();
+        private static Vector2[] MakeHoloPlaces()
+        {
+            var all = new List<Vector2>(); for (int y = 0; y <= 14; y++) for (int x = -8; x <= 8; x++) all.Add(new Vector2(x * 0.65f, y * 0.65f));
+            all.Sort((a, b) => HoloPlaceCost(a).CompareTo(HoloPlaceCost(b))); return all.ToArray();
+        }
+        private static float HoloPlaceCost(Vector2 place) => Mathf.Abs(place.x) * 1.15f + place.y;
         private readonly List<HoloItem> _holoShownItems = new List<HoloItem>();
         private readonly Dictionary<int, HoloItem> _holoItems = new Dictionary<int, HoloItem>();
         private readonly HashSet<int> _holoItemsLive = new HashSet<int>(); private readonly List<int> _holoItemsGone = new List<int>();
@@ -54,7 +62,7 @@ namespace SecondChance
         private HoloItem MakeHoloItem(MonoBehaviour thing)
         {
             if (!_holoDiscSprite) { _holoDiscSprite = RoundSprite(0f, 0.92f); _holoRimSprite = RoundSprite(0.80f, 0.98f); _holoStemSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0f), Texture2D.whiteTexture.width); }
-            var item = new HoloItem { Target = thing.transform, Tint = HoloItemTint(thing), Big = thing is TeleporterInteraction ? 1.6f : 1f, Raise = -1f };
+            var item = new HoloItem { Target = thing.transform, Tint = HoloItemTint(thing), Big = thing is TeleporterInteraction ? 1.6f : 1f };
             item.Anchor = thing.transform.InverseTransformPoint(MinimapInteractables.Footprint(thing, out _));
             var root = new GameObject("Item " + thing.name).transform; root.SetParent(_wholePanel.transform, false); item.Root = root;
             SpriteRenderer Layer(string name, Sprite sprite, int order, float width)
@@ -86,36 +94,33 @@ namespace SecondChance
                 if (!show) continue;
                 item.Foot = foot; _holoShownItems.Add(item);
             }
-            // Tokens that would cover each other stand on taller stems, the
-            // farther one higher.
-            Quaternion toCard = Quaternion.Inverse(look); Vector3 rise = toCard * up, you = toCard * (_holoArrow.position - _holoCentre); float climb = Mathf.Max(0.2f, rise.y);
+            // Tokens that would cover each other fan out, the farther one moves.
+            Quaternion toCard = Quaternion.Inverse(look); Vector3 you = toCard * (_holoArrow.position - _holoCentre);
             foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoCentre); item.At = at; item.Away = at.z; }
             _holoShownItems.Sort((a, b) => a.Away.CompareTo(b.Away));
             for (int i = 0; i < _holoShownItems.Count; i++)
             {
-                var item = _holoShownItems[i]; float want = 0f;
-                for (int tries = 0; tries < 24; tries++)
+                // The nearest free place around its own, the last one if that is still free.
+                var item = _holoShownItems[i]; Vector2 own = item.At, best = item.Want; float least = float.MaxValue;
+                foreach (Vector2 place in HoloPlaces)
                 {
-                    bool free = true; { float room = token * (item.Big + 1.5f), dx = item.At.x - you.x, dy = item.At.y + want * climb - you.y; if (dx * dx + dy * dy < room * room) { free = false; want += Mathf.Max(token * 0.1f, (Mathf.Sqrt(room * room - dx * dx) - dy) / climb); } } // never over your arrow
-                    for (int k = 0; k < i && free; k++)
-                    {
-                        var other = _holoShownItems[k]; float room = token * (item.Big + other.Big) * 0.92f, dx = item.At.x - other.At.x, dy = item.At.y + want * climb - other.At.y;
-                        if (dx * dx + dy * dy >= room * room) continue;
-                        free = false; want += Mathf.Max(token * 0.1f, (Mathf.Sqrt(room * room - dx * dx) - dy) / climb);
-                    }
-                    if (free) break;
+                    float cost = HoloPlaceCost(place); if (cost - 0.6f >= least) break; if (place == item.Want) cost -= 0.6f; if (cost >= least) continue; // cheapest first
+                    Vector2 at = own + place * token; float mine = token * item.Big;
+                    bool free = ((Vector2)you - at).sqrMagnitude >= (mine + token * 1.5f) * (mine + token * 1.5f); // never over your arrow
+                    for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room; }
+                    if (free) { least = cost; best = place; }
                 }
-                want = Mathf.Min(want, token * 9f); item.At.y += want * climb;
-                item.Raise = item.Raise < 0f ? want / token : Mathf.Lerp(item.Raise, want / token, 1f - Mathf.Exp(-Time.deltaTime * 7f));
+                item.Want = best; item.At = own + best * token;
+                item.Shift = item.New ? best : Vector2.Lerp(item.Shift, best, 1f - Mathf.Exp(-Time.deltaTime * 7f)); item.New = false;
             }
             foreach (var item in _holoShownItems)
             {
-                Vector3 foot = item.Foot; float stand = stem + item.Raise * token;
-                item.Root.SetPositionAndRotation(foot + up * (stand + token * item.Big), look); item.Root.localScale = Vector3.one * token * item.Big;
+                Vector3 foot = item.Foot; float unit = token * item.Big;
+                item.Root.SetPositionAndRotation(foot + up * (stem + unit) + look * (Vector3)(item.Shift * token), look); item.Root.localScale = Vector3.one * unit;
                 // The stem runs from the token down to the ground, seen flat on.
-                Vector3 down = Quaternion.Inverse(look) * -up; down.z = 0f; var s = item.Stem.transform; float unit = token * item.Big;
-                s.localRotation = Quaternion.FromToRotation(Vector3.up, down.sqrMagnitude > 1e-6f ? down.normalized : Vector3.down); s.localPosition = Vector3.zero;
-                s.localScale = new Vector3(0.22f / item.Big, Mathf.Max(0.05f, (stand + unit) * Mathf.Sqrt(down.x * down.x + down.y * down.y) / unit), 1f);
+                Vector3 down = toCard * (foot - item.Root.position); down.z = 0f; var s = item.Stem.transform;
+                s.localRotation = Quaternion.FromToRotation(Vector3.up, down.sqrMagnitude > 1e-8f ? down.normalized : Vector3.down); s.localPosition = Vector3.zero;
+                s.localScale = new Vector3(0.18f / item.Big, Mathf.Max(0.05f, down.magnitude / unit), 1f);
                 float a = Mathf.Clamp01(light); Color tint = item.Tint; tint.a = a;
                 item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = item.Big > 1f ? new Color(1f, 1f, 1f, a) : tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a);
             }

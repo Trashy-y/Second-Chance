@@ -199,7 +199,10 @@ namespace SecondChance
             SetGlow(_holoPulseMaterial, 0.9f * (1f - pulse) * flicker);
             Vector3 side = Vector3.Cross(up, onMap - eye).normalized;
             _holoBeam.SetPositionAndRotation(onMap + up * 0.05f, Quaternion.LookRotation(Vector3.Cross(side, up), up)); _holoBeam.localScale = new Vector3(size * 0.012f, size * 0.34f, 1f) * grow;
-            _holoTexts.SetPositionAndRotation(_holoCentre, look); _holoTexts.localScale = Vector3.one * grow;
+            // The header moves down over the map rather than off the top of the screen.
+            Vector3 cardUp = look * Vector3.up; float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 1.5f).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 0.5f).y;
+            float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
+            _holoTexts.SetPositionAndRotation(_holoCentre + cardUp * size * (0.1f - drop), look); _holoTexts.localScale = Vector3.one * 0.9f * grow;
 
             PlaceHoloItems(_holoMap, look, up, size, grow, flicker);
 

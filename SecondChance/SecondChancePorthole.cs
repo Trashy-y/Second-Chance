@@ -56,7 +56,7 @@ namespace SecondChance
             cam.projectionMatrix = p; cam.cullingMatrix = p * cam.worldToCameraMatrix;
             // Sliced just under the line of sight past the nearest thing that hides
             // the survivor: a few metres up, lower when it stands close.
-            float over = Mathf.Clamp(_blockFront * 0.8f, 2.5f * MapElevation.VerticalScale, 8f * MapElevation.VerticalScale);
+            float over = Mathf.Clamp(_blockFront * 0.9f, 3.5f * MapElevation.VerticalScale, 8f * MapElevation.VerticalScale);
             Vector3 normal = cam.worldToCameraMatrix.MultiplyVector(Vector3.down).normalized, on = cam.worldToCameraMatrix.MultiplyPoint(_blockAt + Vector3.up * over);
             cam.projectionMatrix = cam.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, on)));
             cam.Render();
@@ -89,7 +89,8 @@ namespace SecondChance
                 }
             }
             if (Texture) { Band(0f, radius * 0.94f, Color.white, Color.white); return; }
-            var dark = new Color(0.01f, 0.05f, 0.08f, 0.88f); var line = new Color(0.45f, 0.95f, 1f, 0.9f);
+            // What is cut away stays dimly behind the window.
+            var dark = new Color(0.01f, 0.05f, 0.08f, 0.62f); var line = new Color(0.45f, 0.95f, 1f, 0.9f);
             Band(0f, radius * 0.95f, dark, dark); Band(radius * 0.93f, radius * 0.965f, line, line); Band(radius * 0.965f, radius, new Color(0.01f, 0.05f, 0.08f, 0.6f), new Color(0.01f, 0.05f, 0.08f, 0f));
         }
     }
