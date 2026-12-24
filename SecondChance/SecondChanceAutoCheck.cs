@@ -418,9 +418,9 @@ namespace SecondChance
                 }
                 case "fight":
                 {
-                    // fight <count>: that many attacking monsters kept alive, three killed a second with on-kill explosions (v0.7.283); 0 ends it.
+                    // fight <count>: that many attacking monsters kept alive, three killed a second; a second word adds on-kill explosions (v0.7.283); 0 ends it.
                     bool going = _fightSize > 0; _fightSize = (int)F(1); _fightKills = 0;
-                    if (_fightSize > 0 && !going) { GiveFightItems(); StartCoroutine(Fight()); }
+                    if (_fightSize > 0 && !going) { if (step.Length > 2) GiveFightItems(); StartCoroutine(Fight()); }
                     if (_fightSize == 0) { yield return null; foreach (var m in new List<TeamComponent>(TeamComponent.GetTeamMembers(TeamIndex.Monster))) if (m && m.body && m.body.healthComponent) m.body.healthComponent.Suicide(); }
                     break;
                 }
@@ -495,8 +495,6 @@ namespace SecondChance
                     break;
                 case "steps": yield return MeasureSteps(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
-                case "tune": // tune <label> [rounds]: no map; the game's own load, and what could lighten it
-                    yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 15, false, true); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
                     yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 20, step.Length > 3); break;
                 case "frames":
@@ -979,11 +977,12 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
-        private IEnumerator PairFrames(string label, int rounds, bool big, bool tune = false)
+        private static float Worst(List<float> all, float share) { if (all.Count == 0) return 0f; all.Sort(); return all[Mathf.Min(all.Count - 1, (int)(all.Count * share))]; }
+        private bool _mapTestHidden; // the auto-check's "no map" while the projector is out
+        private IEnumerator PairFrames(string label, int rounds, bool big)
         {
-            float shadowsWere = QualitySettings.shadowDistance; int cascadesWere = QualitySettings.shadowCascades; bool feetWere = HiddenFeet.On; if (tune) HiddenFeet.Hook();
-            var names = tune ? new[] { "as it is", "hidden feet", "shadows 120m", "shadows 120m x2", "no shadows" } : big ? new[] { "minimap only", "both, all at once", "both, in turns" } : new[] { "no map", "all at once", "in turns" }; int nm = names.Length, parts = MapCpuNames.Length;
-            var mean = new float[nm, rounds]; var slow = new int[nm]; var count = new int[nm]; var own = new long[nm]; var part = new long[nm, parts];
+            var names = big ? new[] { "no map", "minimap", "both maps" } : new[] { "no map", "all at once", "in turns" }; int nm = names.Length, parts = MapCpuNames.Length;
+            var mean = new float[nm, rounds]; var slow = new int[nm]; var late = new int[nm]; var every = new List<float>[nm]; for (int m = 0; m < nm; m++) every[m] = new List<float>(); var count = new int[nm]; var own = new long[nm]; var part = new long[nm, parts];
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate; bool enabled = _minimapEnabled.Value;
             if (big) { _holoForever = true; if (!WholeStageOpen) ToggleWholeStage(); yield return new WaitForSecondsRealtime(3f); }
             try
@@ -991,10 +990,9 @@ namespace SecondChance
                 for (int r = 0; r < rounds; r++)
                     for (int k = 0; k < nm; k++)
                     {
-                        int mode = (k + r) % nm; _mapTakeTurns = tune || mode == 2; bool on = !tune && (big || mode != 0);
-                        if (tune) { HiddenFeet.On = mode == 1; QualitySettings.shadowDistance = mode < 2 ? shadowsWere : mode == 4 ? 0f : 120f; QualitySettings.shadowCascades = mode == 3 ? 2 : cascadesWere; }
+                        int mode = (k + r) % nm; _mapTakeTurns = big || mode == 2; bool on = big || mode != 0;
                         if (_minimapEnabled.Value != on) { _minimapEnabled.Value = on; ApplyMinimapRuntimeState(on); }
-                        _holoTestHidden = big && mode == 0;
+                        _holoTestHidden = big && mode != 2; _mapTestHidden = big && mode == 0;
                         float begin = Time.realtimeSinceStartup, sum = 0f; int n = 0; bool counting = false;
                         while (Time.realtimeSinceStartup - begin < 1f)
                         {
@@ -1002,7 +1000,7 @@ namespace SecondChance
                             if (body && body.characterMotor) body.characterMotor.rootMotion += new Vector3(r % 2 == 0 ? 7f : -7f, 0, 0) * Time.deltaTime;
                             yield return null; if (Time.realtimeSinceStartup - begin < 0.35f) continue;
                             if (!counting) { counting = true; own[mode] -= _mapCpuLate + _mapCpuDraw; for (int q = 0; q < parts; q++) part[mode, q] -= _mapCpuPart[q]; continue; }
-                            float ms = Time.unscaledDeltaTime * 1000f; sum += ms; n++; if (ms > 33.3f) slow[mode]++;
+                            float ms = Time.unscaledDeltaTime * 1000f; sum += ms; n++; every[mode].Add(ms); if (ms > 16.9f) late[mode]++; if (ms > 33.3f) slow[mode]++;
                         }
                         if (counting) { own[mode] += _mapCpuLate + _mapCpuDraw; for (int q = 0; q < parts; q++) part[mode, q] += _mapCpuPart[q]; }
                         count[mode] += n; mean[mode, r] = n > 0 ? sum / n : 650f;
@@ -1010,17 +1008,15 @@ namespace SecondChance
             }
             finally
             {
-                HiddenFeet.On = feetWere; QualitySettings.shadowDistance = shadowsWere; QualitySettings.shadowCascades = cascadesWere;
-                _mapTakeTurns = true; _holoTestHidden = false; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
+                _mapTakeTurns = true; _holoTestHidden = _mapTestHidden = false; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
                 if (big) { _holoForever = false; if (WholeStageOpen) ToggleWholeStage(); }
             }
-            if (tune) AutoLog("tune " + label + ": screen " + Screen.width + "x" + Screen.height + ", feet solved " + HiddenFeet.Solved + " skipped " + HiddenFeet.Skipped);
             for (int m = 0; m < nm; m++)
             {
                 double all = 0, d = 0, dd = 0; for (int r = 0; r < rounds; r++) { all += mean[m, r]; double x = mean[m, r] - mean[0, r]; d += x; dd += x * x; }
                 d /= rounds; double error = Math.Sqrt(Math.Max(0, dd / rounds - d * d) / Math.Max(1, rounds - 1)); var text = new System.Text.StringBuilder(); double tick = 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, count[m]);
                 for (int q = 0; q < parts; q++) text.Append(", ").Append(MapCpuNames[q]).Append(' ').Append((part[m, q] * tick).ToString("F2"));
-                AutoLog("pairs " + label + " " + names[m] + ": mean " + (all / rounds).ToString("F1") + "ms, added " + d.ToString("F1") + " +- " + error.ToString("F1") + "ms, over 33ms " + (100f * slow[m] / Mathf.Max(1, count[m])).ToString("F0") + "% of " + count[m] + " | own " + (own[m] * tick).ToString("F2") + "ms" + text);
+                AutoLog("pairs " + label + " " + names[m] + ": mean " + (all / rounds).ToString("F1") + "ms, added " + d.ToString("F1") + " +- " + error.ToString("F1") + "ms, " + (1000.0 * rounds / all).ToString("F0") + " fps, 1 in 100 over " + Worst(every[m], 0.99f).ToString("F1") + "ms, worst " + Worst(every[m], 1f).ToString("F1") + "ms, under 60fps " + (100f * late[m] / Mathf.Max(1, count[m])).ToString("F1") + "%, over 33ms " + (100f * slow[m] / Mathf.Max(1, count[m])).ToString("F1") + "% of " + count[m] + " | own " + (own[m] * tick).ToString("F2") + "ms" + text);
             }
         }
         private static void GiveFightItems()

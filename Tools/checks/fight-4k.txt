@@ -1,19 +1,26 @@
-# A big fight at the user's own 4K, no map: where the time goes and what lightens it (v0.7.288).
-timeout 6
+# Forty monsters at the user's own 4K: no map, minimap, both maps, a second each in turn (v0.7.289).
+timeout 7
 window 3840 2160
 mute
 start
 god
 trystage golemplains
-minimap 0
 wait 8
-steps calm 5
 fight 40
-wait 10
-steps fight 8
-fightreport fight
-tune plains 14
-fightreport end
-screen fight
+wait 8
+pairs plains 20 big
+fightreport plains
+steps plains 5
+screen plains
+fight 0
+wait 2
+trystage rootjungle
+wait 14
+fight 40
+wait 8
+pairs grove 20 big
+fightreport grove
+steps grove 5
+screen grove
 fight 0
 quit
