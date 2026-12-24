@@ -530,7 +530,7 @@ namespace SecondChance
                 }
                 case "wholedump":
                     yield return new WaitForEndOfFrame();
-                    DumpWholeStage(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1]));
+                    DumpWholeStage(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1])); AutoLog(WholeFogReport());
                     break;
                 case "capture":
                     yield return new WaitForEndOfFrame();

@@ -31,6 +31,7 @@ namespace SecondChance
         internal bool WholeStageOpen;
         private float _wholeTestYaw = float.NaN; // auto-check only
         private GameObject _wholeRoot, _wholePanel;
+        private bool _wholeStageFog;
         private Camera _wholeCamera;
         private RenderTexture _wholeCut, _wholeFull;
         private bool _wholeCuts, _wholeWaitTold;
@@ -242,11 +243,18 @@ namespace SecondChance
                 _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - cap / WholeCapRange);
                 _wholeCamera.Render();
             }
+            // The stage's mist is meant for the stage itself: the cutting shader
+            // would draw it over the model as a grey sheet (v0.7.210).
+            bool fog = _wholeStageFog = RenderSettings.fog; RenderSettings.fog = false;
+            try
+            {
             Draw(_wholeFull, true, 0.05f, 200f, float.PositiveInfinity);
             const float seam = 0.02f;
             Draw(_wholeCut, true, depth - seam, 200f, WholeCapBehind);
             for (int i = WholeSlabs.Length - 1; i >= 0; i--)
                 Draw(_wholeCut, false, i == 0 ? 0.05f : depth - WholeSlabs[i - 1].Start * MinimapWorldScale - seam, depth - WholeSlabs[i].Start * MinimapWorldScale, WholeSlabs[i].Cap);
+            }
+            finally { RenderSettings.fog = fog; }
 
             Vector3 offset = player - middle; float unit = WholePanelHeight * 0.5f / _wholeCamera.orthographicSize;
             var at = new Vector2(Vector3.Dot(offset, t.right), Vector3.Dot(offset, t.up)) * unit;
@@ -261,10 +269,11 @@ namespace SecondChance
             {
                 if (!source) continue;
                 var old = RenderTexture.active; RenderTexture.active = source;
-                var shot = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false); shot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0); shot.Apply();
+                var shot = new Texture2D(source.width, source.height, TextureFormat.RGB24, false); shot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0); shot.Apply();
                 RenderTexture.active = old; System.IO.File.WriteAllBytes(path + "-" + name + ".png", shot.EncodeToPNG()); Destroy(shot);
             }
         }
+        internal string WholeFogReport() => "whole stage: stage fog " + (_wholeStageFog ? "on" : "off") + " " + RenderSettings.fogMode + " " + RenderSettings.fogColor + ", after drawing " + (RenderSettings.fog ? "on" : "off");
         internal string WholeStageReport() => _wholeModel == null ? "whole stage: not built" :
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
             "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");
