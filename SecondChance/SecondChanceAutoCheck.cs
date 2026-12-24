@@ -497,6 +497,17 @@ namespace SecondChance
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
+                case "parts": // parts <label>: the same picture with one layer left out at a time
+                    foreach (string part in new[] { "none", "fill", "lines", "pits", "ground", "glow", "glass", "deep", "skirt" })
+                    {
+                        _mapWithout = part;
+                        foreach (var page in _modelPages.Values) { ShowPage(page, true); if (part == "fill") page.Fill.enabled = false; if (part == "lines" && page.LineRenderer) page.LineRenderer.enabled = false; if (part == "pits" && page.PitRenderer) page.PitRenderer.enabled = false; if (part == "ground") page.Renderer.enabled = false; }
+                        _minimapSceneVersion++; yield return null; yield return null; yield return null; yield return new WaitForEndOfFrame();
+                        CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1] + "-" + part + ".png"));
+                    }
+                    _mapWithout = ""; foreach (var page in _modelPages.Values) ShowPage(page, true); _minimapSceneVersion++;
+                    AutoLog("parts " + step[1] + ": foot " + LocalBody().footPosition.ToString("F2") + ", pages " + string.Join(" ", System.Linq.Enumerable.Select(_modelPages, p => p.Key.Item1 + "," + p.Key.Item2 + ":" + p.Value.BuiltTop)));
+                    break;
                 case "uploads": // uploads <label>: longest step of loading a map piece since the last time asked
                     AutoLog("uploads " + step[1] + ": worst step in ms, " + UploadSteps + " " + string.Join("/", System.Linq.Enumerable.Select(_uploadWorst, w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices, longest look for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
                     Array.Clear(_uploadWorst, 0, 10); _uploadLargest = 0; _blockProbeWorst = 0; break;

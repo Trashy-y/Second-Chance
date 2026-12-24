@@ -1,0 +1,20 @@
+# Which layer of the minimap draws the thin line (v0.7.295)?
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 5
+screen spawn
+parts spawn
+tp -88.1 5.6 60.1
+wait 3
+parts a
+tp -84 5.6 63
+wait 2
+parts b
+trystage golemplains
+wait 5
+parts plains
+quit

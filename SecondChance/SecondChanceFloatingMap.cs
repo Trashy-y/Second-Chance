@@ -305,6 +305,7 @@ namespace SecondChance
             _rimGlow = RimMesh("SecondChanceRimGlow", eye, RimRings, new Color(0.35f, 1f, 1.1f, 0f));
             _rimCut = RimMesh("SecondChanceRimCut", eye, new[] { (1f, 0f) }, new Color(0f, 0f, 0f, 1f));
         }
+        internal string _mapWithout = ""; // the auto-check's "parts": layers left out of the picture
         private void DrawBlock(Camera cam)
         {
             if (!_rimCut) MakeRim(cam);
@@ -319,13 +320,13 @@ namespace SecondChance
             void Level(float y, float keep) { GL.Color(new Color(1f, 1f, 1f, keep)); float w = h * 5f; GL.Vertex(_blockAt + new Vector3(-w, y, -w)); GL.Vertex(_blockAt + new Vector3(-w, y, w)); GL.Vertex(_blockAt + new Vector3(w, y, w)); GL.Vertex(_blockAt + new Vector3(w, y, -w)); }
             if (HoloLook)
             {
-                if (main) { _rimGlowNear.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 0); _rimGlowFar.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 1); }
-                _blockGlass.SetPass(0); GL.Begin(GL.QUADS); foreach (float over in BlockGlassAt) Level(over * MapElevation.VerticalScale, GlassKeep); GL.End();
+                if (main && !_mapWithout.Contains("glow")) { _rimGlowNear.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 0); _rimGlowFar.SetPass(0); Graphics.DrawMeshNow(_rimGlow, place, 1); }
+                if (!_mapWithout.Contains("glass")) { _blockGlass.SetPass(0); GL.Begin(GL.QUADS); foreach (float over in BlockGlassAt) Level(over * MapElevation.VerticalScale, GlassKeep); GL.End(); }
             }
-            _blockDeepFade.SetPass(0); GL.Begin(GL.QUADS); for (int i = 0; i < 6; i++) Level(-h * Mathf.Lerp(BlockDeep * 0.5f, BlockDeep, i / 5f), i == 5 ? 0f : 0.72f); GL.End();
+            if (!_mapWithout.Contains("deep")) { _blockDeepFade.SetPass(0); GL.Begin(GL.QUADS); for (int i = 0; i < 6; i++) Level(-h * Mathf.Lerp(BlockDeep * 0.5f, BlockDeep, i / 5f), i == 5 ? 0f : 0.72f); GL.End(); }
             _rimKillNear.SetPass(0); var gone = _rimCutNear ? _rimCutNear : _rimCutNear = RimMesh("SecondChanceRimGone", (_minimapCamera.transform.position - _blockAt) / h - Vector3.up * (_minimapCamera.transform.position - _blockAt).y / h, new[] { (1f, 1f) }, new Color(1f, 1f, 1f, 0f));
             Graphics.DrawMeshNow(gone, place, 0);
-            if (main) DrawRimSkirt(h, metres);
+            if (main && !_mapWithout.Contains("skirt")) DrawRimSkirt(h, metres);
             GL.PopMatrix();
         }
         private Mesh _rimCutNear;
