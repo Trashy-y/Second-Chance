@@ -55,51 +55,41 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            // A little to the side, where the survivor does not hide the projector:
-            // of a few spots the most level one with the most room.
-            float full = _holoSize.Value, best = float.MaxValue, size = full; int world = LayerIndex.world.mask;
-            Vector3 chest = body.corePosition, straight = ahead;
-            foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f })
-                foreach (float nearer in new[] { 1f, 0.88f })
-                {
-                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 2.4f) * nearer;
-                    if (Physics.SphereCast(chest + Vector3.up, 0.4f, way, out var wall, reach + full, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
+            // A little to the side, where the survivor does not hide it: of many
+            // spots the one where the level table lies low and in plain sight.
+            float full = _holoSize.Value, best = float.MaxValue; Vector3 foot = body.footPosition, eye = foot + Vector3.up * 3f, straight = ahead;
+            foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f, 52f, -52f })
+                foreach (float share in new[] { 1f, 0.8f, 0.62f })
+                    foreach (float gap in new[] { 2.4f, 4.4f })
                     {
-                        // Near a wall the table is made to fit between it and the survivor.
-                        fit = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, full); reach = Mathf.Min(reach, fit + 2.2f);
+                        float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
+                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn - 17f) * 0.015f + (gap - 2.4f) * 0.25f;
+                        if (cost >= best) continue;
+                        best = cost; ahead = way; _holoWide = size; _holoLand = land; _holoCentre = new Vector3(land.x, height, land.z);
                     }
-                    Vector3 over = chest + way * reach + Vector3.up * 3f;
-                    Vector3 land = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y - 25f, over.z);
-                    float uphill = land.y - body.footPosition.y, cost = (uphill > 0f ? uphill * 3f : -uphill) + // from below a level table is seen edge-on
-                        (full - fit) * 1.5f + Mathf.Abs(turn - 17f) * 0.01f + (1f - nearer) * 2f;
-                    if (cost >= best) continue;
-                    best = cost; size = fit; ahead = way; _holoLand = land;
-                }
-            _holoWide = size;
-            if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
-            _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            LayHologram(size, body.footPosition.y);
+            _holoFrom = body.corePosition + ahead * 0.5f + Vector3.up * 0.4f; _holoHead = 0f;
             _holoSeed = UnityEngine.Random.value * 100f; _holoSqueeze = 0f;
-            BuildHologram(size);
+            BuildHologram(_holoWide);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
         }
-        // The beam stands straight off the ground, so the table lies along it:
-        // level on level ground, with the slope on a hill (v0.7.257). As low as
-        // the ground under it allows, to be looked down on.
-        private const float HoloSteepest = 25f; private Quaternion _holoLie = Quaternion.identity; private float _holoHead;
-        private void LayHologram(float size, float foot)
+        private float _holoHead;
+        // How bad a spot is for a level table: ground poking up through it, a
+        // top above eye level (seen edge-on), rock in the line of sight.
+        private static float TableSpot(Vector3 foot, Vector3 eye, Vector3 way, float size, float reach, out Vector3 land, out float height)
         {
-            const int around = 12; var at = new Vector3[around * 2]; Vector2 slope = Vector2.zero; float squares = 0f, middle = 0f;
-            for (int i = 0; i < at.Length; i++)
+            int world = LayerIndex.world.mask; Vector3 over = foot + way * reach; bool Ground(Vector3 at, out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, foot.y + 5f, at.z), Vector3.down, out hit, 13f, world, QueryTriggerInteraction.Ignore);
+            land = Ground(over, out var middle) ? middle.point : new Vector3(over.x, foot.y, over.z); // over a drop it hovers
+            float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.95f;
+            for (int i = 0; i < 12; i++)
             {
-                float a = i * 360f / around * Mathf.Deg2Rad, out_ = size * (i < around ? 1f : 0.55f); at[i] = new Vector3(Mathf.Cos(a) * out_, 0f, Mathf.Sin(a) * out_);
-                if (Physics.Raycast(_holoLand + at[i] + Vector3.up * 4f, Vector3.down, out var under, 8f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore)) at[i].y = under.point.y - _holoLand.y;
-                slope += new Vector2(at[i].x, at[i].z) * at[i].y; squares += out_ * out_ * 0.5f; middle += at[i].y / at.Length;
+                float a = i * 60f * Mathf.Deg2Rad, out_ = size * (i < 6 ? 1f : 0.55f);
+                if (Ground(over + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * out_, out var under)) height = Mathf.Max(height, under.point.y + 0.2f);
             }
-            slope /= squares; var up = new Vector3(-slope.x, 1f, -slope.y).normalized;
-            _holoLie = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, up), HoloSteepest); up = _holoLie * Vector3.up;
-            float height = 0.95f; foreach (var p in at) height = Mathf.Max(height, Mathf.Min(2.4f, Vector3.Dot(p, up) + 0.25f));
-            _holoCentre = _holoLand + up * height; _holoCentre.y = Mathf.Max(_holoCentre.y, foot + 0.3f); _holoHead = 0f;
+            height = Mathf.Min(height, foot.y + 4f);
+            float up = height - foot.y; cost += up > 1f ? (up - 1f) * 4f : up < -2f ? (-2f - up) * 0.8f : 0f; cost += Mathf.Max(0f, height - land.y - 2.5f); // a long beam looks lost
+            var centre = new Vector3(land.x, height + 0.3f, land.z); Vector3 side = Vector3.Cross(Vector3.up, way);
+            foreach (var part in new[] { Vector3.zero, side * 0.8f, -side * 0.8f, way * 0.8f, Vector3.up * 0.4f }) if (Physics.Linecast(eye, centre + part * size, world, QueryTriggerInteraction.Ignore)) cost += 2.5f;
+            return cost;
         }
         private void SetHolo(HoloState state) { _holoState = state; _holoTime = 0f; }
         private void PutOutHologram(float over)
@@ -162,7 +152,7 @@ namespace SecondChance
             if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
             float size = _holoWide;
-            Vector3 eye = cam.transform.position; Quaternion lean = _holoLie;
+            Vector3 eye = cam.transform.position; Quaternion lean = Quaternion.identity; // level like a table, the stage upright on it
             _holoTable.SetPositionAndRotation(_holoCentre, lean); _holoTable.localScale = Vector3.one * grow;
             _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
 
