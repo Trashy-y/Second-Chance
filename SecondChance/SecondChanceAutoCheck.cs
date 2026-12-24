@@ -425,7 +425,7 @@ namespace SecondChance
                     break;
                 }
                 case "fightreport":
-                    AutoLog("fight " + step[1] + ": alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count + ", kills " + _fightKills + ", projectiles " + InstanceTracker.GetInstancesList<RoR2.Projectile.ProjectileController>().Count + ", longest look for hiding ground " + _blockProbeWorst.ToString("F1") + "ms"); _blockProbeWorst = 0; break;
+                    AutoLog("fight " + step[1] + ": alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count + ", kills " + _fightKills + ", projectiles " + InstanceTracker.GetInstancesList<RoR2.Projectile.ProjectileController>().Count + ", spawned " + _fightSpawned + ", longest look for hiding ground " + _blockProbeWorst.ToString("F1") + "ms"); _blockProbeWorst = 0; break;
                 case "markercheck":
                 {
                     // Goes to every purchasable thing (chests, shrines, drones...)
@@ -493,6 +493,8 @@ namespace SecondChance
                     yield return MeasureFrames(step[1], 3, 4f);
                     _framesWhole = false;
                     break;
+                case "steps": yield return MeasureSteps(step[1], step.Length > 2 ? F(2) : 8f); break;
+                case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
                     yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 20, step.Length > 3); break;
                 case "frames":
@@ -972,7 +974,7 @@ namespace SecondChance
         // through the saved settings).
         private bool _framesWhole;
         private bool _framesFloat; // compare the floating model with the round map
-        private int _fightSize, _fightKills;
+        private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
         private IEnumerator PairFrames(string label, int rounds, bool big)
@@ -1029,7 +1031,7 @@ namespace SecondChance
                 var members = TeamComponent.GetTeamMembers(TeamIndex.Monster);
                 if (members.Count < _fightSize)
                 {
-                    var prefab = MasterCatalog.FindMasterPrefab(kinds[n % kinds.Length]); float a = n * 2.4f, r = 12f + n % 5 * 5f; n++;
+                    var prefab = MasterCatalog.FindMasterPrefab(kinds[n % kinds.Length]); float a = n * 2.4f, r = 12f + n % 5 * 5f; n++; _fightSpawned++;
                     if (prefab) new MasterSummon { masterPrefab = prefab, position = body.footPosition + new Vector3(Mathf.Cos(a) * r, 6f, Mathf.Sin(a) * r), rotation = Quaternion.identity, teamIndexOverride = TeamIndex.Monster, ignoreTeamMemberLimit = true }.Perform();
                 }
                 if (Time.time < nextKill || members.Count < _fightSize / 2) continue;

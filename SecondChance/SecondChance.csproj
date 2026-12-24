@@ -6,7 +6,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>SecondChance</AssemblyName>
     <RootNamespace>SecondChance</RootNamespace>
-    <Version>0.7.286</Version>
+    <Version>0.7.287</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Risk of Rain 2\Risk of Rain 2_Data\Managed</GameManagedDir>
@@ -22,6 +22,7 @@
     <Reference Include="$(GameManagedDir)\LegacyResourcesAPI.dll" Private="false" />
     <Reference Include="$(GameManagedDir)\com.unity.multiplayer-hlapi.Runtime.dll" Private="false" />
     <Reference Include="$(ModProfileDir)\BepInEx\core\BepInEx.dll" Private="false" />
+    <Reference Include="$(ModProfileDir)\BepInEx\core\0Harmony.dll" Private="false" />
     <Reference Include="$(ModProfileDir)\BepInEx\plugins\Brynzananas-Revive_API\ReviveAPI.dll" Private="false" />
   </ItemGroup>
   <Target Name="CheckLocalAssemblies" BeforeTargets="ResolveReferences">
