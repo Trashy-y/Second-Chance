@@ -154,6 +154,14 @@ namespace SecondChance
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
             float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f));
+            // So are those with something to find beyond their walkable ground.
+            RefreshHoloItems();
+            foreach (var item in _holoItems.Values)
+            {
+                if (!item.Target) continue;
+                Vector3 p = item.Target.position; float out_ = Mathf.Sqrt((p.x - area.X) * (p.x - area.X) + (p.z - area.Z) * (p.z - area.Z));
+                if (out_ < area.Radius * 3f) wide = Mathf.Max(wide, out_ / (1.15f * HoloTableToMap));
+            }
             wide = Mathf.Min(wide, area.Radius * 3f);
             float mapRadius = size / HoloTableToMap, perWorld = wide * MinimapWorldScale / mapRadius; // model units per metre
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
@@ -204,7 +212,9 @@ namespace SecondChance
             // The header moves down over the map rather than off the top of the screen.
             Vector3 cardUp = look * Vector3.up; float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 1.5f).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 0.5f).y;
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
-            _holoTexts.SetPositionAndRotation(_holoCentre + cardUp * size * (0.1f - drop), look); _holoTexts.localScale = Vector3.one * 0.9f * grow;
+            // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
+            const float nearer = 0.65f; Vector3 seen = cam.transform.position;
+            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, look); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, look, up, size, grow, flicker); Lap(5, ref lap);
 
