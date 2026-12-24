@@ -192,6 +192,11 @@ namespace SecondChance
 
         private void RenderWhole(WholePose pose, RenderTexture cut, RenderTexture full)
         {
+            if (!_wholeMark)
+            {
+                _wholeMark = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceMark", hideFlags = HideFlags.DontUnloadUnusedAsset };
+                _wholeMark.SetInt("_SrcBlend", (int)BlendMode.One); _wholeMark.SetInt("_DstBlend", (int)BlendMode.One); _wholeMark.SetInt("_Cull", (int)CullMode.Off); _wholeMark.SetInt("_ZWrite", 0); _wholeMark.SetInt("_ZTest", (int)CompareFunction.Greater);
+            }
             var cam = _wholeCamera; var t = cam.transform; t.SetPositionAndRotation(pose.Position, pose.Rotation);
             cam.orthographic = !pose.Perspective; cam.aspect = pose.Aspect; cam.backgroundColor = pose.Back;
             if (pose.Perspective) cam.fieldOfView = pose.Fov; else cam.orthographicSize = pose.Half;
@@ -206,6 +211,7 @@ namespace SecondChance
                 cam.nearClipPlane = near; cam.farClipPlane = far;
                 _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - WholeAlphaDrop * cap / WholeCapRange);
                 cam.Render();
+                if (_wholeMark && !(target == _miniCut)) MarkDrawn(target);
             }
             // The stage's mist is meant for the stage itself: the cutting shader
             // would draw it over the model as a grey sheet (v0.7.210).
@@ -229,7 +235,7 @@ namespace SecondChance
                 _wholeScanLines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "SecondChanceScan", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 _wholeScanLines.SetPixels(new[] { Color.white, new Color(1f, 1f, 1f, 0.3f), new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0.3f) }); _wholeScanLines.Apply(false, true);
                 _wholeScan = new Material(Shader.Find("Sprites/Default")) { name = "SecondChanceScan", hideFlags = HideFlags.DontUnloadUnusedAsset };
-                _wholeScan.SetVector("_Color", new Vector4(2.5f, 6f, 7f, 0.01f));
+                _wholeScan.SetVector("_Color", new Vector4(1f, 2.4f, 2.8f, 0.01f));
             }
             // Drawn by hand: the sprite shader ignores a texture's tiling.
             _wholeScan.mainTexture = _wholeScanLines; float lines = cut.height / 7f;
@@ -238,7 +244,16 @@ namespace SecondChance
             GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f); GL.TexCoord2(0f, lines); GL.Vertex3(0f, 1f, 0f); GL.TexCoord2(1f, lines); GL.Vertex3(1f, 1f, 0f); GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
             GL.End(); GL.PopMatrix(); RenderTexture.active = old;
         }
-        private Material _wholeScan; private Texture2D _wholeScanLines;
+        private Material _wholeScan, _wholeMark; private Texture2D _wholeScanLines;
+        // The cutting shader leaves alpha at 0 (measured, v0.7.212). A sheet just
+        // before the far end that only shows behind the model sets it to 1 there.
+        private void MarkDrawn(RenderTexture target)
+        {
+            var old = RenderTexture.active; RenderTexture.active = target; GL.PushMatrix(); GL.LoadOrtho(); _wholeMark.SetPass(0);
+            GL.Begin(GL.QUADS); GL.Color(new Color(0f, 0f, 0f, 1f)); const float z = -99.98f;
+            GL.Vertex3(0f, 0f, z); GL.Vertex3(0f, 1f, z); GL.Vertex3(1f, 1f, z); GL.Vertex3(1f, 0f, z);
+            GL.End(); GL.PopMatrix(); RenderTexture.active = old;
+        }
 
         // Auto-check: both pictures as the camera drew them, without the panel.
         private void DumpWholeStage(string path)
@@ -274,7 +289,7 @@ namespace SecondChance
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
             foreach (var t in new[] { _wholeCut, _wholeFull, _miniCut, _miniFull }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
-            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeScanLines, _holoSoft, _miniDome }) if (o) Destroy(o);
+            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft, _miniDome }) if (o) Destroy(o);
         }
     }
 }

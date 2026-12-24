@@ -43,7 +43,7 @@ namespace SecondChance
                     r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; r.SetSiblingIndex(order);
                     var image = go.GetComponent<MinimapSweepImage>(); image.texture = texture; image.color = tint; image.raycastTarget = false; return image;
                 }
-                _miniGhost = Layer("Ghost", _miniFull, new Color(0.55f, 0.95f, 1f, 0.13f), 0); _miniGlass = Layer("Glass", _miniDome, Color.white, 1);
+                _miniGhost = Layer("Ghost", _miniFull, new Color(0.75f, 0.95f, 1f, 0.24f), 0); _miniGlass = Layer("Glass", _miniDome, Color.white, 1);
             }
             if (_miniGhost && _miniGhost.gameObject.activeSelf != show) { _miniGhost.gameObject.SetActive(show); _miniGlass.gameObject.SetActive(show); }
         }

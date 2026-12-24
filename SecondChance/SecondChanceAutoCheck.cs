@@ -531,7 +531,7 @@ namespace SecondChance
                         var look = Quaternion.Euler(step.Length > 2 ? F(2) : 0f, F(1), 0f) * Vector3.forward; var rig = _cachedMinimapHud.cameraRigController; bool set = false;
                         for (var type = rig.cameraMode.GetType(); type != null && !set; type = type.BaseType)
                             foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
-                                if (field.GetValue(rig.cameraMode) is System.Collections.IDictionary all && all.Contains(rig)) { var data = all[rig]; data.GetType().GetMethod("SetPitchYawFromLookVector")?.Invoke(data, new object[] { look }); set = true; }
+                                if (field.GetValue(rig.cameraMode) is System.Collections.IDictionary all) foreach (var data in all.Values) { var turn = data?.GetType().GetMethod("SetPitchYawFromLookVector"); if (turn != null) { turn.Invoke(data, new object[] { look }); set = true; } }
                         if (!set) AutoLog("aim: no camera data");
                     }
                     catch (Exception e) { AutoLog("aim failed " + e.Message); }
