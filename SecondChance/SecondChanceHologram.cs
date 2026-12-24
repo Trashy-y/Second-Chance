@@ -58,16 +58,16 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            // A little to the side, where the survivor does not hide it: of many
+            // A little to the left, clear of the survivor and the minimap: of many
             // spots the one where the level table lies low and in plain sight.
             float full = _holoSize.Value, best = float.MaxValue; Vector3 foot = body.footPosition, eye = foot + Vector3.up * 3f, straight = ahead;
-            foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f, 52f, -52f })
+            foreach (float turn in new[] { -17f, 17f, -34f, 34f, 0f, -52f, 52f })
                 foreach (float share in new[] { 1f, 0.8f, 0.62f })
-                    foreach (float gap in new[] { 2.4f, 4.4f })
+                    foreach (float gap in new[] { 1.8f, 4f })
                     {
                         float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
-                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn - 17f) * 0.004f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + // far to the side it leaves the screen
-                            (gap - 2.4f) * 0.25f;
+                        float cost = TableSpot(foot, eye, way, size, size + gap, out var land, out float height) + (1f - share) * 7f + Mathf.Abs(turn + 17f) * 0.03f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + // far to the side it leaves the screen
+                            (gap - 1.8f) * 0.25f;
                         if (cost >= best) continue;
                         best = cost; ahead = way; _holoWide = size; _holoLand = land; _holoCentre = new Vector3(land.x, height, land.z);
                     }
@@ -85,14 +85,14 @@ namespace SecondChance
         {
             int world = LayerIndex.world.mask; Vector3 over = foot + way * reach; bool Ground(Vector3 at, out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, foot.y + 5f, at.z), Vector3.down, out hit, 13f, world, QueryTriggerInteraction.Ignore);
             land = Ground(over, out var middle) ? middle.point : new Vector3(over.x, foot.y, over.z); // over a drop it hovers
-            float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.15f;
+            float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.55f; // over the grass
             for (int i = 0; i < 12; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad, out_ = size * (i < 6 ? 1f : 0.55f);
-                if (Ground(over + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * out_, out var under)) height = Mathf.Max(height, under.point.y + 0.1f);
+                if (Ground(over + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * out_, out var under)) height = Mathf.Max(height, under.point.y + 0.35f);
             }
             height = Mathf.Min(height, foot.y + 4f);
-            float up = height - foot.y; cost += up > 0.6f ? (up - 0.6f) * 4f : up < -2f ? (-2f - up) * 0.8f : 0f; cost += Mathf.Max(0f, height - land.y - 0.5f); // level ground lies closest under it
+            float up = height - foot.y; cost += up > 0.9f ? (up - 0.9f) * 4f : up < -2f ? (-2f - up) * 0.8f : 0f; cost += Mathf.Max(0f, height - land.y - 0.8f); // level ground lies closest under it
             var centre = new Vector3(land.x, height + 0.4f, land.z); Vector3 side = Vector3.Cross(Vector3.up, way);
             foreach (var part in new[] { Vector3.zero, side * 0.8f, -side * 0.8f, way * 0.8f, Vector3.up * 0.4f }) if (Physics.Linecast(eye, centre + part * size, world, QueryTriggerInteraction.Ignore)) cost += 2.5f;
             return cost;
@@ -220,7 +220,7 @@ namespace SecondChance
             // Seen from low down the arrow stands up a little, or it is only a sliver.
             Vector3 toEye = Vector3.ProjectOnPlane(eye - onMap, up).normalized; float low = Mathf.Max(0f, 42f - Vector3.Angle(toEye, eye - onMap)) * Mathf.Deg2Rad;
             Quaternion raise = Quaternion.FromToRotation(up, up * Mathf.Cos(low) + toEye * Mathf.Sin(low));
-            _holoArrow.SetPositionAndRotation(onMap + up * (0.05f + size * 0.09f * Mathf.Sin(low)) + lift, raise * lean * facing); _holoArrow.localScale = Vector3.one * size * 0.085f * grow;
+            _holoArrow.SetPositionAndRotation(onMap + up * (0.05f + size * 0.09f * Mathf.Sin(low)) + lift, raise * lean * facing); _holoArrow.localScale = Vector3.one * size * 0.07f * grow;
             PlaceHoloRanges(onMap + up * 0.04f + lift, lean, cam.transform.rotation, toEye, mapRadius / wide, size, grow, flicker);
             float pulse = _holoTime / 1.6f % 1f; _holoPulse.SetPositionAndRotation(onMap + up * 0.04f + lift, lean); _holoPulse.localScale = Vector3.one * size * Mathf.Lerp(0.07f, 0.24f, pulse) * grow; _holoPulse.gameObject.SetActive(lit);
             SetGlow(_holoPulseMaterial, 0.9f * (1f - pulse) * flicker);
@@ -314,7 +314,7 @@ namespace SecondChance
             // The projector's beam, brightest at the lens.
             var cone = _holoConeMesh = new Mesh { name = "SecondChanceHoloCone" }; cone.MarkDynamic(); cone.SetVertices(_holoConeAt);
             var coneTint = new Color[12]; var coneUv = new Vector2[12]; var coneIndex = new List<int>();
-            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.07f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.006f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
+            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.022f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.002f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
             cone.colors = coneTint; cone.uv = coneUv; cone.SetTriangles(coneIndex, 0); _holoCone = Piece("Beam", cone, _holoGlow, -2);
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);

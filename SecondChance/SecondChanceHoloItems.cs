@@ -130,10 +130,10 @@ namespace SecondChance
                 {
                     float cost = HoloPlaceCost(place); if (cost - 0.6f >= least) break; if (place == item.Want) cost -= 0.6f; if (cost >= least) continue; // cheapest first
                     Vector2 at = own + place * token; float mine = token * item.Big;
-                    bool free = ((Vector2)you - at).sqrMagnitude >= (mine + token * 1.5f) * (mine + token * 1.5f); // never over your arrow
+                    float shy = mine + token * (item.Near ? 2.4f : 1.5f); bool free = ((Vector2)you - at).sqrMagnitude >= shy * shy; // never over your arrow
                     for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room;
                         // The written distance over a token needs its room too.
-                        if (free && other.Near && item.Near) free = Mathf.Abs(at.x - other.At.x) > token * 4.4f || Mathf.Abs(at.y - other.At.y) > token * 2.2f; if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
+                        if (free && other.Near && item.Near) free = Mathf.Abs(at.x - other.At.x) > token * 5.2f || Mathf.Abs(at.y - other.At.y) > token * 2.2f; if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
                     if (free) { least = cost; best = place; }
                 }
                 item.Want = best; item.At = own + best * token;
