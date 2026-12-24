@@ -1,0 +1,66 @@
+# Polish of both maps: wider minimap, round window, big map header, key and height lines (v0.7.241).
+timeout 6
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 3
+whole 1
+wait 1.5
+screen big-golemplains
+holoitems golemplains
+whole 0
+wait 1.5
+screen mini-golemplains
+expanded 1
+wait 2
+screen large-golemplains
+expanded 0
+trystage nest
+wait 3
+whole 1
+wait 1.5
+screen big-nest
+holoitems nest
+whole 0
+wait 1.5
+screen mini-nest
+expanded 1
+wait 2
+screen large-nest
+expanded 0
+trystage rootjungle
+wait 3
+whole 1
+wait 1.5
+screen big-rootjungle
+holoitems rootjungle
+whole 0
+wait 1.5
+screen mini-rootjungle
+expanded 1
+wait 2
+screen large-rootjungle
+expanded 0
+trystage skymeadow
+wait 3
+screen mini-skymeadow
+blockcheck skymeadow 4
+screen spot-skymeadow
+trystage frozenwall
+wait 3
+screen mini-frozenwall
+blockcheck frozenwall 4
+screen spot-frozenwall
+trystage dampcavesimple
+wait 3
+screen mini-dampcavesimple
+blockcheck dampcavesimple 4
+screen spot-dampcavesimple
+trystage meridian
+wait 3
+screen mini-meridian
+blockcheck meridian 4
+screen spot-meridian
+quit

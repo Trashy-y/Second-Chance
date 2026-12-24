@@ -12,14 +12,40 @@ namespace SecondChance
     // No Unity types here: the offline tests build it too.
     internal sealed class WholeStageModel
     {
-        public sealed class Chunk { public float[] Position, Normal, Edge; public int[] Index; }
+        public sealed class Chunk { public float[] Position, Normal, Edge, Line; public int[] Index; }
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public int SourceTriangles, SceneryTriangles, Triangles;
         // What the camera frames: the walkable ground when it is known.
-        public float CentreX, CentreY, CentreZ, Radius, HalfHeight;
+        public float CentreX, CentreY, CentreZ, Radius, HalfHeight, LineEvery;
 
         public const float Voxel = 8f, Column = 4f, Reach = 80f, Outline = 60f, Merge = 1f;
-        private const int ChunkTriangles = 30000;
+        private const int ChunkTriangles = 24000;
+
+        // Height lines (v0.7.241): where the surface crosses every full LineEvery
+        // metres. x, y, z, distance to walkable ground per point, two to a line,
+        // lifted off the surface.
+        public const float LineLift = 0.5f;
+        public static float[] HeightLines(float[] p, float[] n, float[] edge, int[] index, float every)
+        {
+            var lines = new List<float>(); var q = new float[4];
+            for (int t = 0; t + 2 < index.Length; t += 3)
+            {
+                float low = float.MaxValue, high = float.MinValue; for (int k = 0; k < 3; k++) { float y = p[index[t + k] * 3 + 1]; low = Math.Min(low, y); high = Math.Max(high, y); }
+                for (float at = (float)Math.Ceiling(low / every) * every; at < high; at += every)
+                {
+                    int found = 0, start = lines.Count;
+                    for (int k = 0; k < 3 && found < 2; k++)
+                    {
+                        int a = index[t + k], b = index[t + (k + 1) % 3]; float ya = p[a * 3 + 1], yb = p[b * 3 + 1]; if (ya < at == yb < at) continue;
+                        float f = (at - ya) / (yb - ya); found++;
+                        for (int c = 0; c < 3; c++) q[c] = p[a * 3 + c] + (p[b * 3 + c] - p[a * 3 + c]) * f + (n[a * 3 + c] + (n[b * 3 + c] - n[a * 3 + c]) * f) * LineLift;
+                        q[3] = edge[a] + (edge[b] - edge[a]) * f; lines.AddRange(q);
+                    }
+                    if (found < 2) lines.RemoveRange(start, lines.Count - start);
+                }
+            }
+            return lines.ToArray();
+        }
 
         // Columns within Reach of walkable ground, as a plain grid: heavy stages
         // ask it millions of times.
@@ -104,7 +130,11 @@ namespace SecondChance
             for (float merge = source > most * 3L ? Merge * 2.25f : Merge; ; merge *= 1.5f)
             {
                 var model = Merged(parts, nodes, near, reached, stop, merge, merge * 1.5f > 4f ? int.MaxValue : most);
-                if (model == null || model.Triangles <= most || merge * 1.5f > 4f) return model;
+                if (model == null || model.Triangles <= most || merge * 1.5f > 4f)
+                {
+                    if (model != null) { model.LineEvery = model.HalfHeight > 90f ? 20f : 10f; foreach (var c in model.Chunks) c.Line = HeightLines(c.Position, c.Normal, c.Edge, c.Index, model.LineEvery); }
+                    return model;
+                }
             }
         }
         private static WholeStageModel Merged(IReadOnlyList<(float[] V, float[] N)> parts, float[] nodes, NearGround near, HashSet<long> reached, Func<bool> stop, float merge, int most)

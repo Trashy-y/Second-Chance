@@ -179,6 +179,12 @@ static class Program
         bool front = false, back = false; foreach (var c in m.Chunks) for (int i = 2; i < c.Normal.Length; i += 3) { front |= c.Normal[i] > 0.9f; back |= c.Normal[i] < -0.9f; }
         Check(front && back, "whole stage: a thin wall keeps both sides");
         foreach (var c in m.Chunks) for (int i = 0; i < c.Index.Length; i++) if (c.Index[i] < 0 || c.Index[i] * 3 >= c.Position.Length) { Check(false, "whole stage: index in range"); return; }
+        {
+            var slope = WholeStageModel.HeightLines(new[] { 0f, 1, 0, 0, 1, 30, 30, 31, 0 }, new[] { 0f, 1, 0, 0, 1, 0, 0, 1, 0 }, new float[3], new[] { 0, 1, 2 }, 10);
+            bool level = slope.Length == 3 * 8; for (int i = 1; i < slope.Length; i += 4) level &= Math.Abs((slope[i] - WholeStageModel.LineLift) % 10) < 0.01f;
+            Check(level, "whole stage: a slope from 1m to 31m has lines at 10, 20 and 30m, " + slope.Length / 8);
+            bool any = false; foreach (var c in m.Chunks) any |= c.Line != null && c.Line.Length > 0; Check(any && m.LineEvery == 10, "whole stage: height lines are made with it");
+        }
         Check(WholeStageModel.FromTriangles(parts, null).SceneryTriangles == 0, "whole stage: without nodes everything stays");
         var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 4000);
         Check(small.Triangles <= 4000 && small.Triangles > 100 && small.MergedAt > 1f, "whole stage: heavy stages are merged down " + small.Triangles);

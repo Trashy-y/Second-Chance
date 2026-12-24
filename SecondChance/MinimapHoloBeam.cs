@@ -23,10 +23,10 @@ namespace SecondChance
             }
             // The beam: faint, brighter at the emitter and along its two sides.
             Vector2 a0 = foot + Vector2.left * w, b0 = foot + Vector2.right * w, a1 = r.center + left, b1 = r.center + right;
-            Quad(a0, Glow(0.36f), a1, Glow(0f), b1, Glow(0f), b0, Glow(0.36f));
+            Quad(a0, Glow(0.2f), a1, Glow(0f), b1, Glow(0f), b0, Glow(0.2f));
             float side = r.width * 0.006f;
-            Quad(a0, Glow(0.7f), a1, Glow(0f), a1 + Vector2.right * side, Glow(0f), a0 + Vector2.right * side, Glow(0f));
-            Quad(b0, Glow(0.7f), b1, Glow(0f), b1 + Vector2.left * side, Glow(0f), b0 + Vector2.left * side, Glow(0f));
+            Quad(a0, Glow(0.45f), a1, Glow(0f), a1 + Vector2.right * side, Glow(0f), a0 + Vector2.right * side, Glow(0f));
+            Quad(b0, Glow(0.45f), b1, Glow(0f), b1 + Vector2.left * side, Glow(0f), b0 + Vector2.left * side, Glow(0f));
             // The emitter: a flat bright lens with a soft glow around it.
             void Lens(float size, float middle)
             {
@@ -34,7 +34,7 @@ namespace SecondChance
                 for (int i = 0; i < 24; i++) { float t = i * Mathf.PI / 12f; mesh.AddVert(foot + new Vector2(Mathf.Cos(t) * size, Mathf.Sin(t) * size * 0.32f), Glow(0f) * color, Vector2.zero); }
                 for (int i = 0; i < 24; i++) mesh.AddTriangle(n, n + 1 + i, n + 1 + (i + 1) % 24);
             }
-            Lens(w * 2.4f, 0.55f); Lens(w * 1.1f, 1f);
+            Lens(w * 2f, 0.4f); Lens(w * 0.9f, 0.9f);
         }
     }
 }

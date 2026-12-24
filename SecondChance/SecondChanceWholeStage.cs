@@ -21,7 +21,7 @@ namespace SecondChance
     {
         private ConfigEntry<KeyCode> _wholeStageKey;
         private const float WholeCapRange = 40f, WholeAlphaDrop = 0.4f;
-        private const int WholeSize = 1024;
+        private const int WholeSize = 1024; private const float WholeShade = 0.74f; // ground a shade darker, so icons, lines and you stand out
         // Metres in front of the survivor where a slab starts, and its cap. A
         // cap never exceeds start * sin(pitch), so it cannot hide the survivor.
         private static readonly (float Start, float Cap)[] WholeSlabs = { (48f, 30f), (20f, 12f), (0f, 3f) };
@@ -106,7 +106,7 @@ namespace SecondChance
             // One piece per frame, so opening the view never stalls the game.
             var chunk = _wholeModel.Chunks[_wholeUploaded];
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            int n = chunk.Position.Length / 3; var vertices = new ModelVertex[n];
+            int n = chunk.Position.Length / 3, lines = chunk.Line != null ? chunk.Line.Length / 4 : 0; var vertices = new ModelVertex[n + lines];
             var middle = new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ);
             Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
             for (int i = 0; i < n; i++)
@@ -115,10 +115,16 @@ namespace SecondChance
                 vertices[i] = new ModelVertex { Position = p - middle, Normal = new Vector3(chunk.Normal[o], chunk.Normal[o + 1], chunk.Normal[o + 2]), UV = new Vector2(p.y / MapElevation.RampSpan, chunk.Edge[i]) };
                 min = Vector3.Min(min, p - middle); max = Vector3.Max(max, p - middle);
             }
+            var index = new int[chunk.Index.Length + lines]; Array.Copy(chunk.Index, index, chunk.Index.Length);
+            for (int i = 0; i < lines; i++)
+            {
+                int o = i * 4; vertices[n + i] = new ModelVertex { Position = new Vector3(chunk.Line[o], chunk.Line[o + 1], chunk.Line[o + 2]) - middle, Normal = Vector3.up, UV = new Vector2(chunk.Line[o + 1] / MapElevation.RampSpan, chunk.Line[o + 3]) };
+                index[chunk.Index.Length + i] = n + i;
+            }
             var mesh = new Mesh { name = "SecondChanceWholeStage" + _wholeUploaded };
-            mesh.SetVertexBufferParams(n, ModelVertexLayout); mesh.SetVertexBufferData(vertices, 0, 0, n, 0, RunFlags);
-            mesh.SetIndexBufferParams(chunk.Index.Length, IndexFormat.UInt32); mesh.SetIndexBufferData(chunk.Index, 0, 0, chunk.Index.Length, RunFlags);
-            mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, chunk.Index.Length), RunFlags);
+            mesh.SetVertexBufferParams(n + lines, ModelVertexLayout); mesh.SetVertexBufferData(vertices, 0, 0, n + lines, 0, RunFlags);
+            mesh.SetIndexBufferParams(index.Length, IndexFormat.UInt32); mesh.SetIndexBufferData(index, 0, 0, index.Length, RunFlags);
+            mesh.subMeshCount = 2; mesh.SetSubMesh(0, new SubMeshDescriptor(0, chunk.Index.Length), RunFlags); mesh.SetSubMesh(1, new SubMeshDescriptor(chunk.Index.Length, lines, MeshTopology.Lines), RunFlags);
             mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
             mesh.UploadMeshData(true);
             _wholeMeshes.Add(mesh);
@@ -126,7 +132,7 @@ namespace SecondChance
             go.transform.SetParent(_wholeRoot.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = _wholeMaterial; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
+            renderer.sharedMaterials = new[] { _wholeMaterial, _wholeLineMaterial }; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
             _wholeModel.Chunks[_wholeUploaded] = null; _wholeUploaded++;
             _wholeWorstMs = Math.Max(_wholeWorstMs, watch.Elapsed.TotalMilliseconds);
             if (WholeReady) { _wholeReadyMs = _wholeWatch.Elapsed.TotalMilliseconds; Logger.LogInfo("[MINIMAP] " + WholeStageReport()); }
@@ -138,6 +144,8 @@ namespace SecondChance
             var c = MapElevation.Ramp(y); float value = Mathf.Max(c.R, Mathf.Max(c.G, c.B)), lift = (0.5f + 0.5f * value) / value;
             return new Color(c.R * lift, c.G * lift, c.B * lift);
         }
+        // Height lines: the same cutting material, in the ground's colour made light.
+        private Material _wholeLineMaterial; private Texture2D _wholeLineRamp;
         private void MakeWholeMaterial()
         {
             if (!_wholeRamp)
@@ -146,14 +154,15 @@ namespace SecondChance
                 // stage ends in a smooth outline instead of torn triangles.
                 const int width = 1024, rows = 64;
                 _wholeRamp = new Texture2D(width, rows, TextureFormat.RGBA32, false) { name = "SecondChanceWholeRamp", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                var pixels = new Color[width * rows];
+                _wholeLineRamp = new Texture2D(width, rows, TextureFormat.RGBA32, false) { name = "SecondChanceWholeLineRamp", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var pixels = new Color[width * rows]; var light = new Color[width * rows];
                 for (int i = 0; i < width; i++)
                 {
                     float y = ((i + 0.5f) / width - 0.5f) * MapElevation.RampSpan; var c = HoloRamp(y);
                     float over = 1f - WholeAlphaDrop * Mathf.Clamp(y / WholeCapRange, 0f, 1.2f); // only the outline cuts the full picture
-                    for (int row = 0; row < rows; row++) pixels[row * width + i] = new Color(c.r, c.g, c.b, row < rows / 2 ? over : 0f);
+                    for (int row = 0; row < rows; row++) { float a = row < rows / 2 ? over : 0f; pixels[row * width + i] = new Color(c.r * WholeShade, c.g * WholeShade, c.b * WholeShade, a); var bright = Color.Lerp(c, Color.white, 0.45f); bright.a = a; light[row * width + i] = bright; }
                 }
-                _wholeRamp.SetPixels(pixels); _wholeRamp.Apply(false, true);
+                _wholeRamp.SetPixels(pixels); _wholeRamp.Apply(false, true); _wholeLineRamp.SetPixels(light); _wholeLineRamp.Apply(false, true);
             }
             if (!_wholeMaterial)
             {
@@ -170,6 +179,8 @@ namespace SecondChance
             }
             _wholeMaterial.color = Color.white; _wholeMaterial.SetTexture("_MainTex", _wholeRamp);
             _wholeMaterial.renderQueue = (int)RenderQueue.Geometry;
+            if (!_wholeLineMaterial) _wholeLineMaterial = new Material(_wholeMaterial) { name = "SecondChanceWholeLines", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            _wholeLineMaterial.SetTexture("_MainTex", _wholeLineRamp); _wholeLineMaterial.renderQueue = (int)RenderQueue.Geometry + 1;
         }
         private void MakeWholeCamera()
         {
@@ -210,6 +221,7 @@ namespace SecondChance
             _wholeMaterial.SetTextureScale("_MainTex", new Vector2(pose.Squeeze, 1f));
             _wholeMaterial.SetTextureOffset("_MainTex", new Vector2(0.5f + pose.Squeeze * (_modelRampMaterial.GetTextureOffset("_MainTex").x - 0.5f), 0f));
             float bright = pose.Uncut ? 1.5f : 1f; _wholeMaterial.SetVector("_Color", new Vector4(bright, bright, bright, 1f)); // far overhead is dark rust: lifted to be seen
+            _wholeLineMaterial.SetTextureScale("_MainTex", _wholeMaterial.GetTextureScale("_MainTex")); _wholeLineMaterial.SetTextureOffset("_MainTex", _wholeMaterial.GetTextureOffset("_MainTex")); _wholeLineMaterial.SetVector("_Color", _wholeMaterial.GetVector("_Color"));
             void Draw(RenderTexture target, bool clear, float near, float far, float cap)
             {
                 near = Mathf.Max(pose.Near, near); far = Mathf.Min(pose.Far, far); bool empty = far <= near;
@@ -218,6 +230,7 @@ namespace SecondChance
                 cam.targetTexture = target; cam.clearFlags = clear ? CameraClearFlags.SolidColor : CameraClearFlags.Depth;
                 cam.nearClipPlane = near; cam.farClipPlane = far;
                 _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - WholeAlphaDrop * cap * pose.Squeeze / WholeCapRange);
+                _wholeLineMaterial.SetFloat("_Cutoff", _wholeMaterial.GetFloat("_Cutoff"));
                 cam.Render();
                 if (_wholeMark) MarkDrawn(target);
             }
@@ -308,7 +321,7 @@ namespace SecondChance
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
             foreach (var t in new[] { _wholeCut, _wholeFull }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
-            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft }) if (o) Destroy(o);
+            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeLineRamp, _wholeLineMaterial, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft }) if (o) Destroy(o);
         }
     }
 }

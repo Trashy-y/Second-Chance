@@ -247,7 +247,7 @@ namespace SecondChance
         private ModelMap.View ModelView(float vertical)
         {
             var forward = _minimapCamera.transform.forward;
-            return new ModelMap.View { Half = _minimapCamera.orthographicSize / MinimapWorldScale * (_blockOn ? 1.5f : 1f), Sin = -forward.y, Cos = Mathf.Sqrt(Mathf.Max(0f, 1f - forward.y * forward.y)), Vertical = vertical / MinimapWorldScale };
+            return new ModelMap.View { Half = _blockOn ? BlockReach * 1.8f : _minimapCamera.orthographicSize / MinimapWorldScale, Sin = -forward.y, Cos = Mathf.Sqrt(Mathf.Max(0f, 1f - forward.y * forward.y)), Vertical = vertical / MinimapWorldScale };
         }
         private void UpdateModelMap(Vector3 foot, bool grounded = true)
         {

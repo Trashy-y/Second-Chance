@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.240";
+        public const string PluginVersion = "0.7.241";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -974,6 +974,7 @@ namespace SecondChance
                     // Test: redraw only every MapRedrawEvery frames while it moves.
                     if (redraw && MapRedrawEvery > 1 && Time.frameCount % MapRedrawEvery != 0) { redraw = false; _minimapRenderGate.Invalidate(); }
                     _minimapCamera.enabled = redraw;
+                    RenderPorthole(redraw);
                     if (!_minimapRouteFailed)
                     {
                         try { _minimapRouteWindow.Render(_minimapCamera, _minimapRawImage,
@@ -1764,7 +1765,7 @@ namespace SecondChance
         }
         private Vector2 MinimapPanelSize(bool expanded)
         {
-            float size=(expanded?MinimapExpandedSize:MinimapNormalSize)*(_blockOn?1.32f:1f);
+            float size=(expanded?MinimapExpandedSize:MinimapNormalSize)*(_blockOn?(expanded?1.32f:1.5f):1f);
             return new Vector2(size,size);
         }
 
@@ -1944,7 +1945,7 @@ namespace SecondChance
             _minimapTexture.filterMode = FilterMode.Bilinear;
             _minimapTexture.wrapMode = TextureWrapMode.Clamp;
             _minimapTexture.useMipMap = false;
-            _minimapTexture.antiAliasing = 2;
+            _minimapTexture.antiAliasing = 4;
             if (!_minimapTexture.Create())
             {
                 Logger.LogWarning("[MINIMAP] MSAA unavailable, retrying without it.");
@@ -4827,6 +4828,7 @@ namespace SecondChance
         {
             SaveMapCache(true);
             CancelMinimapBuild();
+            ClearPorthole();
             _minimapRouteWindow.Clear();
             _minimapSurfaceRenderer?.Clear();
             _minimapInteractables.Clear();

@@ -532,8 +532,15 @@ namespace SecondChance
                         var shot = new Texture2D(_minimapTexture.width, _minimapTexture.height, TextureFormat.RGBA32, false); shot.ReadPixels(new Rect(0, 0, shot.width, shot.height), 0, 0); shot.Apply(); RenderTexture.active = old;
                         int here = 0, all = 0, cx = (int)(v.x * shot.width), cy = (int)(v.y * shot.height); var px = shot.GetPixels32(); Destroy(shot);
                         for (int k = 0; k < px.Length; k++) if (px[k].a > 128) { all++; if (Mathf.Abs(k % _minimapTexture.width - cx) <= 4 && Mathf.Abs(k / _minimapTexture.width - cy) <= 4) here++; }
+                        if (PortholeOpen)
+                        {
+                            // Something hides that spot: the round window over it must show it.
+                            here = 0; RenderTexture.active = _portTexture; var hole = new Texture2D(256, 256, TextureFormat.RGBA32, false); hole.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); hole.Apply(); RenderTexture.active = old;
+                            for (int k = 0; k < 81; k++) if (hole.GetPixel(120 + k % 9 * 2, 120 + k / 9 * 2).a > 0.5f) here++;
+                            Destroy(hole);
+                        }
                         bool ok = here >= 40; if (!ok) bad++;
-                        AutoLog("blockcheck " + step[1] + " " + i + (ok ? " ok" : " MISSING") + " under " + here + "/81 all " + (100f * all / px.Length).ToString("F0") + "% foot " + _blockFoot.ToString("F1") + " ground " + BlockGround(_blockFoot.x, _blockFoot.z).ToString("F2") + " front " + (_blockFront / _blockHalf).ToString("F2") + " down " + (_blockDown / _blockHalf).ToString("F2") + " waiting " + _modelWanted.Count);
+                        AutoLog("blockcheck " + step[1] + " " + i + (ok ? " ok" : " MISSING") + (PortholeOpen ? " window" : "") + " under " + here + "/81 all " + (100f * all / px.Length).ToString("F0") + "% foot " + _blockFoot.ToString("F1") + " ground " + BlockGround(_blockFoot.x, _blockFoot.z).ToString("F2") + " front " + (_blockFront / _blockHalf).ToString("F2") + " down " + (_blockDown / _blockHalf).ToString("F2") + " waiting " + _modelWanted.Count);
                         if (!ok) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(_autoCheckOut, "missing-" + step[1] + "-" + i + ".png"));
                     }
                     AutoLog("blockcheck " + step[1] + ": spots " + n + " missing " + bad);
