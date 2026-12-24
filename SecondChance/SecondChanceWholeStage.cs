@@ -60,7 +60,7 @@ namespace SecondChance
         {
             if (_wholeSource != null && _wholeSource != _modelMap) ClearWholeStage();
             // Made ready as soon as the stage's model is there: the minimap shows it too.
-            if (_wholeSource == null && body && ModelMapActive && _modelRampMaterial) StartWholeStage();
+            if (_wholeSource == null && body && ModelMapActive && _modelRampMaterial && _layoutTask == null) StartWholeStage(); // once this visit's layout is settled
             if (_wholeTask != null || _wholeModel != null && !WholeReady) LoadWholeStage();
             if (_holoState == HoloState.Waiting && !WholeReady && !_wholeWaitTold)
             {

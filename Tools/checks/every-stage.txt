@@ -1,0 +1,243 @@
+# Final check of every stage: ground in the model, ground drawn under the survivor (v0.7.239).
+timeout 16
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 2.5
+groundcheck rootjungle
+blockcheck rootjungle 2
+screen rootjungle
+trystage blackbeach
+wait 2.5
+groundcheck blackbeach
+blockcheck blackbeach 2
+trystage ancientloft
+wait 2.5
+groundcheck ancientloft
+blockcheck ancientloft 2
+trystage artifactworld
+wait 2.5
+groundcheck artifactworld
+blockcheck artifactworld 2
+trystage artifactworld01
+wait 2.5
+groundcheck artifactworld01
+blockcheck artifactworld01 2
+trystage artifactworld02
+wait 2.5
+groundcheck artifactworld02
+blockcheck artifactworld02 2
+trystage artifactworld03
+wait 2.5
+groundcheck artifactworld03
+blockcheck artifactworld03 2
+trystage bazaar
+wait 2.5
+groundcheck bazaar
+blockcheck bazaar 2
+trystage blackbeach2
+wait 2.5
+groundcheck blackbeach2
+blockcheck blackbeach2 2
+trystage champrush
+wait 2.5
+groundcheck champrush
+blockcheck champrush 2
+trystage computationalexchange
+wait 2.5
+groundcheck computationalexchange
+blockcheck computationalexchange 2
+trystage conduitcanyon
+wait 2.5
+groundcheck conduitcanyon
+blockcheck conduitcanyon 2
+trystage dampcavesimple
+wait 2.5
+groundcheck dampcavesimple
+blockcheck dampcavesimple 2
+trystage foggyswamp
+wait 2.5
+groundcheck foggyswamp
+blockcheck foggyswamp 2
+trystage frozenwall
+wait 2.5
+groundcheck frozenwall
+blockcheck frozenwall 2
+screen frozenwall
+trystage fungal
+wait 2.5
+groundcheck fungal
+blockcheck fungal 2
+trystage goldshores
+wait 2.5
+groundcheck goldshores
+blockcheck goldshores 2
+trystage golemplains
+wait 2.5
+groundcheck golemplains
+blockcheck golemplains 2
+screen golemplains
+whole 1
+wait 1
+screen table-golemplains
+holoitems golemplains
+whole 0
+trystage golemplains2
+wait 2.5
+groundcheck golemplains2
+blockcheck golemplains2 2
+trystage goolake
+wait 2.5
+groundcheck goolake
+blockcheck goolake 2
+screen goolake
+trystage habitat
+wait 2.5
+groundcheck habitat
+blockcheck habitat 2
+trystage habitatfall
+wait 2.5
+groundcheck habitatfall
+blockcheck habitatfall 2
+trystage helminthroost
+wait 2.5
+groundcheck helminthroost
+blockcheck helminthroost 2
+trystage ironalluvium
+wait 2.5
+groundcheck ironalluvium
+blockcheck ironalluvium 2
+trystage ironalluvium2
+wait 2.5
+groundcheck ironalluvium2
+blockcheck ironalluvium2 2
+trystage itancientloft
+wait 2.5
+groundcheck itancientloft
+blockcheck itancientloft 2
+trystage itdampcave
+wait 2.5
+groundcheck itdampcave
+blockcheck itdampcave 2
+trystage itfrozenwall
+wait 2.5
+groundcheck itfrozenwall
+blockcheck itfrozenwall 2
+trystage itgolemplains
+wait 2.5
+groundcheck itgolemplains
+blockcheck itgolemplains 2
+trystage itgoolake
+wait 2.5
+groundcheck itgoolake
+blockcheck itgoolake 2
+trystage itmoon
+wait 2.5
+groundcheck itmoon
+blockcheck itmoon 2
+trystage itskymeadow
+wait 2.5
+groundcheck itskymeadow
+blockcheck itskymeadow 2
+trystage lakes
+wait 2.5
+groundcheck lakes
+blockcheck lakes 2
+trystage lakesnight
+wait 2.5
+groundcheck lakesnight
+blockcheck lakesnight 2
+trystage lemuriantemple
+wait 2.5
+groundcheck lemuriantemple
+blockcheck lemuriantemple 2
+trystage limbo
+wait 2.5
+groundcheck limbo
+blockcheck limbo 2
+trystage meridian
+wait 2.5
+groundcheck meridian
+blockcheck meridian 2
+trystage mire
+wait 2.5
+groundcheck mire
+blockcheck mire 2
+trystage moon2
+wait 2.5
+groundcheck moon2
+blockcheck moon2 2
+trystage mysteryspace
+wait 2.5
+groundcheck mysteryspace
+blockcheck mysteryspace 2
+trystage nest
+wait 2.5
+groundcheck nest
+blockcheck nest 2
+whole 1
+wait 1
+screen table-nest
+holoitems nest
+whole 0
+trystage repurposedcrater
+wait 2.5
+groundcheck repurposedcrater
+blockcheck repurposedcrater 2
+trystage sanctum
+wait 2.5
+groundcheck sanctum
+blockcheck sanctum 2
+trystage shipgraveyard
+wait 2.5
+groundcheck shipgraveyard
+blockcheck shipgraveyard 2
+trystage skymeadow
+wait 2.5
+groundcheck skymeadow
+blockcheck skymeadow 2
+screen skymeadow
+trystage snowyforest
+wait 2.5
+groundcheck snowyforest
+blockcheck snowyforest 2
+trystage solusweb
+wait 2.5
+groundcheck solusweb
+blockcheck solusweb 2
+trystage solutionalhaunt
+wait 2.5
+groundcheck solutionalhaunt
+blockcheck solutionalhaunt 2
+trystage sulfurpools
+wait 2.5
+groundcheck sulfurpools
+blockcheck sulfurpools 2
+trystage ultima
+wait 2.5
+groundcheck ultima
+blockcheck ultima 2
+trystage village
+wait 2.5
+groundcheck village
+blockcheck village 2
+trystage villagenight
+wait 2.5
+groundcheck villagenight
+blockcheck villagenight 2
+trystage voidraid
+wait 2.5
+groundcheck voidraid
+blockcheck voidraid 2
+trystage voidstage
+wait 2.5
+groundcheck voidstage
+blockcheck voidstage 2
+trystage wispgraveyard
+wait 2.5
+groundcheck wispgraveyard
+blockcheck wispgraveyard 2
+screen wispgraveyard
+quit
