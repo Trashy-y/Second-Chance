@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.291";
+        public const string PluginVersion = "0.7.292";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -1737,6 +1737,7 @@ namespace SecondChance
             _minimapPanelObject.GetComponent<MinimapRadarFrame>().raycastTarget=false;
             // A canvas of its own: the radar beam moves every frame, and each time
             // the game put its whole HUD together again (v0.7.291).
+            var hudCanvas = panelRect.GetComponentInParent<Canvas>(); if (hudCanvas) _minimapPanelObject.layer = hudCanvas.gameObject.layer; // or the HUD's camera passes it by
             _minimapPanelObject.AddComponent<Canvas>();
 
             GameObject rawObject = new GameObject(

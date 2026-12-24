@@ -495,6 +495,8 @@ namespace SecondChance
                     break;
                 case "steps": yield return MeasureSteps(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
+                case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
+                    yield return OnScreen(step[1]); break;
                 case "slowframes": // slowframes <label> [rounds]: which step makes the slow frames
                     yield return SlowFrames(step[1], step.Length > 2 ? (int)F(2) : 25); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
@@ -979,6 +981,19 @@ namespace SecondChance
         private int _fightSize, _fightKills, _fightSpawned;
         // Each round: every setting once for a second (the first 0.35s left out), in
         // turning order; the cost is the mean of the differences within a round.
+        private IEnumerator OnScreen(string label)
+        {
+            var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false); Color32[] with = null; float scale = Time.timeScale;
+            for (int k = 0; k < 2; k++)
+            {
+                _minimapPanelObject.SetActive(k == 0); Time.timeScale = 0f; yield return null; yield return new WaitForEndOfFrame();
+                texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); if (k == 0) with = texture.GetPixels32();
+            }
+            var without = texture.GetPixels32(); _minimapPanelObject.SetActive(true); Time.timeScale = scale; Destroy(texture);
+            int changed = 0, corner = 0, w = Screen.width, h = Screen.height;
+            for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) { var a = with[y * w + x]; var b = without[y * w + x]; if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 30) continue; changed++; if (x > w * 0.8f && y < h * 0.5f) corner++; }
+            float share = corner * 400f / (w * h); AutoLog("onscreen " + label + ": " + (share > 1f ? "ok" : "MISSING") + ", minimap changes " + share.ToString("F1") + "% of the screen in its corner, " + ((changed - corner) * 400f / (w * h)).ToString("F1") + "% elsewhere");
+        }
         private static float Worst(List<float> all, float share) { if (all.Count == 0) return 0f; all.Sort(); return all[Mathf.Min(all.Count - 1, (int)(all.Count * share))]; }
         private bool _mapTestHidden; // the auto-check's "no map" while the projector is out
         private IEnumerator PairFrames(string label, int rounds, bool big)

@@ -65,7 +65,7 @@ namespace SecondChance
         {
             public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
             public ModelVertex[] Vertices;
-            public List<Vector3> Lines, LinesBetween; public LineVertex[] LineVertices; public int LineCount;
+            public List<Vector3> Lines, LinesBetween; public LineVertex[] LineVertices; public int LineCount; public Bounds Pits;
         }
         private struct LineVertex { public Vector3 Position; public Color32 Tint; }
         // Pages are built several at a time (v0.7.198): one at a time took 4
@@ -456,6 +456,13 @@ namespace SecondChance
                     if (ModelMap.Backwards(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, face.x, face.y, face.z))
                         (job.Vertices[i + 1], job.Vertices[i + 2]) = (job.Vertices[i + 2], job.Vertices[i + 1]);
                 }
+                // Measured here: on the main thread it took up to 6 ms (v0.7.292).
+                if (pits * 3 < n)
+                {
+                    Vector3 low = job.Vertices[pits * 3].Position, high = low;
+                    for (int i = pits * 3 + 1; i < n; i++) { var p = job.Vertices[i].Position; if (p.x < low.x) low.x = p.x; else if (p.x > high.x) high.x = p.x; if (p.y < low.y) low.y = p.y; else if (p.y > high.y) high.y = p.y; if (p.z < low.z) low.z = p.z; else if (p.z > high.z) high.z = p.z; }
+                    job.Pits = new Bounds((low + high) * 0.5f, high - low);
+                }
                 // One list, every 20m bright, the 10m between fainter.
                 int bright = job.Lines.Count; job.LineCount = bright + job.LinesBetween.Count;
                 if (job.LineVertices.Length < job.LineCount) job.LineVertices = new LineVertex[Math.Max(job.LineCount, job.LineVertices.Length * 3 / 2)];
@@ -553,7 +560,7 @@ namespace SecondChance
                     page.PitRenderer = page.PitObject.AddComponent<MeshRenderer>();
                     page.PitRenderer.shadowCastingMode = ShadowCastingMode.Off; page.PitRenderer.receiveShadows = false;
                 }
-                Upload(page.PitMesh, job.Vertices, m, n - m, float.NaN, null);
+                Upload(page.PitMesh, job.Vertices, m, n - m, job.Pits);
             }
             else if (page.PitMesh) page.PitMesh.Clear();
             page.AppliedY = float.NaN;
@@ -562,7 +569,7 @@ namespace SecondChance
         }
         // Mesh users are notified: the crack-fill renderer shares the page
         // mesh, and left with stale buffers it crashed the game (v0.7.160).
-        private void Upload(Mesh mesh, ModelVertex[] vertices, int start, int count, float top, ModelMap.Page data)
+        private void Upload(Mesh mesh, ModelVertex[] vertices, int start, int count, Bounds around)
         {
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             mesh.Clear();
@@ -573,14 +580,7 @@ namespace SecondChance
             mesh.SetIndexBufferData(_modelIdentity, 0, 0, count, quiet);
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, count), quiet);
-            Vector3 min, max;
-            if (data != null) { min = new Vector3(data.MinX, Mathf.Min(data.MinY, top), data.MinZ); max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, top), data.MaxZ); }
-            else
-            {
-                min = max = vertices[start].Position;
-                for (int i = start + 1; i < start + count; i++) { min = Vector3.Min(min, vertices[i].Position); max = Vector3.Max(max, vertices[i].Position); }
-            }
-            mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
+            mesh.bounds = around;
         }
         private readonly List<SubMeshDescriptor> _modelSubMeshes = new List<SubMeshDescriptor>();
         private const MeshUpdateFlags RunFlags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;

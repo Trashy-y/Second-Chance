@@ -1,0 +1,26 @@
+# After the slow-frame work: forty monsters at 4K on both stages, frame by frame, then in thirds (v0.7.292).
+timeout 7
+window 3840 2160
+mute
+start
+god
+trystage golemplains
+wait 8
+onscreen plains
+screen plains
+fight 40
+wait 8
+pairs plains 18 big
+fight 0
+wait 1
+trystage rootjungle
+wait 14
+onscreen grove
+screen grove
+fight 40
+wait 8
+pairs grove 18 big
+slowframes grove 15
+fightreport grove
+fight 0
+quit

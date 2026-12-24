@@ -8,6 +8,7 @@ trystage rootjungle
 wait 2.5
 groundcheck rootjungle
 blockcheck rootjungle 2
+onscreen rootjungle
 screen rootjungle
 whole 1
 wait 1.5
@@ -17,6 +18,7 @@ trystage blackbeach
 wait 2.5
 groundcheck blackbeach
 blockcheck blackbeach 2
+onscreen blackbeach
 whole 1
 wait 1.5
 holoitems blackbeach
@@ -25,6 +27,7 @@ trystage ancientloft
 wait 2.5
 groundcheck ancientloft
 blockcheck ancientloft 2
+onscreen ancientloft
 whole 1
 wait 1.5
 holoitems ancientloft
@@ -33,6 +36,7 @@ trystage artifactworld
 wait 2.5
 groundcheck artifactworld
 blockcheck artifactworld 2
+onscreen artifactworld
 whole 1
 wait 1.5
 holoitems artifactworld
@@ -41,6 +45,7 @@ trystage artifactworld01
 wait 2.5
 groundcheck artifactworld01
 blockcheck artifactworld01 2
+onscreen artifactworld01
 whole 1
 wait 1.5
 holoitems artifactworld01
@@ -49,6 +54,7 @@ trystage artifactworld02
 wait 2.5
 groundcheck artifactworld02
 blockcheck artifactworld02 2
+onscreen artifactworld02
 whole 1
 wait 1.5
 holoitems artifactworld02
@@ -57,6 +63,7 @@ trystage artifactworld03
 wait 2.5
 groundcheck artifactworld03
 blockcheck artifactworld03 2
+onscreen artifactworld03
 whole 1
 wait 1.5
 holoitems artifactworld03
@@ -65,6 +72,7 @@ trystage bazaar
 wait 2.5
 groundcheck bazaar
 blockcheck bazaar 2
+onscreen bazaar
 whole 1
 wait 1.5
 holoitems bazaar
@@ -73,6 +81,7 @@ trystage blackbeach2
 wait 2.5
 groundcheck blackbeach2
 blockcheck blackbeach2 2
+onscreen blackbeach2
 whole 1
 wait 1.5
 holoitems blackbeach2
@@ -81,6 +90,7 @@ trystage champrush
 wait 2.5
 groundcheck champrush
 blockcheck champrush 2
+onscreen champrush
 whole 1
 wait 1.5
 holoitems champrush
@@ -89,6 +99,7 @@ trystage computationalexchange
 wait 2.5
 groundcheck computationalexchange
 blockcheck computationalexchange 2
+onscreen computationalexchange
 whole 1
 wait 1.5
 holoitems computationalexchange
@@ -97,6 +108,7 @@ trystage conduitcanyon
 wait 2.5
 groundcheck conduitcanyon
 blockcheck conduitcanyon 2
+onscreen conduitcanyon
 whole 1
 wait 1.5
 holoitems conduitcanyon
@@ -105,6 +117,7 @@ trystage dampcavesimple
 wait 2.5
 groundcheck dampcavesimple
 blockcheck dampcavesimple 2
+onscreen dampcavesimple
 whole 1
 wait 1.5
 holoitems dampcavesimple
@@ -113,6 +126,7 @@ trystage foggyswamp
 wait 2.5
 groundcheck foggyswamp
 blockcheck foggyswamp 2
+onscreen foggyswamp
 whole 1
 wait 1.5
 holoitems foggyswamp
@@ -121,6 +135,7 @@ trystage frozenwall
 wait 2.5
 groundcheck frozenwall
 blockcheck frozenwall 2
+onscreen frozenwall
 screen frozenwall
 whole 1
 wait 1.5
@@ -130,6 +145,7 @@ trystage fungal
 wait 2.5
 groundcheck fungal
 blockcheck fungal 2
+onscreen fungal
 whole 1
 wait 1.5
 holoitems fungal
@@ -138,6 +154,7 @@ trystage goldshores
 wait 2.5
 groundcheck goldshores
 blockcheck goldshores 2
+onscreen goldshores
 whole 1
 wait 1.5
 holoitems goldshores
@@ -146,6 +163,7 @@ trystage golemplains
 wait 2.5
 groundcheck golemplains
 blockcheck golemplains 2
+onscreen golemplains
 screen golemplains
 whole 1
 wait 1
@@ -156,6 +174,7 @@ trystage golemplains2
 wait 2.5
 groundcheck golemplains2
 blockcheck golemplains2 2
+onscreen golemplains2
 whole 1
 wait 1.5
 holoitems golemplains2
@@ -164,6 +183,7 @@ trystage goolake
 wait 2.5
 groundcheck goolake
 blockcheck goolake 2
+onscreen goolake
 screen goolake
 whole 1
 wait 1.5
@@ -173,6 +193,7 @@ trystage habitat
 wait 2.5
 groundcheck habitat
 blockcheck habitat 2
+onscreen habitat
 whole 1
 wait 1.5
 holoitems habitat
@@ -181,6 +202,7 @@ trystage habitatfall
 wait 2.5
 groundcheck habitatfall
 blockcheck habitatfall 2
+onscreen habitatfall
 whole 1
 wait 1.5
 holoitems habitatfall
@@ -189,6 +211,7 @@ trystage helminthroost
 wait 2.5
 groundcheck helminthroost
 blockcheck helminthroost 2
+onscreen helminthroost
 whole 1
 wait 1.5
 holoitems helminthroost
@@ -197,6 +220,7 @@ trystage ironalluvium
 wait 2.5
 groundcheck ironalluvium
 blockcheck ironalluvium 2
+onscreen ironalluvium
 whole 1
 wait 1.5
 holoitems ironalluvium
@@ -205,6 +229,7 @@ trystage ironalluvium2
 wait 2.5
 groundcheck ironalluvium2
 blockcheck ironalluvium2 2
+onscreen ironalluvium2
 whole 1
 wait 1.5
 holoitems ironalluvium2
@@ -213,6 +238,7 @@ trystage itancientloft
 wait 2.5
 groundcheck itancientloft
 blockcheck itancientloft 2
+onscreen itancientloft
 whole 1
 wait 1.5
 holoitems itancientloft
@@ -221,6 +247,7 @@ trystage itdampcave
 wait 2.5
 groundcheck itdampcave
 blockcheck itdampcave 2
+onscreen itdampcave
 whole 1
 wait 1.5
 holoitems itdampcave
@@ -229,6 +256,7 @@ trystage itfrozenwall
 wait 2.5
 groundcheck itfrozenwall
 blockcheck itfrozenwall 2
+onscreen itfrozenwall
 whole 1
 wait 1.5
 holoitems itfrozenwall
@@ -237,6 +265,7 @@ trystage itgolemplains
 wait 2.5
 groundcheck itgolemplains
 blockcheck itgolemplains 2
+onscreen itgolemplains
 whole 1
 wait 1.5
 holoitems itgolemplains
@@ -245,6 +274,7 @@ trystage itgoolake
 wait 2.5
 groundcheck itgoolake
 blockcheck itgoolake 2
+onscreen itgoolake
 whole 1
 wait 1.5
 holoitems itgoolake
@@ -253,6 +283,7 @@ trystage itmoon
 wait 2.5
 groundcheck itmoon
 blockcheck itmoon 2
+onscreen itmoon
 whole 1
 wait 1.5
 holoitems itmoon
@@ -261,6 +292,7 @@ trystage itskymeadow
 wait 2.5
 groundcheck itskymeadow
 blockcheck itskymeadow 2
+onscreen itskymeadow
 whole 1
 wait 1.5
 holoitems itskymeadow
@@ -269,6 +301,7 @@ trystage lakes
 wait 2.5
 groundcheck lakes
 blockcheck lakes 2
+onscreen lakes
 whole 1
 wait 1.5
 holoitems lakes
@@ -277,6 +310,7 @@ trystage lakesnight
 wait 2.5
 groundcheck lakesnight
 blockcheck lakesnight 2
+onscreen lakesnight
 whole 1
 wait 1.5
 holoitems lakesnight
@@ -285,6 +319,7 @@ trystage lemuriantemple
 wait 2.5
 groundcheck lemuriantemple
 blockcheck lemuriantemple 2
+onscreen lemuriantemple
 whole 1
 wait 1.5
 holoitems lemuriantemple
@@ -293,6 +328,7 @@ trystage limbo
 wait 2.5
 groundcheck limbo
 blockcheck limbo 2
+onscreen limbo
 whole 1
 wait 1.5
 holoitems limbo
@@ -301,6 +337,7 @@ trystage meridian
 wait 2.5
 groundcheck meridian
 blockcheck meridian 2
+onscreen meridian
 whole 1
 wait 1.5
 holoitems meridian
@@ -309,6 +346,7 @@ trystage mire
 wait 2.5
 groundcheck mire
 blockcheck mire 2
+onscreen mire
 whole 1
 wait 1.5
 holoitems mire
@@ -317,6 +355,7 @@ trystage moon2
 wait 2.5
 groundcheck moon2
 blockcheck moon2 2
+onscreen moon2
 whole 1
 wait 1.5
 holoitems moon2
@@ -325,6 +364,7 @@ trystage mysteryspace
 wait 2.5
 groundcheck mysteryspace
 blockcheck mysteryspace 2
+onscreen mysteryspace
 whole 1
 wait 1.5
 holoitems mysteryspace
@@ -333,6 +373,7 @@ trystage nest
 wait 2.5
 groundcheck nest
 blockcheck nest 2
+onscreen nest
 whole 1
 wait 1
 screen table-nest
@@ -342,6 +383,7 @@ trystage repurposedcrater
 wait 2.5
 groundcheck repurposedcrater
 blockcheck repurposedcrater 2
+onscreen repurposedcrater
 whole 1
 wait 1.5
 holoitems repurposedcrater
@@ -350,6 +392,7 @@ trystage sanctum
 wait 2.5
 groundcheck sanctum
 blockcheck sanctum 2
+onscreen sanctum
 whole 1
 wait 1.5
 holoitems sanctum
@@ -358,6 +401,7 @@ trystage shipgraveyard
 wait 2.5
 groundcheck shipgraveyard
 blockcheck shipgraveyard 2
+onscreen shipgraveyard
 whole 1
 wait 1.5
 holoitems shipgraveyard
@@ -366,6 +410,7 @@ trystage skymeadow
 wait 2.5
 groundcheck skymeadow
 blockcheck skymeadow 2
+onscreen skymeadow
 screen skymeadow
 whole 1
 wait 1.5
@@ -375,6 +420,7 @@ trystage snowyforest
 wait 2.5
 groundcheck snowyforest
 blockcheck snowyforest 2
+onscreen snowyforest
 whole 1
 wait 1.5
 holoitems snowyforest
@@ -383,6 +429,7 @@ trystage solusweb
 wait 2.5
 groundcheck solusweb
 blockcheck solusweb 2
+onscreen solusweb
 whole 1
 wait 1.5
 holoitems solusweb
@@ -391,6 +438,7 @@ trystage solutionalhaunt
 wait 2.5
 groundcheck solutionalhaunt
 blockcheck solutionalhaunt 2
+onscreen solutionalhaunt
 whole 1
 wait 1.5
 holoitems solutionalhaunt
@@ -399,6 +447,7 @@ trystage sulfurpools
 wait 2.5
 groundcheck sulfurpools
 blockcheck sulfurpools 2
+onscreen sulfurpools
 whole 1
 wait 1.5
 holoitems sulfurpools
@@ -407,6 +456,7 @@ trystage ultima
 wait 2.5
 groundcheck ultima
 blockcheck ultima 2
+onscreen ultima
 whole 1
 wait 1.5
 holoitems ultima
@@ -415,6 +465,7 @@ trystage village
 wait 2.5
 groundcheck village
 blockcheck village 2
+onscreen village
 whole 1
 wait 1.5
 holoitems village
@@ -423,6 +474,7 @@ trystage villagenight
 wait 2.5
 groundcheck villagenight
 blockcheck villagenight 2
+onscreen villagenight
 whole 1
 wait 1.5
 holoitems villagenight
@@ -431,6 +483,7 @@ trystage voidraid
 wait 2.5
 groundcheck voidraid
 blockcheck voidraid 2
+onscreen voidraid
 whole 1
 wait 1.5
 holoitems voidraid
@@ -439,6 +492,7 @@ trystage voidstage
 wait 2.5
 groundcheck voidstage
 blockcheck voidstage 2
+onscreen voidstage
 whole 1
 wait 1.5
 holoitems voidstage
@@ -447,6 +501,7 @@ trystage wispgraveyard
 wait 2.5
 groundcheck wispgraveyard
 blockcheck wispgraveyard 2
+onscreen wispgraveyard
 screen wispgraveyard
 whole 1
 wait 1.5
