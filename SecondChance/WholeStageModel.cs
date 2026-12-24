@@ -5,6 +5,18 @@ using System.Threading.Tasks;
 
 namespace SecondChance
 {
+    // A list outside the game's managed memory: big ones there meant collections,
+    // and those are stutters (v0.7.304).
+    internal sealed unsafe class Raw<T> : IDisposable where T : unmanaged
+    {
+        public T* At; public int Count; private int room;
+        public void Add(T value) { if (Count == room) Grow(Count + 1); At[Count++] = value; }
+        public T* Take(int n) { if (Count + n > room) Grow(Count + n); Count += n; return At + Count - n; } // not cleared
+        private void Grow(int need) { int size = Math.Max(need, Math.Max(256, room + room / 2)); At = (T*)System.Runtime.InteropServices.Marshal.ReAllocHGlobal((IntPtr)At, (IntPtr)((long)size * sizeof(T))); room = size; }
+        public T[] ToArray() { var a = new T[Count]; if (Count > 0) fixed (T* to = a) Buffer.MemoryCopy(At, to, (long)Count * sizeof(T), (long)Count * sizeof(T)); return a; }
+        public void Dispose() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); At = null; Count = room = 0; GC.SuppressFinalize(this); }
+        ~Raw() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); }
+    }
     // One light mesh of a whole stage for the X-ray view (v0.7.204). The map's
     // pages are far finer than a picture of the entire stage can show, so
     // corners are merged on a coarse grid. Scenery nobody can reach is left
@@ -27,7 +39,7 @@ namespace SecondChance
         public const float LineLift = 0.5f;
         public static float[] HeightLines(float[] p, float[] n, float[] edge, int[] index, float every)
         {
-            var lines = new List<float>(); var q = new float[4];
+            using var lines = new Raw<float>(); float* q = stackalloc float[4];
             for (int t = 0; t + 2 < index.Length; t += 3)
             {
                 // Not on cliffs, where they pile up into noise (v0.7.251).
@@ -42,9 +54,9 @@ namespace SecondChance
                         int a = index[t + k], b = index[t + (k + 1) % 3]; float ya = p[a * 3 + 1], yb = p[b * 3 + 1]; if (ya < at == yb < at) continue;
                         float f = (at - ya) / (yb - ya); found++;
                         for (int c = 0; c < 3; c++) q[c] = p[a * 3 + c] + (p[b * 3 + c] - p[a * 3 + c]) * f + (n[a * 3 + c] + (n[b * 3 + c] - n[a * 3 + c]) * f) * LineLift;
-                        q[3] = edge[a] + (edge[b] - edge[a]) * f; lines.AddRange(q);
+                        q[3] = edge[a] + (edge[b] - edge[a]) * f; float* to = lines.Take(4); for (int c = 0; c < 4; c++) to[c] = q[c];
                     }
-                    if (found < 2) lines.RemoveRange(start, lines.Count - start);
+                    if (found < 2) lines.Count = start;
                 }
             }
             return lines.ToArray();
@@ -95,23 +107,29 @@ namespace SecondChance
         private static (int, int, int) VoxelOf(float x, float y, float z) => ((int)Math.Floor(x / Voxel), (int)Math.Floor(y / Voxel), (int)Math.Floor(z / Voxel));
 
         // Whole numbers to numbers, much quicker than a Dictionary here (v0.7.304).
-        private sealed class LongMap
+        private sealed class LongMap : IDisposable
         {
-            private long[] keys = new long[1 << 12]; private int[] values = new int[1 << 12], stamp = new int[1 << 12]; private int mask = (1 << 12) - 1, count, now = 1;
+            private Raw<long> keys; private Raw<int> values, stamp; private int mask, count, now = 1;
+            public LongMap() { Make(1 << 12); }
+            private void Make(int n) { keys = new Raw<long>(); keys.Take(n); values = new Raw<int>(); values.Take(n); stamp = new Raw<int>(); int* s = stamp.Take(n); for (int i = 0; i < n; i++) s[i] = 0; mask = n - 1; }
             public void Clear() { count = 0; now++; }
-            private static int Slot(long k) { ulong h = (ulong)k * 0x9E3779B97F4A7C15UL; return (int)(h >> 32); }
+            public void Dispose() { keys.Dispose(); values.Dispose(); stamp.Dispose(); }
+            private static int Slot(long k) => (int)((ulong)k * 0x9E3779B97F4A7C15UL >> 32);
             // The value of this key; a new key gets value and says so.
             public int GetOrAdd(long key, int value, out bool added)
             {
-                int i = Slot(key) & mask;
-                while (stamp[i] == now) { if (keys[i] == key) { added = false; return values[i]; } i = i + 1 & mask; }
-                added = true; keys[i] = key; values[i] = value; stamp[i] = now; if (++count * 2 > mask) Grow();
+                int i = Slot(key) & mask; int* s = stamp.At; long* k = keys.At;
+                while (s[i] == now) { if (k[i] == key) { added = false; return values.At[i]; } i = i + 1 & mask; }
+                added = true; k[i] = key; values.At[i] = value; s[i] = now; if (++count * 2 > mask) Grow();
                 return value;
             }
+            public void AddAll(LongMap other) { for (int j = 0; j <= other.mask; j++) if (other.stamp.At[j] == other.now) GetOrAdd(other.keys.At[j], 0, out _); }
+            public bool Has(long key) { int i = Slot(key) & mask; while (stamp.At[i] == now) { if (keys.At[i] == key) return true; i = i + 1 & mask; } return false; }
             private void Grow()
             {
-                var k = keys; var v = values; var s = stamp; int n = k.Length * 2, was = now; keys = new long[n]; values = new int[n]; stamp = new int[n]; mask = n - 1; now = 1;
-                for (int j = 0; j < k.Length; j++) { if (s[j] != was) continue; int i = Slot(k[j]) & mask; while (stamp[i] == 1) i = i + 1 & mask; keys[i] = k[j]; values[i] = v[j]; stamp[i] = 1; }
+                var k = keys; var v = values; var s = stamp; int n = mask + 1, was = now; Make(n * 2); now = 1;
+                for (int j = 0; j < n; j++) { if (s.At[j] != was) continue; int i = Slot(k.At[j]) & mask; while (stamp.At[i] == 1) i = i + 1 & mask; keys.At[i] = k.At[j]; values.At[i] = v.At[j]; stamp.At[i] = 1; }
+                k.Dispose(); v.Dispose(); s.Dispose();
             }
         }
         public string Times = ""; // how long each step took, for the log
@@ -124,30 +142,27 @@ namespace SecondChance
             var keys = map.PageKeys().Where(k => ground == null || ground.Touches(k.Item1 * ModelMap.PageSize, k.Item2 * ModelMap.PageSize, ModelMap.PageSize))
                 // Neighbours end up in the same chunk, so a view of one place skips the rest.
                 .OrderBy(k => (int)Math.Floor(k.Item1 / 3f)).ThenBy(k => (int)Math.Floor(k.Item2 / 3f)).ThenBy(k => k.Item1).ThenBy(k => k.Item2).ToArray();
-            var parts = new Part[keys.Length]; var watch = System.Diagnostics.Stopwatch.StartNew(); var solid = new HashSet<long>();
+            var parts = new Part[keys.Length]; var watch = System.Diagnostics.Stopwatch.StartNew(); var solid = new LongMap(); Func<float, float, bool> keep = ground != null ? ground.Has : (Func<float, float, bool>)null;
             try
             {
                 workers = Math.Max(1, workers); int next = -1;
                 Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, w => Quietly(() =>
                 {
-                    var blocks = ground != null ? new HashSet<long>() : null;
-                    var own = map.Worker(); var page = new ModelMap.Page(); var v = new float[0]; var nr = new float[0];
+                    using var blocks = new LongMap(); using var page = new ModelMap.Plain();
+                    var own = map.Worker();
                     for (int i; (i = System.Threading.Interlocked.Increment(ref next)) < keys.Length;)
                     {
                         if (stop != null && stop()) return;
-                        own.BuildPage(keys[i].Item1, keys[i].Item2, -1L, page, true);
-                        int n = (page.TriangleCount - page.PitTriangles) * 9; // pits and caps only serve the small map
-                        if (v.Length < n) { v = new float[n * 3 / 2]; nr = new float[n * 3 / 2]; }
-                        page.Vertices.CopyTo(0, v, 0, n); page.Normals.CopyTo(0, nr, 0, n);
-                        parts[i] = new Part(v, nr, n, ground); if (blocks != null) MarkSolid(parts[i], blocks);
+                        own.BuildPlain(keys[i].Item1, keys[i].Item2, keep, page);
+                        parts[i] = new Part(page); if (ground != null) MarkSolid(parts[i], blocks);
                     }
-                    if (blocks != null) lock (solid) solid.UnionWith(blocks);
+                    lock (solid) solid.AddAll(blocks);
                 }));
                 if (stop != null && stop()) return null;
                 long made = watch.ElapsedMilliseconds; var model = FromTriangles(parts, nodes, stop, MaxTriangles, ground, solid, workers);
                 if (model != null) model.Times = "pages " + made + "ms, merging " + (watch.ElapsedMilliseconds - made) + "ms, " + workers + " workers"; return model;
             }
-            finally { foreach (var part in parts) part?.Free(); }
+            finally { solid.Dispose(); foreach (var part in parts) part?.Free(); }
         }
         // Background work gives way to the game's own threads (v0.7.281).
         public static void Quietly(Action work)
@@ -180,6 +195,12 @@ namespace SecondChance
                 memory = System.Runtime.InteropServices.Marshal.AllocHGlobal((IntPtr)(kept * 8L)); V = (float*)memory; N = V + kept;
                 System.Runtime.InteropServices.Marshal.Copy(v, 0, (IntPtr)V, kept); System.Runtime.InteropServices.Marshal.Copy(n, 0, (IntPtr)N, kept);
             }
+            public Part(ModelMap.Plain page)
+            {
+                Length = page.Triangles * 9; Skipped = page.Skipped; if (Length == 0) return;
+                memory = System.Runtime.InteropServices.Marshal.AllocHGlobal((IntPtr)(Length * 8L)); V = (float*)memory; N = V + Length;
+                Buffer.MemoryCopy(page.V.At, V, Length * 4L, Length * 4L); Buffer.MemoryCopy(page.N.At, N, Length * 4L, Length * 4L);
+            }
             public void Free() { if (memory != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); memory = IntPtr.Zero; V = N = null; }
         }
 
@@ -192,10 +213,10 @@ namespace SecondChance
         {
             var near = Walkable(nodes) ? new NearGround(nodes) : null;
             var parts = triangles.Where(p => p.V != null).Select(p => new Part((float[])p.V.Clone(), (float[])p.N.Clone(), p.V.Length, near)).ToArray();
-            var solid = new HashSet<long>(); if (near != null) foreach (var part in parts) MarkSolid(part, solid);
+            using var solid = new LongMap(); if (near != null) foreach (var part in parts) MarkSolid(part, solid);
             try { return FromTriangles(parts, nodes, stop, most, near, solid, 2); } finally { foreach (var part in parts) part.Free(); }
         }
-        private static WholeStageModel FromTriangles(Part[] parts, float[] nodes, Func<bool> stop, int most, NearGround near, HashSet<long> solid, int workers)
+        private static WholeStageModel FromTriangles(Part[] parts, float[] nodes, Func<bool> stop, int most, NearGround near, LongMap solid, int workers)
         {
             var reached = near != null ? Reached(solid, nodes) : null;
             // About a third of a stage's triangles survive the first merge.
@@ -239,22 +260,23 @@ namespace SecondChance
         {
             var model = new WholeStageModel();
             bool filter = near != null;
-            var corners = new LongMap(); var seen = new LongMap(); long lastBlock = -1; bool lastReached = false;
-            var pos = new List<float>(); var nor = new List<float>(); var idx = new List<int>();
+            using var corners = new LongMap(); using var seen = new LongMap(); long lastBlock = -1; bool lastReached = false;
+            using var pos = new Raw<float>(); using var nor = new Raw<float>(); using var idx = new Raw<int>();
             var id = new int[3];
             void Flush()
             {
                 if (idx.Count == 0) return;
+                float* m = nor.At;
                 for (int i = 0; i < nor.Count; i += 3)
                 {
-                    float l = (float)Math.Sqrt(nor[i] * nor[i] + nor[i + 1] * nor[i + 1] + nor[i + 2] * nor[i + 2]);
-                    if (l > 1e-6f) { nor[i] /= l; nor[i + 1] /= l; nor[i + 2] /= l; } else nor[i + 1] = 1f;
+                    float l = (float)Math.Sqrt(m[i] * m[i] + m[i + 1] * m[i + 1] + m[i + 2] * m[i + 2]);
+                    if (l > 1e-6f) { m[i] /= l; m[i + 1] /= l; m[i + 2] /= l; } else m[i + 1] = 1f;
                 }
                 flushed(idx.Count / 3);
                 var edge = new float[pos.Count / 3]; // 0.5 is where the outline runs
-                if (filter) for (int i = 0; i < edge.Length; i++) edge[i] = Math.Min(1f, 0.5f * near.Away(pos[i * 3], pos[i * 3 + 2]) / Outline);
+                if (filter) for (int i = 0; i < edge.Length; i++) edge[i] = Math.Min(1f, 0.5f * near.Away(pos.At[i * 3], pos.At[i * 3 + 2]) / Outline);
                 model.Chunks.Add(new Chunk { Edge = edge, Position = pos.ToArray(), Normal = nor.ToArray(), Index = idx.ToArray() });
-                corners.Clear(); seen.Clear(); pos.Clear(); nor.Clear(); idx.Clear();
+                corners.Clear(); seen.Clear(); pos.Count = nor.Count = idx.Count = 0;
             }
             float* cutV = stackalloc float[18]; float* cutN = stackalloc float[18];
             for (int p = from; p < to; p++)
@@ -293,7 +315,7 @@ namespace SecondChance
                         {
                             pos.Add(x); pos.Add(y); pos.Add(z); nor.Add(0f); nor.Add(0f); nor.Add(0f);
                         }
-                        nor[id[k] * 3] += n[o + k * 3]; nor[id[k] * 3 + 1] += n[o + k * 3 + 1]; nor[id[k] * 3 + 2] += n[o + k * 3 + 2];
+                        float* m = nor.At + id[k] * 3; m[0] += n[o + k * 3]; m[1] += n[o + k * 3 + 1]; m[2] += n[o + k * 3 + 2];
                     }
                     if (id[0] == id[1] || id[1] == id[2] || id[0] == id[2]) return; // smaller than the grid
                     int a = id[0], b = id[1], c = id[2];
@@ -324,10 +346,10 @@ namespace SecondChance
 
         // Every 8m block of the model that hangs together with walkable ground.
         private static long BlockAt(float x, float y, float z) { var q = VoxelOf(x, y, z); return Block(q.Item1, q.Item2, q.Item3); }
-        private static void MarkSolid(Part part, HashSet<long> solid)
+        private static void MarkSolid(Part part, LongMap solid)
         {
             long last = -1;
-            void Mark(float x, float y, float z) { long q = BlockAt(x, y, z); if (q != last) solid.Add(last = q); }
+            void Mark(float x, float y, float z) { long q = BlockAt(x, y, z); if (q != last) solid.GetOrAdd(last = q, 0, out _); }
             {
                 var v = part.V;
                 for (int o = 0; o + 8 < part.Length; o += 9)
@@ -346,13 +368,13 @@ namespace SecondChance
                 }
             }
         }
-        private static HashSet<long> Reached(HashSet<long> solid, float[] nodes)
+        private static HashSet<long> Reached(LongMap solid, float[] nodes)
         {
             var reached = new HashSet<long>(); var open = new Queue<(int, int, int)>();
             void Around((int, int, int) p)
             {
                 for (int x = p.Item1 - 1; x <= p.Item1 + 1; x++) for (int y = p.Item2 - 1; y <= p.Item2 + 1; y++) for (int z = p.Item3 - 1; z <= p.Item3 + 1; z++)
-                { long q = Block(x, y, z); if (solid.Contains(q) && reached.Add(q)) open.Enqueue((x, y, z)); }
+                { long q = Block(x, y, z); if (solid.Has(q) && reached.Add(q)) open.Enqueue((x, y, z)); }
             }
             for (int i = 0; i < nodes.Length; i += 3) Around(VoxelOf(nodes[i], nodes[i + 1], nodes[i + 2]));
             while (open.Count > 0) Around(open.Dequeue());

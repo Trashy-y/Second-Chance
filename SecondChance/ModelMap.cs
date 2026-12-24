@@ -731,9 +731,7 @@ namespace SecondChance
         // cell's outer corner (both side neighbours unknown) is cut along the
         // diagonal between its edge midpoints, so the edge of the fog of war
         // runs at 45 degrees instead of in 12m stairs.
-        // plain: only the ground itself, for the whole-stage map (v0.7.304). It is
-        // merged far coarser, so slabs, roofs, pits and caps were made for nothing.
-        public void BuildPage(int px, int pz, long known, Page page, bool plain = false)
+        public void BuildPage(int px, int pz, long known, Page page)
         {
             page.Clear();
             if (finished == null || !finished.TryGetValue((px, pz), out var list)) return;
@@ -761,7 +759,7 @@ namespace SecondChance
             // v0.7.162). The roof grid still uses them.
             foreach (int entry in list)
             {
-                if (facings[entry >= 0 ? entry : ~entry] == -1 && (plain || !FillPits)) continue;
+                if (facings[entry >= 0 ? entry : ~entry] == -1 && !FillPits) continue;
                 if (entry >= 0)
                 {
                     int o = entry * 9;
@@ -775,12 +773,6 @@ namespace SecondChance
                     page.PieceNormal.Add(scanNormals[entry]);
                 }
                 else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing, page.PieceNormal);
-            }
-            if (plain)
-            {
-                if (RemoveCoveredFloors) RemoveHiddenFloors(page);
-                for (int t = 0; t < page.PieceNormal.Count; t++) Append(page.Pieces, t * 9, page, UseScanNormals ? page.PieceNormal[t] : -1);
-                SmoothNormals(page); return;
             }
             TakePits(page);
             if (RemoveCoveredFloors) RemoveHiddenFloors(page);
@@ -856,6 +848,116 @@ namespace SecondChance
             SmoothNormals(page);
             // Pits face up, flat (they are drawn pressed onto one height).
             for (int i = (page.TriangleCount - page.PitTriangles) * 9; i < page.TriangleCount * 9; i += 3) { page.Normals[i] = 0; page.Normals[i + 1] = 1; page.Normals[i + 2] = 0; }
+        }
+        // One page for the whole-stage map (v0.7.304): only the ground itself. That
+        // map is merged far coarser, so slabs, roofs, pits and caps were made for
+        // nothing. All of it outside the game's managed memory.
+        public sealed unsafe class Plain : IDisposable
+        {
+            public readonly Raw<float> V = new Raw<float>(), N = new Raw<float>(); public int Triangles, Skipped;
+            internal readonly Raw<sbyte> Facing = new Raw<sbyte>(); internal readonly Raw<int> Scan = new Raw<int>(), Table = new Raw<int>(), Slot = new Raw<int>(), Next = new Raw<int>(), Entry = new Raw<int>(); internal readonly Raw<float> Sum = new Raw<float>(); internal readonly Raw<bool> Drop = new Raw<bool>();
+            internal readonly int[] Head = new int[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
+            internal readonly List<float> BigV = new List<float>(); internal readonly List<sbyte> BigFacing = new List<sbyte>(); internal readonly List<int> BigScan = new List<int>();
+            public void Dispose() { V.Dispose(); N.Dispose(); Facing.Dispose(); Scan.Dispose(); Table.Dispose(); Slot.Dispose(); Next.Dispose(); Entry.Dispose(); Sum.Dispose(); Drop.Dispose(); }
+        }
+        // keep: is this place near enough to be drawn at all?
+        public unsafe void BuildPlain(int px, int pz, Func<float, float, bool> keep, Plain page)
+        {
+            page.V.Count = page.N.Count = page.Facing.Count = page.Scan.Count = 0; page.Triangles = page.Skipped = 0;
+            if (finished == null || !finished.TryGetValue((px, pz), out var list)) return;
+            Array.Clear(cornerScratch, 0, cornerScratch.Length);
+            foreach (int entry in list)
+            {
+                int index = entry >= 0 ? entry : ~entry; if (facings[index] == -1) continue;
+                if (entry >= 0)
+                {
+                    int o = entry * 9; float mx = (tris[o] + tris[o + 3] + tris[o + 6]) / 3f, mz = (tris[o + 2] + tris[o + 5] + tris[o + 8]) / 3f;
+                    int bit = (CellOf(mz) - pz * PageCells) * PageCells + (CellOf(mx) - px * PageCells); if (bit < 0 || bit >= 16) continue;
+                    if (keep != null && !keep(mx, mz)) { page.Skipped++; continue; }
+                    float* to = page.V.Take(9); for (int k = 0; k < 9; k++) to[k] = tris[o + k];
+                    page.Facing.Add(facings[entry]); page.Scan.Add(scanNormals[entry]); continue;
+                }
+                page.BigV.Clear(); page.BigFacing.Clear(); page.BigScan.Clear();
+                ClipBig(index, px, pz, 0xffff, cornerScratch, page.BigV, page.BigFacing, page.BigScan);
+                for (int t = 0; t < page.BigFacing.Count; t++)
+                {
+                    var b = page.BigV; int o = t * 9; if (keep != null && !keep((b[o] + b[o + 3] + b[o + 6]) / 3f, (b[o + 2] + b[o + 5] + b[o + 8]) / 3f)) { page.Skipped++; continue; }
+                    float* to = page.V.Take(9); for (int k = 0; k < 9; k++) to[k] = b[o + k];
+                    page.Facing.Add(page.BigFacing[t]); page.Scan.Add(page.BigScan[t]);
+                }
+            }
+            if (RemoveCoveredFloors) RemoveHiddenFloors(page);
+            int n = page.Triangles = page.Facing.Count; if (n == 0) return;
+            // Each face's own normal, then corners shared as in SmoothNormals.
+            float* v = page.V.At, nr = page.N.Take(n * 9);
+            int corners = n * 3, size = 1024, used = 0; while (size < corners * 2) size *= 2;
+            page.Table.Count = page.Slot.Count = page.Sum.Count = 0; int* table = page.Table.Take(size), slot = page.Slot.Take(corners); float* sum = page.Sum.Take(corners * 3); for (int i = 0; i < size; i++) table[i] = 0;
+            for (int t = 0; t < n; t++)
+            {
+                float* p = v + t * 9; float ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], wx = p[6] - p[0], wy = p[7] - p[1], wz = p[8] - p[2];
+                float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, area = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                if (area > 0) { nx /= area; ny /= area; nz /= area; }
+                int scan = page.Scan.At[t]; if (UseScanNormals && scan >= 0) UnpackNormal(scan, out nx, out ny, out nz);
+                for (int k = 0; k < 3; k++)
+                {
+                    int c = t * 3 + k, id; float x = v[c * 3], y = v[c * 3 + 1], z = v[c * 3 + 2]; nr[c * 3] = nx; nr[c * 3 + 1] = ny; nr[c * 3 + 2] = nz;
+                    for (int i = PlaceHash(x, y, z) & size - 1; ; i = i + 1 & size - 1)
+                    {
+                        int first = table[i] - 1;
+                        if (first < 0) { table[i] = c + 1; id = used++; sum[id * 3] = sum[id * 3 + 1] = sum[id * 3 + 2] = 0; break; }
+                        if (v[first * 3] == x && v[first * 3 + 1] == y && v[first * 3 + 2] == z) { id = slot[first]; break; }
+                    }
+                    slot[c] = id; sum[id * 3] += nx * area; sum[id * 3 + 1] += ny * area; sum[id * 3 + 2] += nz * area;
+                }
+            }
+            for (int c = 0; c < corners; c++)
+            {
+                float* s = sum + slot[c] * 3, q = nr + c * 3; float l = (float)Math.Sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]); if (l <= 0) continue;
+                float sx = s[0] / l, sy = s[1] / l, sz = s[2] / l; if (sx * q[0] + sy * q[1] + sz * q[2] < 0.5f) continue;
+                q[0] = sx; q[1] = sy; q[2] = sz;
+            }
+        }
+        private static int PlaceHash(float x, float y, float z)
+        {
+            uint h = (uint)BitConverter.SingleToInt32Bits(x + 0f) * 0x9E3779B1u; h = (h ^ h >> 15 ^ (uint)BitConverter.SingleToInt32Bits(y + 0f)) * 0x85EBCA77u; h = (h ^ h >> 13 ^ (uint)BitConverter.SingleToInt32Bits(z + 0f)) * 0xC2B2AE3Du;
+            return (int)(h ^ h >> 16) & int.MaxValue;
+        }
+        // The same rule as RemoveHiddenFloors for a small-map page, below.
+        private static unsafe void RemoveHiddenFloors(Plain page)
+        {
+            float* p = page.V.At; int n = page.Facing.Count, side = (int)(PageCells * CellSize / HiddenCell); if (n < 2) return; sbyte* facing = page.Facing.At;
+            float x0 = float.MaxValue, z0 = float.MaxValue; for (int i = 0; i < n * 9; i += 3) { x0 = Math.Min(x0, p[i]); z0 = Math.Min(z0, p[i + 2]); }
+            var head = page.Head; for (int i = 0; i < head.Length; i++) head[i] = -1; page.Next.Count = page.Entry.Count = 0;
+            for (int t = 0; t < n; t++)
+            {
+                if (facing[t] <= 0) continue; float* q = p + t * 9;
+                int ax = Math.Max(0, (int)((Math.Min(q[0], Math.Min(q[3], q[6])) - x0) / HiddenCell)), bx = Math.Min(side - 1, (int)((Math.Max(q[0], Math.Max(q[3], q[6])) - x0) / HiddenCell));
+                int az = Math.Max(0, (int)((Math.Min(q[2], Math.Min(q[5], q[8])) - z0) / HiddenCell)), bz = Math.Min(side - 1, (int)((Math.Max(q[2], Math.Max(q[5], q[8])) - z0) / HiddenCell));
+                for (int z = az; z <= bz; z++) for (int x = ax; x <= bx; x++) { int at = z * side + x; page.Entry.Add(t); page.Next.Add(head[at]); head[at] = page.Entry.Count - 1; }
+            }
+            page.Drop.Count = 0; bool* drop = page.Drop.Take(n); int dropped = 0; int* next = page.Next.At, entry = page.Entry.At;
+            for (int t = 0; t < n; t++)
+            {
+                drop[t] = false; if (facing[t] <= 0) continue; float* q = p + t * 9;
+                float mx = (q[0] + q[3] + q[6]) / 3f, my = (q[1] + q[4] + q[7]) / 3f, mz = (q[2] + q[5] + q[8]) / 3f; bool hidden = true;
+                for (int k = -1; k <= 2 && hidden; k++)
+                {
+                    float x = mx, y = my, z = mz; if (k >= 0) { x = q[k * 3] * 0.98f + mx * 0.02f; y = q[k * 3 + 1] * 0.98f + my * 0.02f; z = q[k * 3 + 2] * 0.98f + mz * 0.02f; }
+                    int cx = (int)((x - x0) / HiddenCell), cz = (int)((z - z0) / HiddenCell); hidden = false; if (cx < 0 || cz < 0 || cx >= side || cz >= side) break;
+                    for (int e = head[cz * side + cx]; e >= 0 && !hidden; e = next[e])
+                    {
+                        if (entry[e] == t) continue; float* u = p + entry[e] * 9;
+                        float area = (u[3] - u[0]) * (u[8] - u[2]) - (u[5] - u[2]) * (u[6] - u[0]); if (Math.Abs(area) < 1e-6f) continue;
+                        float w0 = ((u[3] - x) * (u[8] - z) - (u[5] - z) * (u[6] - x)) / area, w1 = ((u[6] - x) * (u[2] - z) - (u[8] - z) * (u[0] - x)) / area, w2 = 1 - w0 - w1;
+                        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                        float gap = w0 * u[1] + w1 * u[4] + w2 * u[7] - y; hidden = gap >= HiddenFloorMin && gap <= HiddenFloorMax;
+                    }
+                }
+                if (hidden) { drop[t] = true; dropped++; }
+            }
+            if (dropped == 0) return; int w = 0; int* scan = page.Scan.At;
+            for (int t = 0; t < n; t++) { if (drop[t]) continue; if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; facing[w] = facing[t]; scan[w] = scan[t]; } w++; }
+            page.V.Count = w * 9; page.Facing.Count = page.Scan.Count = w;
         }
         // Ceilings are not drawn; those over a pit (IsPit at their middle)
         // move to the page's pit list, the rest are dropped.
@@ -1083,8 +1185,7 @@ namespace SecondChance
             for (int c = 0; c < corners; c++)
             {
                 float x = v[c * 3], y = v[c * 3 + 1], z = v[c * 3 + 2]; int id;
-                uint h = (uint)BitConverter.SingleToInt32Bits(x + 0f) * 0x9E3779B1u; h = (h ^ h >> 15 ^ (uint)BitConverter.SingleToInt32Bits(y + 0f)) * 0x85EBCA77u; h = (h ^ h >> 13 ^ (uint)BitConverter.SingleToInt32Bits(z + 0f)) * 0xC2B2AE3Du;
-                for (int i = (int)(h ^ h >> 16) & mask; ; i = i + 1 & mask)
+                for (int i = PlaceHash(x, y, z) & mask; ; i = i + 1 & mask)
                 {
                     int first = table[i] - 1;
                     if (first < 0) { table[i] = c + 1; id = used++; smoothSum[id * 3] = smoothSum[id * 3 + 1] = smoothSum[id * 3 + 2] = 0; break; }
