@@ -1,4 +1,4 @@
-# Does the big map land on the screen beside walls (v0.7.270)?
+# Does the big map land on the screen and in the open beside walls (v0.7.272)?
 timeout 5
 window 1920 1080
 mute
@@ -7,42 +7,48 @@ god
 trystage golemplains
 wait 3
 holofit golemplains
+tofit
+whole 1
+screen golemplains-wall
+whole 0
 tograss
 aim 0 18
 whole 1
-screen plains-wall
+screen plains-lean
 whole 0
 trystage blackbeach
 wait 3
 holofit blackbeach
+tofit
+whole 1
+screen blackbeach-wall
+whole 0
 trystage foggyswamp
 wait 3
 holofit foggyswamp
-tp -28.6 -149.6 -94.5
-wait 1.5
-aim 45 12
+tofit
 whole 1
-screen swamp-wall
+screen foggyswamp-wall
 whole 0
 trystage rootjungle
 wait 3
 holofit rootjungle
+tofit
+whole 1
+screen rootjungle-wall
+whole 0
 trystage frozenwall
 wait 3
 holofit frozenwall
-tp -174.7 17.6 -83.6
-wait 1.5
-aim 90 12
+tofit
 whole 1
-screen rally-wall
+screen frozenwall-wall
 whole 0
 trystage goolake
 wait 3
 holofit goolake
-tp 18.1 -104.7 -232.5
-wait 1.5
-aim 225 12
+tofit
 whole 1
-screen aqueduct-wall
+screen goolake-wall
 whole 0
 quit

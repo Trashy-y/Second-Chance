@@ -86,7 +86,24 @@ namespace SecondChance
                         cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top); if (cost >= best) continue;
                         best = cost; ahead = way; wide = size; land = under; height = top;
                     }
+            // Up against a wall there is no room ahead: it opens around the survivor's
+            // feet, or a little nearer to the camera, where the view is always clear.
+            if (_holoFitWeight > 0f && best > 5f)
+                foreach (float share in new[] { 0.8f, 0.62f, 0.48f, 0.36f })
+                    foreach (float back in new[] { 0f, 0.5f })
+                    {
+                        float size = full * share, cost = 3.5f + (1f - share) * 7f + _holoFitWeight * OffScreen(foot - straight * size * back, eye, straight, tan, size); if (cost >= best) continue;
+                        cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top); if (cost >= best) continue;
+                        best = cost; ahead = straight; wide = size; land = under; height = top;
+                    }
             return ahead;
+        }
+        // How many of its middle and six corners a wall hides, the middle counting twice.
+        private static int TableHidden(Vector3 eye, Vector3 centre, float size)
+        {
+            int world = LayerIndex.world.mask, n = Physics.Linecast(eye, centre, world, QueryTriggerInteraction.Ignore) ? 2 : 0;
+            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; if (Physics.Linecast(eye, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.85f, world, QueryTriggerInteraction.Ignore)) n++; }
+            return n;
         }
         // How far the table reaches past the sides of the screen, in half screens.
         private static float OffScreen(Vector3 centre, Vector3 eye, Vector3 straight, float tan, float size)
@@ -113,9 +130,7 @@ namespace SecondChance
             }
             height = Mathf.Min(height, foot.y + 4f);
             float up = height - foot.y; cost += up > 0.9f ? (up - 0.9f) * 4f : up < -2f ? (-2f - up) * 0.8f : 0f; cost += Mathf.Max(0f, height - land.y - 0.8f); // level ground lies closest under it
-            var centre = new Vector3(land.x, height + 0.4f, land.z); Vector3 side = Vector3.Cross(Vector3.up, way);
-            foreach (var part in new[] { Vector3.zero, side * 0.8f, -side * 0.8f, way * 0.8f, Vector3.up * 0.4f }) if (Physics.Linecast(eye, centre + part * size, world, QueryTriggerInteraction.Ignore)) cost += 2.5f;
-            return cost;
+            return cost + TableHidden(eye, new Vector3(land.x, height + 0.4f, land.z), size) * 1.8f;
         }
         private void SetHolo(HoloState state)
         {
