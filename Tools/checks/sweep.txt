@@ -6,7 +6,7 @@ start
 god
 trystage rootjungle
 wait 4
-tp 52 7 -200
+tp 41.7 6.8 -203.1
 wait 3
 sweepat 176
 screen grove-down
