@@ -12,7 +12,13 @@ namespace SecondChance
         public T* At; public int Count; private int room;
         public void Add(T value) { if (Count == room) Grow(Count + 1); At[Count++] = value; }
         public T* Take(int n) { if (Count + n > room) Grow(Count + n); Count += n; return At + Count - n; } // not cleared
-        private void Grow(int need) { int size = Math.Max(need, Math.Max(256, room + room / 2)); At = (T*)System.Runtime.InteropServices.Marshal.ReAllocHGlobal((IntPtr)At, (IntPtr)((long)size * sizeof(T))); room = size; }
+        // Not ReAllocHGlobal: the game's Mono calls growing nothing "out of memory" (v0.7.306).
+        private void Grow(int need)
+        {
+            int size = Math.Max(need, Math.Max(256, room + room / 2)); var to = (T*)System.Runtime.InteropServices.Marshal.AllocHGlobal((IntPtr)((long)size * sizeof(T)));
+            if (At != null) { Buffer.MemoryCopy(At, to, (long)size * sizeof(T), (long)Count * sizeof(T)); System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); }
+            At = to; room = size;
+        }
         public T[] ToArray() { var a = new T[Count]; if (Count > 0) fixed (T* to = a) Buffer.MemoryCopy(At, to, (long)Count * sizeof(T), (long)Count * sizeof(T)); return a; }
         public void Dispose() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); At = null; Count = room = 0; GC.SuppressFinalize(this); }
         ~Raw() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); }

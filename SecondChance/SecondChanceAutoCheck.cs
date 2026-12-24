@@ -679,7 +679,7 @@ namespace SecondChance
                         if (ms > 33.3f || gc > 0) lines.Add(at.ToString("F2") + "s " + ms.ToString("F0") + "ms" + (gc > 0 ? " GC" : "") + " heap " + now / 1048576 + "MB " + doing);
                     }
                     QualitySettings.vSyncCount = sync; Application.targetFrameRate = capped;
-                    AutoLog("arrive " + step[2] + ": worst " + worst.ToString("F0") + "ms, over 33ms " + over33 + ", over 50ms " + over50 + " of " + frames + ", in slow frames " + lost.ToString("F0") + "ms, collections " + gcAll + ", made " + made / 1048576 + "MB, peak heap " + peak / 1048576 + "MB, incremental " + UnityEngine.Scripting.GarbageCollector.isIncremental + " slice " + UnityEngine.Scripting.GarbageCollector.incrementalTimeSliceNanoseconds / 1000 + "us");
+                    AutoLog("big map after " + step[2] + ": " + (WholeReady ? "ready" : "NOT READY")); AutoLog("arrive " + step[2] + ": worst " + worst.ToString("F0") + "ms, over 33ms " + over33 + ", over 50ms " + over50 + " of " + frames + ", in slow frames " + lost.ToString("F0") + "ms, collections " + gcAll + ", made " + made / 1048576 + "MB, peak heap " + peak / 1048576 + "MB, incremental " + UnityEngine.Scripting.GarbageCollector.isIncremental + " slice " + UnityEngine.Scripting.GarbageCollector.incrementalTimeSliceNanoseconds / 1000 + "us");
                     for (int n = 0; n < lines.Count && n < 40; n++) AutoLog("   " + lines[n]);
                     break;
                 }
