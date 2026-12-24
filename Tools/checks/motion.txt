@@ -1,0 +1,81 @@
+# The maps in motion, and the throw from a real M press (v0.7.301).
+timeout 5
+window 1280 720
+mute
+start
+god
+trystage golemplains
+wait 7
+aim 180 8
+film golemplains-walk 7
+hold w 3
+wait 3.1
+hold w 3.5 250
+wait 3.6
+filmed
+aim 180 8
+film golemplains-throw 4.5
+wait 0.5
+press m
+wait 3.8
+filmed
+film golemplains-round 6
+hold wd 2.8 -200
+wait 3
+hold w 2.5 150
+wait 2.6
+filmed
+film golemplains-shut 3
+wait 0.4
+press m
+wait 2.5
+filmed
+film golemplains-run 5
+hold w 4
+wait 0.7
+press m
+wait 4.1
+filmed
+holowhere golemplains
+film golemplains-die 5
+holodie
+wait 5
+filmed
+trystage rootjungle
+wait 7
+aim 180 8
+film rootjungle-walk 7
+hold w 3
+wait 3.1
+hold w 3.5 250
+wait 3.6
+filmed
+aim 180 8
+film rootjungle-throw 4.5
+wait 0.5
+press m
+wait 3.8
+filmed
+film rootjungle-round 6
+hold wd 2.8 -200
+wait 3
+hold w 2.5 150
+wait 2.6
+filmed
+film rootjungle-shut 3
+wait 0.4
+press m
+wait 2.5
+filmed
+film rootjungle-run 5
+hold w 4
+wait 0.7
+press m
+wait 4.1
+filmed
+holowhere rootjungle
+film rootjungle-die 5
+holodie
+wait 5
+filmed
+quit

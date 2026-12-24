@@ -640,6 +640,14 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(0.8f);
                     break;
                 }
+                case "film": // film <name> <seconds>: goes on while the next steps run
+                    StartCoroutine(Film(step[1], F(2))); break;
+                case "filmed": while (_filming > 0) yield return null; break;
+                case "hold": // hold <keys> <seconds> [turn]: real keys and mouse, while the next steps run
+                    StartCoroutine(HoldKeys(step[1], F(2), step.Length > 3 ? F(3) : 0f)); break;
+                case "press": // press <key>: a real key press, then what the map did
+                    _holoForever = false; yield return HoldKeys(step[1], 0.08f, 0f); yield return null;
+                    AutoLog("pressed " + step[1] + ": map " + _holoState + ", focused " + Application.isFocused); break;
                 case "holowhere":
                     AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
                     break;
