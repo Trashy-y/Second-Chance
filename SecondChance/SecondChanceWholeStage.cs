@@ -189,7 +189,7 @@ namespace SecondChance
         // An eye on the model, and where the survivor stands in it.
         private struct WholePose
         {
-            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Uncut; public float Squeeze, Aspect, Fov, Half, Near, Far; public Color Back;
+            public Vector3 Position, Player; public Quaternion Rotation; public bool Perspective, Uncut, Ghost; public float Squeeze, Aspect, Fov, Half, Near, Far; public Color Back;
         }
         private Vector3 WholePoint(Vector3 world) => _wholeRoot.transform.position + Vector3.Scale(world - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ), _wholeRoot.transform.localScale);
 
@@ -225,7 +225,7 @@ namespace SecondChance
             float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; // nothing here casts any
             try
             {
-                Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
+                if (pose.Ghost) Draw(full, true, pose.Near, pose.Far, float.PositiveInfinity);
                 if (pose.Uncut) Draw(cut, true, pose.Near, pose.Far, float.PositiveInfinity);
                 else
                 {
@@ -251,6 +251,7 @@ namespace SecondChance
             GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f); GL.TexCoord2(0f, lines); GL.Vertex3(0f, 1f, 0f); GL.TexCoord2(1f, lines); GL.Vertex3(1f, 1f, 0f); GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
             GL.End(); GL.PopMatrix(); RenderTexture.active = old;
         }
+        private Light _holoRimLight;
         private Material _wholeScan, _wholeMark; private Texture2D _wholeScanLines;
         // The cutting shader leaves alpha at 0 (measured, v0.7.212). A sheet just
         // before the far end that only shows behind the model sets it to 1 there.
@@ -296,7 +297,7 @@ namespace SecondChance
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
             foreach (var t in new[] { _wholeCut, _wholeFull }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
-            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft, _miniDome }) if (o) Destroy(o);
+            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft }) if (o) Destroy(o);
         }
     }
 }

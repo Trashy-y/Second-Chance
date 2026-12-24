@@ -530,9 +530,6 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(0.4f);
                     break;
                 }
-                case "mini": // mini 0|1: the plain or the hologram minimap
-                    _miniHologram.Value = step[1] == "1";
-                    break;
                 case "holotimed":
                     // Throw one that runs out by itself, and log when it does.
                     _holoForever = false; ToggleWholeStage(); StartCoroutine(LogHologramLife());

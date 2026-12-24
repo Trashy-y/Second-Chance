@@ -19,7 +19,7 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 36f, HoloTableToMap = 1.2f, HoloCard = 1.32f;
+        private const float HoloLean = 31f, HoloTableToMap = 1.2f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
@@ -36,8 +36,6 @@ namespace SecondChance
 
         private void BindHologramConfig()
         {
-            _miniHologram = Config.Bind("Minimap", "HologramMinimap", true, "Show the minimap as a small hologram under a glass dome. Off: the plain map.");
-            _miniHologram.SettingChanged += (_, __) => _minimapSceneVersion++;
             _holoSeconds = Config.Bind("Minimap", "HologramSeconds", 25f, new ConfigDescription("How long the thrown whole-stage map stays before its light dies.", new AcceptableValueRange<float>(5f, 300f)));
             _holoSize = Config.Bind("Minimap", "HologramHalfWidth", 4f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
         }
@@ -57,21 +55,29 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            ahead = Quaternion.Euler(0f, 17f, 0f) * ahead; // a little to the right, where the survivor does not hide the projector
-            float size = _holoSize.Value, reach = size + 3.4f;
-            int world = LayerIndex.world.mask;
-            Vector3 chest = body.corePosition;
-            if (Physics.SphereCast(chest + Vector3.up, 0.4f, ahead, out var wall, reach + size, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
-            {
-                // Near a wall the table is made to fit between it and the survivor.
-                size = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, size); reach = Mathf.Min(reach, size + 2.2f);
-            }
+            // A little to the side, where the survivor does not hide the projector:
+            // of a few spots the most level one with the most room.
+            float full = _holoSize.Value, best = float.MaxValue, size = full; int world = LayerIndex.world.mask;
+            Vector3 chest = body.corePosition, straight = ahead;
+            foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f })
+                foreach (float nearer in new[] { 1f, 0.75f })
+                {
+                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 3.4f) * nearer;
+                    if (Physics.SphereCast(chest + Vector3.up, 0.4f, way, out var wall, reach + full, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
+                    {
+                        // Near a wall the table is made to fit between it and the survivor.
+                        fit = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, full); reach = Mathf.Min(reach, fit + 2.2f);
+                    }
+                    Vector3 over = chest + way * reach + Vector3.up * 3f;
+                    Vector3 land = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y - 25f, over.z);
+                    float cost = Mathf.Abs(land.y - body.footPosition.y) + (full - fit) * 1.5f + Mathf.Abs(turn - 17f) * 0.01f + (1f - nearer) * 2f;
+                    if (cost >= best) continue;
+                    best = cost; size = fit; ahead = way; _holoLand = land;
+                }
             _holoWide = size;
-            Vector3 over = chest + ahead * reach + Vector3.up * 3f;
-            _holoLand = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y, over.z);
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
             _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.1f + size * 0.6f);
+            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.6f + size * 0.5f);
             _holoSeed = UnityEngine.Random.value * 100f; _holoLean = HoloLean; _holoSqueeze = 0f;
             BuildHologram(size);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
@@ -147,7 +153,7 @@ namespace SecondChance
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
-            float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 1.5f, (body.footPosition.y - bottom) * 0.75f));
+            float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f));
             wide = Mathf.Min(wide, area.Radius * 3f);
             float mapRadius = size / HoloTableToMap, perWorld = wide * MinimapWorldScale / mapRadius; // model units per metre
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
@@ -165,7 +171,7 @@ namespace SecondChance
             var pose = new WholePose
             {
                 Position = anchor + back * (eye - _holoCentre) * perWorld / Mathf.Max(0.05f, grow),
-                Rotation = back * look, Perspective = true, Aspect = 1f, Squeeze = _holoSqueeze,
+                Rotation = back * look, Perspective = true, Ghost = Time.frameCount % 2 == 0 || _holoTime < 0.1f, Aspect = 1f, Squeeze = _holoSqueeze,
                 Fov = 2f * Mathf.Atan2(half, distance) * Mathf.Rad2Deg,
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
                 Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
@@ -268,7 +274,7 @@ namespace SecondChance
             // The projector's beam, brightest at the lens.
             var cone = _holoConeMesh = new Mesh { name = "SecondChanceHoloCone" }; cone.MarkDynamic(); cone.SetVertices(_holoConeAt);
             var coneTint = new Color[12]; var coneUv = new Vector2[12]; var coneIndex = new List<int>();
-            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.26f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.012f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
+            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.36f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.012f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
             cone.colors = coneTint; cone.uv = coneUv; cone.SetTriangles(coneIndex, 0); _holoCone = Piece("Beam", cone, _holoGlow, -2);
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);
@@ -337,7 +343,7 @@ namespace SecondChance
             var bar = new GameObject("Scale"); bar.transform.SetParent(_holoTexts, false); var mesh = scale.Build("SecondChanceHoloScale"); _holoOwned.Add(mesh);
             bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 3;
             var def = SceneCatalog.mostRecentSceneDef;
-            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.05f), size * 1.7f, TextAlignmentOptions.Center);
+            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.12f), size * 1.7f, TextAlignmentOptions.Center);
             Label("ABOVE", new Vector3(x + w * 2.5f, h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
             Label("YOU", new Vector3(x + w * 2.5f, 0f), size * 0.95f, TextAlignmentOptions.Left);
             Label("BELOW", new Vector3(x + w * 2.5f, -h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
