@@ -1,0 +1,34 @@
+# The floating minimap: looks, walking, icon positions, lag against the round map.
+timeout 6
+window 1920 1080
+mute
+start
+god
+trystage sulfurpools
+wait 5
+screen sulfurpools
+trystage frozenwall
+wait 5
+screen frozenwall
+trystage goolake
+wait 5
+screen goolake
+trystage golemplains
+wait 6
+screen golemplains
+walk 0 1 4
+screen gp-walk1
+walk 1 0 4
+screen gp-walk2
+expanded 1
+wait 2
+screen gp-large
+expanded 0
+wait 1
+floatframes golemplains
+markercheck golemplains 10
+trystage rootjungle
+wait 6
+screen rootjungle
+floatframes rootjungle
+quit

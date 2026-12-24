@@ -13,10 +13,10 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private BepInEx.Configuration.ConfigEntry<bool> _floatingMap;
-        private const float BlockPitch = 42f, BlockFov = 30f, BlockFill = 0.95f, BlockShare = 0.8f, BlockUp = 0.4f, BlockSpare = 24f;
+        private const float BlockPitch = 50f, BlockFov = 30f, BlockFill = 0.95f, BlockShare = 0.8f, BlockUp = 0.4f, BlockSpare = 24f;
         private const int BlockSteps = 72;
         private bool _blockOn, _blockHooked;
-        private float _blockHalf, _blockDown, _blockWantDown, _blockNextProbe;
+        private float _blockHalf, _blockFront, _blockWantFront, _blockDown, _blockWantDown, _blockNextProbe;
         private Vector3 _blockAt, _blockFoot; // the survivor, on the model and in the stage
         private readonly float[] _blockTop = new float[BlockSteps + 1];
         private Material _blockClear, _blockFace, _blockMark;
@@ -45,7 +45,7 @@ namespace SecondChance
             bool on = FloatingWanted;
             if (on != _blockOn)
             {
-                _blockOn = on; _blockWantDown = _blockDown = 0f; _blockNextProbe = 0f; _modelNextScan = 0f; _minimapSceneVersion++;
+                _blockOn = on; _blockWantDown = _blockDown = _blockFront = _blockWantFront = 0f; _blockNextProbe = 0f; _modelNextScan = 0f; _minimapSceneVersion++;
                 _minimapCamera.ResetProjectionMatrix(); _minimapCamera.ResetCullingMatrix();
                 _minimapCamera.orthographic = !on; _minimapCamera.backgroundColor = on ? Color.clear : new Color(0.045f, 0.05f, 0.055f, 0.92f);
                 if (!on) UpdateMinimapCameraView();
@@ -70,10 +70,23 @@ namespace SecondChance
                 for (int i = 0; i < 49; i++) low = Mathf.Min(low, BlockGround(_blockFoot.x + (i % 7 / 3f - 1f) * metres * 0.98f, _blockFoot.z + (i / 7 / 3f - 1f) * metres * 0.98f));
                 float want = Mathf.Clamp(-low + half * 0.12f, half * 0.3f, half * 1.1f);
                 if (Mathf.Abs(want - _blockWantDown) > half * 0.06f) _blockWantDown = want;
+                // High ground in front would hide the survivor: the front face
+                // is cut that much nearer, never closer than a few metres.
+                float near = half, slope = Mathf.Tan(BlockPitch * Mathf.Deg2Rad);
+                for (int i = 0; i < 28 && near == half; i++)
+                {
+                    float d = half * (0.06f + 0.94f * i / 27f);
+                    for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * metres * 0.07f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
+                }
+                if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             float down = _blockDown <= 0f ? _blockWantDown : Mathf.Lerp(_blockDown, _blockWantDown, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 3f));
             if (Mathf.Abs(down - _blockWantDown) < half * 0.002f) down = _blockWantDown;
             if (down != _blockDown) { _blockDown = down; _minimapSceneVersion++; }
+
+            float front = _blockFront <= 0f ? _blockWantFront : Mathf.Lerp(_blockFront, _blockWantFront, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 6f));
+            if (Mathf.Abs(front - _blockWantFront) < half * 0.002f) front = _blockWantFront;
+            if (front != _blockFront) { _blockFront = front; _minimapSceneVersion++; }
 
             // Just far enough away for the whole block to fit the picture.
             Quaternion look = Quaternion.Euler(BlockPitch, 0f, 0f), back = Quaternion.Inverse(look);
@@ -86,7 +99,7 @@ namespace SecondChance
             var cam = _minimapCamera; cam.orthographic = false; cam.fieldOfView = BlockFov; cam.aspect = 1f;
             cam.transform.SetPositionAndRotation(_blockAt + aim - look * Vector3.forward * away, look);
             cam.ResetProjectionMatrix(); cam.cullingMatrix = cam.projectionMatrix * cam.worldToCameraMatrix;
-            Vector3 normal = cam.worldToCameraMatrix.MultiplyVector(Vector3.forward).normalized, on2 = cam.worldToCameraMatrix.MultiplyPoint(_blockAt + Vector3.back * half);
+            Vector3 normal = cam.worldToCameraMatrix.MultiplyVector(Vector3.forward).normalized, on2 = cam.worldToCameraMatrix.MultiplyPoint(_blockAt + Vector3.back * _blockFront);
             cam.projectionMatrix = cam.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, on2)));
             Vector3 v = cam.WorldToViewportPoint(_blockAt); var size = _minimapRawImage.rectTransform.rect.size;
             _minimapHudArrow.anchoredPosition = new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y);
@@ -127,8 +140,8 @@ namespace SecondChance
             GL.Vertex3(0f, 0f, 0f); GL.Vertex3(0f, 1f, 0f); GL.Vertex3(1f, 1f, 0f); GL.Vertex3(1f, 0f, 0f); GL.End(); GL.PopMatrix();
 
             GL.PushMatrix(); GL.LoadProjectionMatrix(cam.projectionMatrix); GL.modelview = cam.worldToCameraMatrix;
-            float h = _blockHalf, floor = -_blockDown, z = -h + h * 0.004f, metres = h / MinimapWorldScale;
-            for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z - metres * 0.996f);
+            float h = _blockHalf, floor = -_blockDown, near = -_blockFront, z = near + h * 0.004f, metres = h / MinimapWorldScale;
+            for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z + z / MinimapWorldScale);
             _blockFace.SetPass(0); GL.Begin(GL.QUADS);
             float level = float.IsNaN(_modelColourY) ? 0f : _blockFoot.y - _modelColourY;
             Color Tint(float y, float light) { var c = MapElevation.Ramp(y / MapElevation.VerticalScale + level); var k = new Color(c.R * light, c.G * light, c.B * light).linear; k.a = 1f; return k; }
@@ -143,9 +156,9 @@ namespace SecondChance
             GL.End();
             _blockMark.SetPass(0); GL.Begin(GL.QUADS); GL.Color(new Color(0f, 0f, 0f, 1f)); float up = h * 3f;
             Quad(new Vector3(-h, floor, h), new Vector3(-h, up, h), new Vector3(h, up, h), new Vector3(h, floor, h));
-            Quad(new Vector3(-h, floor, -h), new Vector3(-h, up, -h), new Vector3(-h, up, h), new Vector3(-h, floor, h));
-            Quad(new Vector3(h, floor, -h), new Vector3(h, up, -h), new Vector3(h, up, h), new Vector3(h, floor, h));
-            Quad(new Vector3(-h, floor, -h), new Vector3(-h, floor, h), new Vector3(h, floor, h), new Vector3(h, floor, -h));
+            Quad(new Vector3(-h, floor, near), new Vector3(-h, up, near), new Vector3(-h, up, h), new Vector3(-h, floor, h));
+            Quad(new Vector3(h, floor, near), new Vector3(h, up, near), new Vector3(h, up, h), new Vector3(h, floor, h));
+            Quad(new Vector3(-h, floor, near), new Vector3(-h, floor, h), new Vector3(h, floor, h), new Vector3(h, floor, near));
             GL.End(); GL.PopMatrix();
         }
     }

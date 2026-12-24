@@ -423,7 +423,7 @@ namespace SecondChance
                     int seen = 0, shown = 0, off = 0; float worstPx = 0, worstSide = 0, worstGround = 0;
                     foreach (var thing in FindObjectsOfType<PurchaseInteraction>())
                     {
-                        if (!thing || seen >= 30 || !thing.ShouldShowOnScanner()) continue;
+                        if (!thing || seen >= (step.Length > 2 ? (int)F(2) : 30) || !thing.ShouldShowOnScanner()) continue;
                         Vector3 at = thing.transform.position; seen++;
                         Submit(FormattableString.Invariant($"sc_test_position {at.x + 3f} {at.y + 2f} {at.z}"));
                         // Icons light up as the radar beam passes: wait a full sweep.
@@ -485,6 +485,9 @@ namespace SecondChance
                     break;
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
+                    break;
+                case "floatframes":
+                    _framesFloat = true; yield return MeasureFrames(step[1], 2, 5f); _framesFloat = false; _floatingMap.Value = true;
                     break;
                 case "floating":
                     _floatingMap.Value = step[1] == "1";
@@ -772,13 +775,14 @@ namespace SecondChance
         // to and fro. The frame cap is lifted for this measurement only (not
         // through the saved settings).
         private bool _framesWhole;
+        private bool _framesFloat; // compare the floating model with the round map
         private IEnumerator MeasureFrames(string label, int rounds, float seconds)
         {
             var inv = CultureInfo.InvariantCulture;
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
             bool enabled = _minimapEnabled.Value, fill = _modelFill;
             bool wholeWas = WholeStageOpen;
-            var modes = _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
+            var modes = _framesFloat ? new[] { "off", "floating", "round" } : _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
             int nm = modes.Length; var times = new List<float>[nm]; for (int m = 0; m < nm; m++) times[m] = new List<float>();
             var collections = new int[nm]; int draws = 0;
             try
@@ -789,7 +793,7 @@ namespace SecondChance
                         int mode = (k + r) % nm; // another order each round
                         _minimapEnabled.Value = mode != 0; ApplyMinimapRuntimeState(mode != 0);
                         { _holoForever = true; bool open = _framesWhole && mode == 2; if (WholeStageOpen != open) ToggleWholeStage(); }
-                        _modelFill = _framesWhole || mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                        _modelFill = _framesWhole || _framesFloat || mode != 2; if (_framesFloat) _floatingMap.Value = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
                         _modelHiddenForTest = mode == 3; MapRedrawEvery = mode == 4 ? 2 : 1;
                         float begin = Time.realtimeSinceStartup, settle = 2f; int gc = 0; bool counting = false;
                         while (Time.realtimeSinceStartup - begin < settle + seconds)
