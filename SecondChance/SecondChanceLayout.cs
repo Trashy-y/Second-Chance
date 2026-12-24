@@ -131,6 +131,7 @@ namespace SecondChance
                 var task = _layoutTask; _layoutTask = null;
                 if (task.IsFaulted) { Logger.LogWarning("[MINIMAP] Layout failed: " + task.Exception.GetBaseException().Message); if (_modelMap == null) _modelMap = _layoutBase; _layoutHidden = _layoutNextHidden; return; }
                 bool first = _modelMap == null, roofed = _layoutRoofs;
+                if (roofed && _wholeSource != null && _wholeSource == _modelMap) _wholeSource = _layoutNext; // the same ground: the big map stays
                 _modelMap = _layoutNext; _layoutNext = null; _layoutHidden = _layoutNextHidden; _modelNextScan = 0f;
                 // Only the pages that changed are made again; the rest stay up.
                 if (!first) foreach (var at in _layoutTouched) if (_modelPages.TryGetValue(at, out var page)) page.BuiltTop = float.NaN;

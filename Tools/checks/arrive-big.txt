@@ -1,0 +1,26 @@
+# How soon after arriving the big map is ready on the heaviest stages, and
+# what that costs in frames (v0.7.304).
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage lakes
+wait 4
+arrive rootjungle rootjungle 13
+whole 1
+screen rootjungle
+whole 0
+arrive voidstage voidstage 13
+whole 1
+screen voidstage
+whole 0
+arrive foggyswamp foggyswamp 13
+whole 1
+screen foggyswamp
+whole 0
+arrive moon2 moon2 13
+whole 1
+screen moon2
+whole 0
+quit

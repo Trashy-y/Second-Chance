@@ -60,7 +60,7 @@ namespace SecondChance
         {
             if (_wholeSource != null && _wholeSource != _modelMap) ClearWholeStage(body && _modelMap != null);
             // Made ready as soon as the stage's model is there: the minimap shows it too.
-            if (_wholeSource == null && body && ModelMapActive && _modelRampMaterial && _layoutTask == null) StartWholeStage(); // once this visit's layout is settled
+            if (_wholeSource == null && body && ModelMapActive && _modelRampMaterial && (_layoutTask == null || _layoutRoofs)) StartWholeStage(); // once this visit's layout is settled; its roofs do not matter here (v0.7.304)
             if (_wholeTask != null || _wholeModel != null && !WholeReady) LoadWholeStage();
             if (_holoState == HoloState.Waiting && !WholeReady && !_wholeWaitTold)
             {
@@ -103,7 +103,7 @@ namespace SecondChance
                     if (graph.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex { nodeIndex = i }, out Vector3 p)) { all.Add(p.x); all.Add(p.y); all.Add(p.z); }
                 nodes = all.ToArray();
             }
-            int id = ++_wholeBuildId, workers = Mathf.Min(ModelWorkerCount, 2);
+            int id = ++_wholeBuildId, workers = ModelWorkerCount;
             _wholeWatch = System.Diagnostics.Stopwatch.StartNew(); _wholeWorstMs = 0; _wholeWaitTold = false;
             _wholeTask = Task.Run(() => WholeStageModel.Build(map, nodes, workers, () => id != _wholeBuildId));
         }
@@ -314,7 +314,7 @@ namespace SecondChance
         internal string WholeFogReport() => "whole stage: stage fog " + (_wholeStageFog ? "on" : "off") + " " + RenderSettings.fogMode + " " + RenderSettings.fogColor + ", after drawing " + (RenderSettings.fog ? "on" : "off");
         internal string WholeStageReport() => _wholeModel == null ? "whole stage: not built" :
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
-            "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");
+            "m, ready in " + _wholeReadyMs.ToString("F0") + "ms (" + _wholeModel.Times + "), worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");
 
         // keep: the same stage changed its layout under an open map. The table
         // stays and opens again with the new model; it used to vanish (v0.7.261).

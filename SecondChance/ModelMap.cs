@@ -705,7 +705,7 @@ namespace SecondChance
             w.poly = new List<float>(); w.polyOut = new List<float>(); w.cornerScratch = new int[cornerScratch.Length];
             w.hiddenCells = new List<int>[hiddenCells.Length]; w.hiddenDrop = new bool[0];
             w.splitPieces = new List<float>(); w.splitFacing = new List<sbyte>(); w.splitNormal = new List<int>(); w.band = new float[band.Length];
-            w.smoothIndex = new Dictionary<(float, float, float), int>(); w.smoothSum = new float[0]; w.cornerSlot = new int[0];
+            w.smoothIndex = new int[0]; w.smoothSum = new float[0]; w.cornerSlot = new int[0];
             w.roofSplitOut = new List<float>(); w.roofSplitFacing = new List<sbyte>(); w.roofSplitNormal = new List<int>();
             w.roofWork = new float[roofWork.Length][];
             for (int i = 0; i < roofWork.Length; i++) w.roofWork[i] = new float[roofWork[i].Length];
@@ -731,7 +731,9 @@ namespace SecondChance
         // cell's outer corner (both side neighbours unknown) is cut along the
         // diagonal between its edge midpoints, so the edge of the fog of war
         // runs at 45 degrees instead of in 12m stairs.
-        public void BuildPage(int px, int pz, long known, Page page)
+        // plain: only the ground itself, for the whole-stage map (v0.7.304). It is
+        // merged far coarser, so slabs, roofs, pits and caps were made for nothing.
+        public void BuildPage(int px, int pz, long known, Page page, bool plain = false)
         {
             page.Clear();
             if (finished == null || !finished.TryGetValue((px, pz), out var list)) return;
@@ -759,7 +761,7 @@ namespace SecondChance
             // v0.7.162). The roof grid still uses them.
             foreach (int entry in list)
             {
-                if (facings[entry >= 0 ? entry : ~entry] == -1 && !FillPits) continue;
+                if (facings[entry >= 0 ? entry : ~entry] == -1 && (plain || !FillPits)) continue;
                 if (entry >= 0)
                 {
                     int o = entry * 9;
@@ -773,6 +775,12 @@ namespace SecondChance
                     page.PieceNormal.Add(scanNormals[entry]);
                 }
                 else ClipBig(~entry, px, pz, mask, corners, page.Pieces, page.PieceFacing, page.PieceNormal);
+            }
+            if (plain)
+            {
+                if (RemoveCoveredFloors) RemoveHiddenFloors(page);
+                for (int t = 0; t < page.PieceNormal.Count; t++) Append(page.Pieces, t * 9, page, UseScanNormals ? page.PieceNormal[t] : -1);
+                SmoothNormals(page); return;
             }
             TakePits(page);
             if (RemoveCoveredFloors) RemoveHiddenFloors(page);
@@ -1059,21 +1067,29 @@ namespace SecondChance
         // 60 degrees from its own face (a real edge stays sharp). The ray-
         // rebuilt rock is rows of thin strips whose flat normals differ a
         // little row to row; flat shaded they read as stripes.
-        private Dictionary<(float, float, float), int> smoothIndex = new Dictionary<(float, float, float), int>();
+        private int[] smoothIndex = new int[0]; // corner number + 1 by place, a plain hash table (v0.7.304)
         private float[] smoothSum = new float[0];
         private void SmoothNormals(Page page)
         {
             int corners = page.TriangleCount * 3;
             if (corners == 0) return;
-            smoothIndex.Clear();
+            int size = 1024; while (size < corners * 2) size *= 2; // the first corner at each place holds its slot
+            if (smoothIndex.Length < size) smoothIndex = new int[size]; else Array.Clear(smoothIndex, 0, size);
+            var table = smoothIndex; int mask = size - 1;
             if (smoothSum.Length < corners * 3) smoothSum = new float[corners * 3];
             var v = page.Vertices; var nr = page.Normals;
             var slot = cornerSlot.Length < corners ? (cornerSlot = new int[corners]) : cornerSlot;
             int used = 0;
             for (int c = 0; c < corners; c++)
             {
-                var key = (v[c * 3], v[c * 3 + 1], v[c * 3 + 2]);
-                if (!smoothIndex.TryGetValue(key, out int id)) { id = used++; smoothIndex.Add(key, id); smoothSum[id * 3] = smoothSum[id * 3 + 1] = smoothSum[id * 3 + 2] = 0; }
+                float x = v[c * 3], y = v[c * 3 + 1], z = v[c * 3 + 2]; int id;
+                uint h = (uint)BitConverter.SingleToInt32Bits(x + 0f) * 0x9E3779B1u; h = (h ^ h >> 15 ^ (uint)BitConverter.SingleToInt32Bits(y + 0f)) * 0x85EBCA77u; h = (h ^ h >> 13 ^ (uint)BitConverter.SingleToInt32Bits(z + 0f)) * 0xC2B2AE3Du;
+                for (int i = (int)(h ^ h >> 16) & mask; ; i = i + 1 & mask)
+                {
+                    int first = table[i] - 1;
+                    if (first < 0) { table[i] = c + 1; id = used++; smoothSum[id * 3] = smoothSum[id * 3 + 1] = smoothSum[id * 3 + 2] = 0; break; }
+                    if (v[first * 3] == x && v[first * 3 + 1] == y && v[first * 3 + 2] == z) { id = slot[first]; break; }
+                }
                 slot[c] = id;
             }
             for (int t = 0; t < page.TriangleCount; t++)
