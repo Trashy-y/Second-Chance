@@ -97,7 +97,30 @@ namespace SecondChance
             foreach (var part in new[] { Vector3.zero, side * 0.8f, -side * 0.8f, way * 0.8f, Vector3.up * 0.4f }) if (Physics.Linecast(eye, centre + part * size, world, QueryTriggerInteraction.Ignore)) cost += 2.5f;
             return cost;
         }
-        private void SetHolo(HoloState state) { _holoState = state; _holoTime = 0f; }
+        private void SetHolo(HoloState state)
+        {
+            _holoState = state; _holoTime = 0f;
+            if (state == HoloState.Open) HideGrass(); else if (state == HoloState.Dark) ShowGrass();
+        }
+        // Grass and bushes under the lit map stood up through it. Each clump is an
+        // object of its own: those are not drawn until the light is out. Trees,
+        // rocks and all that can be bumped into stay (v0.7.268).
+        private readonly List<Renderer> _holoGrass = new List<Renderer>();
+        private void HideGrass()
+        {
+            if (_holoGrass.Count > 0) return;
+            foreach (var r in FindObjectsOfType<MeshRenderer>())
+            {
+                if (r.forceRenderingOff) continue; var b = r.bounds; float wide = Mathf.Max(b.extents.x, b.extents.z);
+                if (b.size.y > 9f || wide > 14f) continue; // their bounds leave room for the wind: 6 m for knee-high grass
+                float x = b.center.x - _holoCentre.x, z = b.center.z - _holoCentre.z, near = _holoWide + wide * 0.6f;
+                if (x * x + z * z > near * near || Mathf.Abs(b.center.y - _holoCentre.y) > 5f) continue;
+                var look = r.sharedMaterial; if (!look || look.shader.name.IndexOf("SpeedTree", System.StringComparison.OrdinalIgnoreCase) < 0 && r.name.IndexOf("grass", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (r.GetComponent<Collider>()) continue;
+                r.forceRenderingOff = true; _holoGrass.Add(r);
+            }
+        }
+        private void ShowGrass() { foreach (var r in _holoGrass) if (r) r.forceRenderingOff = false; _holoGrass.Clear(); }
         private void PutOutHologram(float over)
         {
             if (_holoState == HoloState.Dying || _holoState == HoloState.Dark || _holoState == HoloState.None) return;
@@ -106,7 +129,7 @@ namespace SecondChance
         }
         private void DropHologram()
         {
-            _holoState = HoloState.None;
+            _holoState = HoloState.None; ShowGrass();
             if (_wholePanel) Destroy(_wholePanel);
             _wholePanel = null; _holoBolts.Clear(); _holoRays.Clear(); _holoItems.Clear(); _holoNextItems = 0f;
             foreach (var o in _holoOwned) if (o) Destroy(o);

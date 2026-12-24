@@ -7,10 +7,14 @@ god
 trystage golemplains
 wait 5
 aim 0 18
+screen plains-before
 whole 1
 grass golemplains
 screen plains
 whole 0
+wait 2.5
+grass golemplains-after
+screen plains-after
 trystage blackbeach
 wait 4
 aim 0 18

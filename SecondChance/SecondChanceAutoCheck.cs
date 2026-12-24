@@ -630,7 +630,7 @@ namespace SecondChance
                         string key = r.name + " | " + (r.sharedMaterial ? r.sharedMaterial.name + " | " + r.sharedMaterial.shader.name : "-") + " | size " + b.size.ToString("F1") + " | " + (mesh ? mesh.vertexCount + "v readable " + mesh.isReadable : "-") + " | collider " + (bool)r.GetComponent<Collider>() + " batch " + r.isPartOfStaticBatch;
                         grassKinds.TryGetValue(key, out int n); grassKinds[key] = n + 1;
                     }
-                    AutoLog("grass " + step[1] + ": " + allMeshes.Length + " renderers, found in " + grassTook.ToString("F1") + "ms");
+                    AutoLog("grass " + step[1] + ": " + allMeshes.Length + " renderers, " + _holoGrass.Count + " clumps hidden (" + _holoState + "), found in " + grassTook.ToString("F1") + "ms");
                     foreach (var pair in grassKinds) AutoLog("   x" + pair.Value + " " + pair.Key);
                     break;
                 case "holodie":
