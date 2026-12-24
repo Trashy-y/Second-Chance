@@ -15,18 +15,15 @@ namespace SecondChance
         private static Color Glow(float a) => new Color(0.35f, 0.95f, 1f, a);
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
-            mesh.Clear(); Rect r = rectTransform.rect; Vector2 foot = new Vector2(r.center.x, r.yMin + r.height * 0.03f); float w = r.width * 0.055f;
+            mesh.Clear(); Rect r = rectTransform.rect; Vector2 foot = new Vector2(r.center.x, r.yMin + r.height * 0.03f); float w = r.width * 0.04f;
             void Quad(Vector2 a, Color ca, Vector2 b, Color cb, Vector2 c, Color cc, Vector2 d, Color cd)
             {
                 int n = mesh.currentVertCount; mesh.AddVert(a, ca * color, Vector2.zero); mesh.AddVert(b, cb * color, Vector2.zero); mesh.AddVert(c, cc * color, Vector2.zero); mesh.AddVert(d, cd * color, Vector2.zero);
                 mesh.AddTriangle(n, n + 1, n + 2); mesh.AddTriangle(n, n + 2, n + 3);
             }
-            // The beam: faint, brighter at the emitter and along its two sides.
+            // The beam: faint, brightest at the emitter.
             Vector2 a0 = foot + Vector2.left * w, b0 = foot + Vector2.right * w, a1 = r.center + left, b1 = r.center + right;
-            Quad(a0, Glow(0.2f), a1, Glow(0f), b1, Glow(0f), b0, Glow(0.2f));
-            float side = r.width * 0.006f;
-            Quad(a0, Glow(0.45f), a1, Glow(0f), a1 + Vector2.right * side, Glow(0f), a0 + Vector2.right * side, Glow(0f));
-            Quad(b0, Glow(0.45f), b1, Glow(0f), b1 + Vector2.left * side, Glow(0f), b0 + Vector2.left * side, Glow(0f));
+            Quad(a0, Glow(0.22f), a1, Glow(0f), b1, Glow(0f), b0, Glow(0.22f));
             // The emitter: a flat bright lens with a soft glow around it.
             void Lens(float size, float middle)
             {

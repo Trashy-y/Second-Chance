@@ -30,6 +30,9 @@ namespace SecondChance
             var lines = new List<float>(); var q = new float[4];
             for (int t = 0; t + 2 < index.Length; t += 3)
             {
+                // Not on cliffs, where they pile up into noise (v0.7.251).
+                int i0 = index[t] * 3, i1 = index[t + 1] * 3, i2 = index[t + 2] * 3; float ux = p[i1] - p[i0], uy = p[i1 + 1] - p[i0 + 1], uz = p[i1 + 2] - p[i0 + 2], wx = p[i2] - p[i0], wy = p[i2 + 1] - p[i0 + 1], wz = p[i2 + 2] - p[i0 + 2];
+                float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; if (ny * ny * 3f < nx * nx + nz * nz) continue;
                 float low = float.MaxValue, high = float.MinValue; for (int k = 0; k < 3; k++) { float y = p[index[t + k] * 3 + 1]; low = Math.Min(low, y); high = Math.Max(high, y); }
                 for (float at = (float)Math.Ceiling(low / every) * every; at < high; at += every)
                 {

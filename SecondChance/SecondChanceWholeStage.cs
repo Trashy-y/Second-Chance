@@ -251,23 +251,9 @@ namespace SecondChance
                 }
             }
             finally { RenderSettings.fog = fog; QualitySettings.shadowDistance = shadows; }
-            // Scan lines are added light: they only show where the model is.
-            if (!_wholeScan)
-            {
-                _wholeScanLines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "SecondChanceScan", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontUnloadUnusedAsset };
-                _wholeScanLines.SetPixels(new[] { Color.white, new Color(1f, 1f, 1f, 0.3f), new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0.3f) }); _wholeScanLines.Apply(false, true);
-                _wholeScan = new Material(Shader.Find("Sprites/Default")) { name = "SecondChanceScan", hideFlags = HideFlags.DontUnloadUnusedAsset };
-                _wholeScan.SetVector("_Color", new Vector4(1f, 2.4f, 2.8f, 0.01f));
-            }
-            // Drawn by hand: the sprite shader ignores a texture's tiling.
-            _wholeScan.mainTexture = _wholeScanLines; float lines = cut.height / 7f;
-            var old = RenderTexture.active; RenderTexture.active = cut; GL.PushMatrix(); GL.LoadOrtho(); _wholeScan.SetPass(0);
-            GL.Begin(GL.QUADS); GL.Color(Color.white);
-            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f); GL.TexCoord2(0f, lines); GL.Vertex3(0f, 1f, 0f); GL.TexCoord2(1f, lines); GL.Vertex3(1f, 1f, 0f); GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
-            GL.End(); GL.PopMatrix(); RenderTexture.active = old;
         }
         private Light _holoRimLight;
-        private Material _wholeScan, _wholeMark; private Texture2D _wholeScanLines;
+        private Material _wholeMark;
         // The cutting shader leaves alpha at 0 (measured, v0.7.212). A sheet just
         // before the far end that only shows behind the model sets it to 1 there.
         private void MarkDrawn(RenderTexture target)
@@ -321,7 +307,7 @@ namespace SecondChance
             if (_wholeCamera) { _wholeCamera.targetTexture = null; Destroy(_wholeCamera.gameObject); }
             foreach (var t in new[] { _wholeCut, _wholeFull }) if (t) { t.Release(); Destroy(t); }
             if (_wholeMaterial) Destroy(_wholeMaterial);
-            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeLineRamp, _wholeLineMaterial, _wholeScan, _wholeMark, _wholeScanLines, _holoSoft }) if (o) Destroy(o);
+            foreach (var o in new UnityEngine.Object[] { _wholeRamp, _wholeLineRamp, _wholeLineMaterial, _wholeMark, _holoSoft }) if (o) Destroy(o);
         }
     }
 }

@@ -183,7 +183,9 @@ static class Program
             var slope = WholeStageModel.HeightLines(new[] { 0f, 1, 0, 0, 1, 30, 30, 31, 0 }, new[] { 0f, 1, 0, 0, 1, 0, 0, 1, 0 }, new float[3], new[] { 0, 1, 2 }, 10);
             bool level = slope.Length == 3 * 8; for (int i = 1; i < slope.Length; i += 4) level &= Math.Abs((slope[i] - WholeStageModel.LineLift) % 10) < 0.01f;
             Check(level, "whole stage: a slope from 1m to 31m has lines at 10, 20 and 30m, " + slope.Length / 8);
-            bool any = false; foreach (var c in m.Chunks) any |= c.Line != null && c.Line.Length > 0; Check(any && m.LineEvery == 10, "whole stage: height lines are made with it");
+            var cliff = WholeStageModel.HeightLines(new[] { 0f, 1, 0, 0, 1, 30, 3, 31, 0 }, new[] { 1f, 0, 0, 1, 0, 0, 1, 0, 0 }, new float[3], new[] { 0, 1, 2 }, 10);
+            Check(cliff.Length == 0, "whole stage: no height lines on a cliff, " + cliff.Length / 8);
+            bool made = true, any = false; foreach (var c in m.Chunks) { made &= c.Line != null; any |= c.Line != null && c.Line.Length > 0; } Check(made && !any && m.LineEvery == 10, "whole stage: height lines are made with it, none on this one's wall");
         }
         Check(WholeStageModel.FromTriangles(parts, null).SceneryTriangles == 0, "whole stage: without nodes everything stays");
         var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 4000);

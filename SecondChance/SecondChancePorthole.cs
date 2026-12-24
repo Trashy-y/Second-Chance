@@ -73,7 +73,7 @@ namespace SecondChance
         }
     }
 
-    // A round picture, or without one the dark backing with a cyan rim.
+    // A round picture with a soft edge, or without one its dark backing.
     internal sealed class MinimapPortholeDisc : MaskableGraphic
     {
         public Texture Texture;
@@ -91,10 +91,9 @@ namespace SecondChance
                     if (i < steps) { int k = n + i * 2; mesh.AddTriangle(k, k + 1, k + 3); mesh.AddTriangle(k, k + 3, k + 2); }
                 }
             }
-            if (Texture) { Band(0f, radius * 0.94f, Color.white, Color.white); return; }
-            // What is cut away stays dimly behind the window.
-            var dark = new Color(0.01f, 0.05f, 0.08f, 0.62f); var line = new Color(0.45f, 0.95f, 1f, 0.9f);
-            Band(0f, radius * 0.95f, dark, dark); Band(radius * 0.93f, radius * 0.965f, line, line); Band(radius * 0.965f, radius, new Color(0.01f, 0.05f, 0.08f, 0.6f), new Color(0.01f, 0.05f, 0.08f, 0f));
+            // No outline: the window melts into the model around it (v0.7.251).
+            Color full = Texture ? Color.white : new Color(0.01f, 0.05f, 0.08f, 0.72f), gone = full; gone.a = 0f;
+            Band(0f, radius * 0.72f, full, full); Band(radius * 0.72f, radius, full, gone);
         }
     }
 }

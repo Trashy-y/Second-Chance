@@ -19,7 +19,7 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 31f, HoloTableToMap = 1.2f, HoloCard = 1.32f;
+        private const float HoloLean = 31f, HoloTableToMap = 1.1f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
@@ -195,7 +195,7 @@ namespace SecondChance
             float flicker = _holoLight;
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
-            SetGlow(_holoGlow, 0.55f * flicker);
+            SetGlow(_holoGlow, 0.42f * flicker);
             _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.985f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
             _holoTexts.gameObject.SetActive(flicker > 0.3f); // letters keep a dark outline, so they go out at once
@@ -211,14 +211,15 @@ namespace SecondChance
             SetGlow(_holoPulseMaterial, 0.9f * (1f - pulse) * flicker);
             Vector3 side = Vector3.Cross(up, onMap - eye).normalized;
             _holoBeam.SetPositionAndRotation(onMap + up * 0.05f, Quaternion.LookRotation(Vector3.Cross(side, up), up)); _holoBeam.localScale = new Vector3(size * 0.012f, size * 0.34f, 1f) * grow;
-            // The header moves down over the map rather than off the top of the screen.
-            Vector3 cardUp = look * Vector3.up; float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 1.5f).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 0.5f).y;
+            // Text and tokens lie flat on the screen, or they look skewed. The header
+            // moves down over the map rather than off the top of the screen.
+            Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 1.5f).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 0.5f).y;
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, look); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
+            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.8f * grow * nearer;
 
-            lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, look, up, size, grow, flicker); Lap(5, ref lap);
+            lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 
             // The beam: from the lens to every corner of the table.
             Vector3 lens = _holoLand + Vector3.up * 0.34f;
@@ -403,16 +404,16 @@ namespace SecondChance
                     for (int e = 0; e < 3; e++)
                     {
                         var a = c + Corner(e, cell); var b = c + Corner(e + 1, cell); float o = Mathf.Max(Out(a), Out(b)); if (o > 0.99f) continue;
-                        Color k = faint; k.a = Mathf.Lerp(0.08f, 0.30f, o * o); m.Line(a, b, Vector3.up, size * 0.009f, k, k);
+                        Color k = faint; k.a = Mathf.Lerp(0.04f, 0.20f, o * o); m.Line(a, b, Vector3.up, size * 0.007f, k, k);
                     }
                 }
             for (int i = 0; i < 6; i++)
             {
                 Vector3 a = Corner(i, size), b = Corner(i + 1, size), a2 = Corner(i, size * 1.055f), b2 = Corner(i + 1, size * 1.055f);
-                m.Line(a, b, Vector3.up, size * 0.034f, HoloCyan, HoloCyan); m.Line(a, b, Vector3.up, size * 0.008f, new Color(1f, 1f, 1f, 0.7f), new Color(1f, 1f, 1f, 0.7f));
+                m.Line(a, b, Vector3.up, size * 0.026f, HoloCyan, HoloCyan); m.Line(a, b, Vector3.up, size * 0.008f, new Color(1f, 1f, 1f, 0.7f), new Color(1f, 1f, 1f, 0.7f));
                 Color outer = HoloCyan; outer.a = 0.4f; m.Line(Vector3.Lerp(a2, b2, 0.12f), Vector3.Lerp(a2, b2, 0.88f), Vector3.up, size * 0.012f, outer, outer);
                 Color v = HoloViolet; v.a = 0.45f; Vector3 drop = Vector3.down * size * 0.03f; m.Line(a + drop, b + drop, Vector3.Cross(b - a, Vector3.up), size * 0.05f, v, v);
-                Color gone = HoloCyan; gone.a = 0f; Vector3 top = a + Vector3.up * size * 0.26f;
+                Color gone = HoloCyan; gone.a = 0f; Vector3 top = a + Vector3.up * size * 0.13f;
                 m.Line(a, top, Vector3.forward, size * 0.022f, HoloCyan, gone); m.Line(a, top, Vector3.right, size * 0.022f, HoloCyan, gone);
                 m.Ring(a, size * 0.010f, size * 0.034f, 12, HoloWhite);
             }

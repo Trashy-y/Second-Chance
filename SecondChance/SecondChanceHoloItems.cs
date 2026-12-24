@@ -61,7 +61,7 @@ namespace SecondChance
         }
         private HoloItem MakeHoloItem(MonoBehaviour thing)
         {
-            if (!_holoDiscSprite) { _holoDiscSprite = RoundSprite(0f, 0.92f); _holoRimSprite = RoundSprite(0.80f, 0.98f); _holoStemSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0f), Texture2D.whiteTexture.width); }
+            if (!_holoDiscSprite) { _holoDiscSprite = RoundSprite(0f, 0.92f); _holoRimSprite = RoundSprite(0.86f, 0.98f); _holoStemSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0f), Texture2D.whiteTexture.width); }
             var item = new HoloItem { Target = thing.transform, Tint = HoloItemTint(thing), Big = thing is TeleporterInteraction ? 1.6f : 1f };
             item.Anchor = thing.transform.InverseTransformPoint(MinimapInteractables.Footprint(thing, out _));
             var root = new GameObject("Item " + thing.name).transform; root.SetParent(_wholePanel.transform, false); item.Root = root;
@@ -71,7 +71,7 @@ namespace SecondChance
                 if (sprite) { var b = sprite.bounds.size; go.transform.localScale = Vector3.one * width / Mathf.Max(0.0001f, Mathf.Max(b.x, b.y)); }
                 return r;
             }
-            item.Stem = Layer("Stem", _holoStemSprite, 6, 1f); item.Disc = Layer("Disc", _holoDiscSprite, 7, 2f); item.Rim = Layer("Rim", _holoRimSprite, 8, 2f); item.Icon = Layer("Icon", PingIndicator.GetInteractableIcon(thing.gameObject), 9, 1.25f);
+            item.Stem = Layer("Stem", _holoStemSprite, 6, 1f); item.Disc = Layer("Disc", _holoDiscSprite, 7, 2f); item.Rim = Layer("Rim", _holoRimSprite, 8, 2f); item.Icon = Layer("Icon", PingIndicator.GetInteractableIcon(thing.gameObject), 9, 1.35f);
             return item;
         }
         private static Sprite RoundSprite(float inner, float outer)
@@ -84,7 +84,7 @@ namespace SecondChance
         private void PlaceHoloItems(System.Func<Vector3, Vector3> map, Quaternion look, Vector3 up, float size, float grow, float light)
         {
             RefreshHoloItems(); _holoShownItems.Clear();
-            float token = size * 0.05f * grow, stem = size * 0.13f * grow;
+            float token = size * 0.037f * grow, stem = size * 0.075f * grow;
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target || !item.Root) continue;
@@ -123,7 +123,7 @@ namespace SecondChance
                 // The stem runs from the token down to the ground, seen flat on.
                 Vector3 down = toCard * (foot - item.Root.position); down.z = 0f; var s = item.Stem.transform;
                 s.localRotation = Quaternion.FromToRotation(Vector3.up, down.sqrMagnitude > 1e-8f ? down.normalized : Vector3.down); s.localPosition = Vector3.zero;
-                s.localScale = new Vector3(0.18f / item.Big, Mathf.Max(0.05f, down.magnitude / unit), 1f);
+                s.localScale = new Vector3(0.13f / item.Big, Mathf.Max(0.05f, down.magnitude / unit), 1f);
                 float a = Mathf.Clamp01(light); Color tint = item.Tint; tint.a = a;
                 item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = item.Big > 1f ? new Color(1f, 1f, 1f, a) : tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a);
             }
