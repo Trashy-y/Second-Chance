@@ -1,45 +1,56 @@
-# What grows where the big map lies, and does it still show through (v0.7.267)?
+# Grass under the big map: hidden while it is lit, back after (v0.7.269).
 timeout 4
 window 1920 1080
 mute
 start
 god
 trystage golemplains
-wait 5
+wait 4
+tograss
 aim 0 18
-screen plains-before
 whole 1
 grass golemplains
-screen plains
+screen golemplains
+grassback
+screen golemplains-old
 whole 0
 wait 2.5
 grass golemplains-after
-screen plains-after
-trystage blackbeach
+screen golemplains-after
+trystage rootjungle
 wait 4
+tograss
 aim 0 18
 whole 1
-grass blackbeach
-screen roost
+grass rootjungle
+screen rootjungle
+grassback
+screen rootjungle-old
 whole 0
-trystage foggyswamp
-wait 4
-aim 0 18
-whole 1
-grass foggyswamp
-screen swamp
-whole 0
+wait 2.5
+grass rootjungle-after
 trystage lakes
 wait 4
+tograss
 aim 0 18
 whole 1
 grass lakes
 screen lakes
+grassback
+screen lakes-old
 whole 0
-trystage rootjungle
-wait 5
-aim 90 18
+wait 2.5
+grass lakes-after
+trystage blackbeach
+wait 4
+tograss
+aim 0 18
 whole 1
-grass rootjungle
-screen grove
+grass blackbeach
+screen blackbeach
+grassback
+screen blackbeach-old
+whole 0
+wait 2.5
+grass blackbeach-after
 quit

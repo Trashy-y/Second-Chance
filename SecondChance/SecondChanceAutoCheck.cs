@@ -620,6 +620,25 @@ namespace SecondChance
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
                     break;
+                case "grassback": // the same view with the grass still there
+                    ShowGrass(); yield return new WaitForSecondsRealtime(0.3f); break;
+                case "tograss":
+                {
+                    // Stand 8 m short of the thickest grass that has open, level ground around it.
+                    var clumps = new List<Vector3>(); foreach (var r in FindObjectsOfType<MeshRenderer>()) if (r.name.IndexOf("grass", StringComparison.OrdinalIgnoreCase) >= 0 && r.name.EndsWith("LOD0") && r.bounds.size.y < 9f) clumps.Add(r.bounds.center);
+                    bool Under(Vector3 p, out RaycastHit hit) => Physics.Raycast(p + Vector3.up * 12f, Vector3.down, out hit, 24f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore);
+                    int most = -1; Vector3 stand = LocalBody().footPosition;
+                    foreach (var c in clumps)
+                    {
+                        int n = 0; foreach (var o in clumps) if ((o - c).sqrMagnitude < 49f) n++;
+                        if (n <= most || !Under(c, out var on) || !Under(c + new Vector3(0f, 0f, -8f), out var at) || Mathf.Abs(on.point.y - at.point.y) > 1.2f) continue;
+                        if (!Under(c + new Vector3(5f, 0f, 0f), out var e) || !Under(c + new Vector3(-5f, 0f, 0f), out var w) || Mathf.Abs(e.point.y - w.point.y) > 2f || Mathf.Abs(e.point.y - on.point.y) > 1.5f) continue;
+                        most = n; stand = at.point;
+                    }
+                    AutoLog("tograss: " + clumps.Count + " clumps, " + most + " together"); var iv = System.Globalization.CultureInfo.InvariantCulture;
+                    Submit("sc_test_position " + stand.x.ToString("F1", iv) + " " + (stand.y + 1f).ToString("F1", iv) + " " + stand.z.ToString("F1", iv)); yield return new WaitForSecondsRealtime(1.5f);
+                    break;
+                }
                 case "grass": // what stands on the ground where the map lies
                     var grassClock = System.Diagnostics.Stopwatch.StartNew(); var allMeshes = FindObjectsOfType<MeshRenderer>(); double grassTook = grassClock.Elapsed.TotalMilliseconds;
                     var grassKinds = new SortedDictionary<string, int>(); Vector3 grassMid = WholeReady ? _holoCentre : LocalBody().footPosition;
