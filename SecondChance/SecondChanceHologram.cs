@@ -228,6 +228,8 @@ namespace SecondChance
             PlaceHologram(body, cam, grow);
         }
 
+        private int _holoStill; private float _holoShownRamp, _holoSure;
+        private static bool SamePicture(WholePose a, WholePose b) => (a.Position - b.Position).sqrMagnitude < 1e-6f * a.Far * a.Far * 0.01f && Quaternion.Angle(a.Rotation, b.Rotation) < 0.02f && (a.Player - b.Player).sqrMagnitude < 1e-6f && Mathf.Abs(a.Fov - b.Fov) < 0.01f && Mathf.Abs(a.Squeeze - b.Squeeze) < 0.001f && a.Uncut == b.Uncut;
         private void PlaceHologram(CharacterBody body, Camera cam, float grow)
         {
             // The projector: tossed up spinning, then it hangs over the map with
@@ -286,7 +288,12 @@ namespace SecondChance
             };
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); // The card keeps the place it was drawn for until the next picture, so nothing swims.
             bool picture = !MapPictureLimit || grow < 1f || Time.unscaledTime >= _nextWholePicture;
-            if (picture) { _nextWholePicture = Time.unscaledTime + 0.0155f; _wholeGhostTurn = !_wholeGhostTurn; _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); long drawn = lap; Lap(4, ref lap); OpenStep("picture", ref drawn); }
+            // Standing still, the last picture is still right (v0.7.282); four
+            // more after any move, so the ghost layer has caught up too.
+            float ramp = _modelRampMaterial.GetTextureOffset("_MainTex").x;
+            if (!SamePicture(pose, _holoShown) || Mathf.Abs(ramp - _holoShownRamp) > 0.0005f) _holoStill = 0;
+            if (MapPictureLimit && grow >= 1f && _holoTime > 1f && _holoStill >= 4 && Time.unscaledTime < _holoSure) picture = false;
+            if (picture) { _holoStill++; _holoShownRamp = ramp; _holoSure = Time.unscaledTime + 1f; _nextWholePicture = Time.unscaledTime + 0.0205f; _wholeGhostTurn = !_wholeGhostTurn; _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); long drawn = lap; Lap(4, ref lap); OpenStep("picture", ref drawn); }
 
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             if (picture) { Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f); }
