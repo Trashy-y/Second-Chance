@@ -43,7 +43,7 @@ namespace SecondChance
         {
             _wholeStageKey = Config.Bind("Minimap", "WholeStageKey", KeyCode.M,
                 "Throw the whole-stage map: a hologram table with the entire stage on it. Press again to put it out.");
-            BindHologramConfig();
+            BindHologramConfig(); BindFloatingMapConfig();
         }
         internal void ToggleWholeStage()
         {

@@ -240,7 +240,7 @@ namespace SecondChance
         private ModelMap.View ModelView(float vertical)
         {
             var forward = _minimapCamera.transform.forward;
-            return new ModelMap.View { Half = _minimapCamera.orthographicSize / MinimapWorldScale, Sin = -forward.y, Cos = Mathf.Sqrt(Mathf.Max(0f, 1f - forward.y * forward.y)), Vertical = vertical / MinimapWorldScale };
+            return new ModelMap.View { Half = _minimapCamera.orthographicSize / MinimapWorldScale * (_blockOn ? 1.5f : 1f), Sin = -forward.y, Cos = Mathf.Sqrt(Mathf.Max(0f, 1f - forward.y * forward.y)), Vertical = vertical / MinimapWorldScale };
         }
         private void UpdateModelMap(Vector3 foot, bool grounded = true)
         {
@@ -277,7 +277,7 @@ namespace SecondChance
                 for (int px = px0; px <= px1; px++)
                     for (int pz = pz0; pz <= pz1; pz++)
                     {
-                        if (!_modelMap.HasPage(px, pz)) continue;
+                        if (!_modelMap.HasPage(px, pz) || _blockOn && !PageInBlock(px, pz)) continue;
                         if (!_modelMap.PageInView(px, pz, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare)) continue;
                         if (!_modelRevealed.Contains((px, pz)) && _modelMap.RevealedInView(px, pz, player.x, player.y, player.z, _modelView, _minimapRevealRadius.Value)) _modelRevealed.Add((px, pz));
                         long mask = KnownMask(px, pz);
@@ -295,7 +295,7 @@ namespace SecondChance
                 foreach (var pair in _modelPages)
                 {
                     if (!_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, 300f)) _modelGone.Add(pair.Key);
-                    else if (pair.Value.Object.activeSelf && !_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare * 2f)) { pair.Value.Object.SetActive(false); _minimapSceneVersion++; }
+                    else if (pair.Value.Object.activeSelf && (_blockOn && !PageInBlock(pair.Key.Item1, pair.Key.Item2) || !_modelMap.PageInView(pair.Key.Item1, pair.Key.Item2, player.x, player.y, player.z, _modelView, ModelFlattenAbove, ViewSpare * 2f))) { pair.Value.Object.SetActive(false); _minimapSceneVersion++; }
                 }
                 foreach (var key in _modelGone) { DestroyModelPage(_modelPages[key]); _modelPages.Remove(key); }
             }

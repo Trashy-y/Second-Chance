@@ -14,11 +14,24 @@ namespace SecondChance
             if(CutawayFraction==value)return;
             CutawayFraction=value;SetVerticesDirty();
         }
+        public bool Whole {get;private set;}
+        public void SetWhole(bool value){if(Whole==value)return;Whole=value;SetVerticesDirty();}
         private void Update(){if(SweepEnabled) SetVerticesDirty();}
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();Rect r=rectTransform.rect,uv=uvRect;
             const int steps=96;
+            if(Whole)
+            {
+                // The floating model: the picture as it is, clear around it.
+                for(int i=0;i<4;i++)
+                {
+                    float x=i==1||i==2?0.5f:-0.5f,y=i>1?0.5f:-0.5f;
+                    Vertex(mesh,r,uv,new Vector2(x*r.width,y*r.height),color);
+                }
+                mesh.AddTriangle(0,2,1);mesh.AddTriangle(0,3,2);
+                return;
+            }
             if(!SweepEnabled && CutawayFraction>0)
             {
                 // The local route replaces the upper view here. Leaving both

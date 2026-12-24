@@ -486,6 +486,9 @@ namespace SecondChance
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
                     break;
+                case "floating":
+                    _floatingMap.Value = step[1] == "1";
+                    break;
                 case "flat":
                     _minimapFlatView.Value = step[1] == "1";
                     RefreshMinimapView();

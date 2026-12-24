@@ -22,6 +22,7 @@ namespace SecondChance
             public float relativeHeight;
             public int heightRelation;
         }
+        public bool Block; // the floating model has corners, the round map has not
         public float MaximumProjectionErrorPixels { get; private set; }
         private readonly MapDiscovery discovery = new MapDiscovery();
         private readonly Dictionary<int, Marker> markers = new Dictionary<int, Marker>();
@@ -69,7 +70,7 @@ namespace SecondChance
                 float alpha=sweepIcons ? (visible?marker.Echo.Sample(x,y,Time.unscaledTime):0f) : 1f;
                 // Hide edge icons instead of moving their true world anchors.
                 float radius=Mathf.Min(size.x,size.y)*0.5f-8f;
-                visible &= alpha>0.01f && x*x+y*y<=radius*radius;
+                visible &= alpha>0.01f && (Block || x*x+y*y<=radius*radius);
                 if(terrainKnown!=null)visible &= terrainKnown(anchor);
                 marker.RelativeHeight=anchor.y-body.footPosition.y;
                 marker.HeightRelation=MapPresentation.RelativeHeight(marker.RelativeHeight);

@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.224";
+        public const string PluginVersion = "0.7.225";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -956,6 +956,7 @@ namespace SecondChance
                 if(user!=null && user.cachedBody && user.cachedBody.healthComponent && user.cachedBody.healthComponent.alive)
                 {
                     bool sweep=_minimapHolographicStyle;
+                    UpdateFloatingMap(user.cachedBody);
                     UpdateMinimapHeading(user.cachedBody);
                     UpdateWholeStage(user.cachedBody);
                     // Terrain and routes stay continuous. Only interactable echoes fade.
@@ -963,7 +964,7 @@ namespace SecondChance
                     if(_minimapRadarPulse) _minimapRadarPulse.gameObject.SetActive(sweep);
                     _minimapSurfaceRenderer?.UpdateSweep(_minimapCamera,false);
                     _minimapInteractables.Update(_minimapRawImage,_minimapCamera,_minimapPointsHolder,ScaleMarkerPoint,user.cachedBody,_minimapRevealRadius.Value,
-                        null,sweep,sweep?_minimapRadarPulse:null);
+                        _blockOn?InBlock:(System.Func<Vector3,bool>)null,sweep,sweep?_minimapRadarPulse:null);
                     // Terrain textures persist between renders. Icons, arrow and
                     // pulse are UI and still update every frame regardless.
                     if (Input.anyKeyDown) _minimapRenderGate.Invalidate();
@@ -1739,7 +1740,9 @@ namespace SecondChance
             _minimapRawImage = rawObject.GetComponent<RawImage>();
             _minimapRawImage.raycastTarget = false;
             _minimapRawImage.color=new Color(1f,1f,1f,_minimapOpacity!=null?_minimapOpacity.Value:0.9f);
-            var pulseMask=new GameObject("SecondChanceRadarPulseMask",typeof(RectTransform),typeof(RectMask2D));
+            var pulseMask=new GameObject("SecondChanceRadarPulseMask",typeof(RectTransform),typeof(RectMask2D),typeof(RawImage),typeof(Mask));
+            _blockBeamMask=pulseMask.GetComponent<RawImage>();_blockBeamMask.raycastTarget=false;_blockBeamMask.enabled=false;
+            var beamMask=pulseMask.GetComponent<Mask>();beamMask.showMaskGraphic=false;beamMask.enabled=false;
             var maskRect=pulseMask.GetComponent<RectTransform>();maskRect.SetParent(rawRect,false);
             maskRect.anchorMin=Vector2.zero;maskRect.anchorMax=Vector2.one;maskRect.offsetMin=Vector2.zero;maskRect.offsetMax=Vector2.zero;
             var pulseObject=new GameObject("SecondChanceRadarPulse",typeof(RectTransform),typeof(MinimapRadarPulse));
@@ -1759,9 +1762,9 @@ namespace SecondChance
             PositionMinimapAboveEquipment();
             RebuildMinimapMesh(position);
         }
-        private static Vector2 MinimapPanelSize(bool expanded)
+        private Vector2 MinimapPanelSize(bool expanded)
         {
-            float size=expanded?MinimapExpandedSize:MinimapNormalSize;
+            float size=(expanded?MinimapExpandedSize:MinimapNormalSize)*(_blockOn?1.2f:1f);
             return new Vector2(size,size);
         }
 

@@ -1,0 +1,31 @@
+# The minimap as a floating model on five stages, large, and flat.
+timeout 4
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 6
+screen golemplains
+expanded 1
+wait 3
+screen gp-large
+expanded 0
+flat 1
+wait 1.5
+screen gp-flat
+flat 0
+wait 1.5
+trystage sulfurpools
+wait 6
+screen sulfurpools
+trystage rootjungle
+wait 6
+screen rootjungle
+trystage frozenwall
+wait 6
+screen frozenwall
+trystage moon2
+wait 6
+screen moon2
+quit
