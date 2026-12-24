@@ -259,7 +259,7 @@ namespace SecondChance
                     Bolt(_holoBolts[i], lens, _holoTable.TransformPoint(new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * size), 0.2f);
                 }
             }
-            foreach (var bolt in _holoBolts) bolt.widthMultiplier = 0.018f * Mathf.Clamp01(flicker * 1.2f);
+            foreach (var bolt in _holoBolts) bolt.widthMultiplier = 0.011f * Mathf.Clamp01(flicker * 1.2f);
         }
         private WholePose _holoShown; private float _holoSqueeze;
         private Transform _holoTop, _holoCone, _holoPulse; private Material _holoPulseMaterial; private Material _holoTopMaterial; private Mesh _holoConeMesh;
@@ -352,7 +352,7 @@ namespace SecondChance
             {
                 var go = new GameObject("Ray" + i); go.transform.SetParent(_wholePanel.transform, false);
                 var line = go.AddComponent<LineRenderer>(); line.sharedMaterial = _holoGlow; line.positionCount = 2; line.useWorldSpace = true; line.shadowCastingMode = ShadowCastingMode.Off; line.sortingOrder = -2;
-                line.startColor = new Color(0.3f, 0.85f, 1f, 0.6f); line.endColor = new Color(0.3f, 0.85f, 1f, 0.12f); line.startWidth = 0.03f; line.endWidth = 0.05f; _holoRays.Add(line);
+                line.startColor = new Color(0.3f, 0.85f, 1f, 0.4f); line.endColor = new Color(0.3f, 0.85f, 1f, 0.04f); line.startWidth = 0.03f; line.endWidth = 0.05f; _holoRays.Add(line);
             }
             for (int i = 0; i < 3; i++)
             {
@@ -395,7 +395,7 @@ namespace SecondChance
                 _holoRangeText[i].transform.SetPositionAndRotation(spot + Vector3.up * size * 0.025f, square); _holoRangeText[i].transform.localScale = Vector3.one * size * 0.36f * grow;
                 if (step != _holoRangeStep) _holoRangeText[i].text = (step * (i + 1)).ToString("F0") + "m";
             }
-            _holoRangeStep = step; _holoRangeGlow.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.5f * light));
+            if (light > 0.3f) _holoRangeStep = step; _holoRangeGlow.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.5f * light));
         }
         private TextMeshPro HoloText(Transform parent, string text, float points, int order)
         {
