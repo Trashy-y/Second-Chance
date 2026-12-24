@@ -551,6 +551,7 @@ namespace SecondChance
                     break;
                 case "layout": AutoLog("layout " + _layoutStatus + " | roofs made " + (_layoutTask == null)); if (step.Length > 1) LayoutStrangers(); break;
                 case "holo": _holoLook.Value = step[1] == "1"; break;
+                case "slice": _blockSlice.Value = F(1); break; // metres from the survivor to the minimap's edge
                 case "floating":
                     _floatingMap.Value = step[1] == "1";
                     break;

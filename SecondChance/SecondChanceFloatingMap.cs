@@ -60,6 +60,9 @@ namespace SecondChance
                 if (n == 1) lines.RemoveAt(lines.Count - 1);
             }
         }
+        // One draw for both kinds: every 20m bright, the 10m between fainter.
+        private static readonly Color LineBright = new Color(0.6f, 1f, 1f, 0.75f), LineFaint = new Color(0.6f, 1f, 1f, 0.32f);
+        private readonly List<Color> _lineTint = new List<Color>();
         private void UploadLines(ModelMapPage page, List<Vector3> lines, List<Vector3> between)
         {
             int main = lines.Count; lines.AddRange(between);
@@ -68,25 +71,16 @@ namespace SecondChance
             {
                 if (!_heightLineMaterial)
                 {
-                    _heightLineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceHeightLines", hideFlags = HideFlags.DontUnloadUnusedAsset, color = new Color(0.6f, 1f, 1f, 0.75f) };
-                    _heightLineFaint = new Material(_heightLineMaterial) { name = "SecondChanceHeightLinesBetween", hideFlags = HideFlags.DontUnloadUnusedAsset };
+                    _heightLineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceHeightLines", hideFlags = HideFlags.DontUnloadUnusedAsset, color = Color.white };
                     _heightLineMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha); _heightLineMaterial.SetInt("_DstBlend", (int)BlendMode.One); _heightLineMaterial.SetInt("_ZWrite", 0); _heightLineMaterial.SetInt("_ZTest", (int)CompareFunction.LessEqual);
-                    _heightLineFaint.CopyPropertiesFromMaterial(_heightLineMaterial); _heightLineLarge = !_minimapExpanded; SyncHeightLines();
                 }
                 var go = new GameObject("Lines"); go.transform.SetParent(page.Object.transform, false);
                 page.LineMesh = new Mesh { indexFormat = IndexFormat.UInt32 }; go.AddComponent<MeshFilter>().sharedMesh = page.LineMesh;
-                page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterials = new[] { _heightLineMaterial, _heightLineFaint }; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
+                page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterial = _heightLineMaterial; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
             }
             if (_modelIdentity.Length < lines.Count) { _modelIdentity = new int[Mathf.Max(lines.Count, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
-            page.LineMesh.SetVertices(lines); page.LineMesh.subMeshCount = 2; page.LineMesh.SetIndices(_modelIdentity, 0, main, MeshTopology.Lines, 0, true); page.LineMesh.SetIndices(_modelIdentity, main, lines.Count - main, MeshTopology.Lines, 1, true);
-        }
-        // Every 20m bright, the 10m between fainter; the large map shows the 20m ones only.
-        private Material _heightLineFaint; private bool _heightLineLarge;
-        private void SyncHeightLines()
-        {
-            if (!_heightLineFaint || _heightLineLarge == _minimapExpanded) return;
-            _heightLineLarge = _minimapExpanded; _minimapSceneVersion++;
-            _heightLineFaint.color = new Color(0.6f, 1f, 1f, _minimapExpanded ? 0f : 0.34f);
+            _lineTint.Clear(); for (int i = 0; i < lines.Count; i++) _lineTint.Add(i < main ? LineBright : LineFaint);
+            page.LineMesh.SetVertices(lines); page.LineMesh.SetColors(_lineTint); page.LineMesh.SetIndices(_modelIdentity, 0, lines.Count, MeshTopology.Lines, 0, true);
         }
         private RawImage HoloSheet(string name, Texture2D texture)
         {
@@ -114,7 +108,6 @@ namespace SecondChance
                 var sweep = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; for (int i = 0; i < 64; i++) { float t = i / 63f; sweep.SetPixel(0, i, new Color(0.6f, 1f, 1f, i == 0 || i == 63 ? 0f : 0.26f * Mathf.Sin(t * Mathf.PI) * Mathf.Sin(t * Mathf.PI))); } sweep.Apply();
                 _blockScan = HoloSheet("SecondChanceHoloScan", scan); _blockSweep = HoloSheet("SecondChanceHoloSweep", sweep);
             }
-            SyncHeightLines();
             if (!_blockBeam) return;
             if (_blockBeam.enabled != on) { _blockBeam.enabled = on; _blockScan.enabled = on; _blockSweep.enabled = on; }
             if (!on) return;
