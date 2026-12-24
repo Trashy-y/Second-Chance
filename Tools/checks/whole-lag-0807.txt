@@ -1,0 +1,23 @@
+# v0.7.207: cost of the open whole-stage view (off / normal map / map + whole-stage view), walking.
+timeout 6
+window 1920 1080
+mute
+start
+god
+expanded 0
+flat 0
+trystage rootjungle
+wait 4
+tp -168.28 38.50 -77.36
+wait 5
+whole 1
+whole 0
+wholeframes rootjungle
+trystage golemplains
+wait 4
+tp 22.22 -155 -133.38
+wait 4
+whole 1
+whole 0
+wholeframes golemplains
+quit
