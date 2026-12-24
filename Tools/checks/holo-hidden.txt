@@ -1,13 +1,16 @@
 # What hides the big map on Abandoned Aqueduct?
 timeout 3
-window 1280 720
+window 1920 1080
 mute
 start
 god
 trystage goolake
 wait 3
 holofit goolake
-trystage golemplains
-wait 3
-holofit golemplains
+tp 41.2 -120.6 193.3
+wait 1.5
+aim 315 10
+whole 1
+screen corners
+whole 0
 quit
