@@ -1,0 +1,92 @@
+# M pressed right after a stage loads, walking over the map, and a walk to look
+# at the minimap (v0.7.303).
+timeout 5
+window 1280 720
+mute
+start
+god
+trystage rootjungle
+wait 3
+aim 180 8
+film rootjungle-early 6
+hold w 4.6
+wait 0.5
+press m
+wait 5
+holowhere rootjungle-early
+filmed
+press m
+wait 2.2
+aim 0 20
+press m
+wait 2
+holowhere rootjungle-stand
+film rootjungle-over 5
+hold w 3.4
+wait 3.6
+hold s 1.2
+filmed
+press m
+wait 2.2
+film rootjungle-walk 6
+hold w 3
+wait 3.1
+hold w 2.8 200
+filmed
+trystage frozenwall
+wait 3
+aim 180 8
+film frozenwall-early 6
+hold w 4.6
+wait 0.5
+press m
+wait 5
+holowhere frozenwall-early
+filmed
+press m
+wait 2.2
+aim 0 20
+press m
+wait 2
+holowhere frozenwall-stand
+film frozenwall-over 5
+hold w 3.4
+wait 3.6
+hold s 1.2
+filmed
+press m
+wait 2.2
+film frozenwall-walk 6
+hold w 3
+wait 3.1
+hold w 2.8 200
+filmed
+trystage golemplains
+wait 3
+aim 180 8
+film golemplains-early 6
+hold w 4.6
+wait 0.5
+press m
+wait 5
+holowhere golemplains-early
+filmed
+press m
+wait 2.2
+aim 0 20
+press m
+wait 2
+holowhere golemplains-stand
+film golemplains-over 5
+hold w 3.4
+wait 3.6
+hold s 1.2
+filmed
+press m
+wait 2.2
+film golemplains-walk 6
+hold w 3
+wait 3.1
+hold w 2.8 200
+filmed
+quit

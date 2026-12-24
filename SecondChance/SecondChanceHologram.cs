@@ -57,7 +57,7 @@ namespace SecondChance
             var cam = ViewCamera(); if (!body || !cam) return;
             AimHologram(body, cam, HoloFlight + HoloOpen + 0.5f);
             OpenStep("spot", ref lap);
-            Vector3 way = _holoHover - body.corePosition; way.y = 0f; _holoFrom = body.corePosition + way.normalized * 0.5f + Vector3.up * 0.4f; _holoHead = 0f; _holoNear = 1f; _holoAimed = false; _holoBend = Vector3.zero;
+            Vector3 way = _holoHover - body.corePosition; way.y = 0f; _holoFrom = body.corePosition + way.normalized * 0.5f + Vector3.up * 0.4f; _holoHead = 0f; _holoNear = 1f; _holoFresh = true; _holoAimed = false; _holoBend = Vector3.zero;
             _holoSeed = UnityEngine.Random.value * 100f; _holoSqueeze = 0f;
             BuildHologram(_holoWide); OpenStep("projector", ref lap);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f); OpenStep("place", ref lap);
@@ -91,7 +91,7 @@ namespace SecondChance
             return at - body.footPosition;
         }
         // Halfway up it is steered once more, for a survivor who stopped or turned.
-        private bool _holoAimed; private Vector3 _holoBend; private float _holoNear;
+        private bool _holoAimed, _holoFresh; private Vector3 _holoBend; private float _holoNear;
         private void SteerHologram(CharacterBody body)
         {
             _holoAimed = true; var cam = ViewCamera(); if (!cam) return;
@@ -244,7 +244,20 @@ namespace SecondChance
                     else if (!_holoGrassFound && _holoTime > HoloFlight * 0.5f) FindGrass();
                     else if (_holoGrassFound) { long lap = System.Diagnostics.Stopwatch.GetTimestamp(); RefreshHoloItems(); OpenStep("icons", ref lap); }
                     if (_holoTime >= HoloFlight) SetHolo(HoloState.Waiting); break;
-                case HoloState.Waiting: if (WholeReady) SetHolo(HoloState.Open); break;
+                case HoloState.Waiting:
+                    if (!WholeReady) break;
+                    // Just after a stage loads it hangs waiting for the map: a survivor who ran on gets it thrown after them (v0.7.303).
+                    if (_holoFresh && _holoTime > 0.3f && ViewCamera())
+                    {
+                        Vector3 land = _holoLand, centre = _holoCentre, hover = _holoHover, from = _holoDevice.position; float wide = _holoWide;
+                        AimHologram(body, ViewCamera(), HoloFlight + HoloOpen + 0.5f);
+                        if ((_holoLand - land).sqrMagnitude > 9f)
+                        {
+                            DropHologram(); BuildHologram(_holoWide); _holoFrom = from; _holoBend = Vector3.zero; _holoAimed = true; _holoFresh = false; SetHolo(HoloState.Flying); break;
+                        }
+                        _holoLand = land; _holoCentre = centre; _holoHover = hover; _holoWide = wide;
+                    }
+                    _holoFresh = false; SetHolo(HoloState.Open); break;
                 case HoloState.Open:
                     grow = Mathf.SmoothStep(0f, 1f, _holoTime / HoloOpen);
                     light = HologramLight.Opening(_holoTime / HoloOpen, _holoTime, _holoSeed);
@@ -270,7 +283,7 @@ namespace SecondChance
             float f = _holoState == HoloState.Flying ? Mathf.Clamp01(_holoTime / HoloFlight) : 1f, ease = 1f - (1f - f) * (1f - f), sway = f < 1f ? 0f : 0.09f * Mathf.Sin(Time.time * 1.7f), fallen = _holoState == HoloState.Dark ? 9f * _holoTime * _holoTime : 0f;
             _holoDevice.position = Vector3.Lerp(_holoFrom, _holoHover + _holoBend * Mathf.SmoothStep(1f, 0f, (f - 0.45f) / 0.55f), ease) + Vector3.up * (1.6f * Mathf.Sin(f * Mathf.PI) * (1f - f) + sway - fallen);
             _holoDevice.rotation = Quaternion.Euler(180f + (1f - ease) * 720f, ease * 540f + (f < 1f ? 0f : Time.time * 35f % 360f), 0f);
-            _holoDevice.localScale = Vector3.one * (_holoState == HoloState.Dark ? Mathf.Clamp01((HoloDark - _holoTime) * 3f) : 1f);
+            _holoDevice.localScale = Vector3.one * (_holoState == HoloState.Dark ? Mathf.Clamp01((HoloDark - _holoTime) * 3f) : 1f) * Mathf.Lerp(0.3f, 1f, (Vector3.Distance(cam.transform.position, _holoDevice.position) - 2.5f) / 5f); // small beside a wall, where it hangs right before the camera
             bool lit = grow > 0.01f && _holoLight > 0.004f && WholeReady;
             _holoTable.gameObject.SetActive(lit); _holoTexts.gameObject.SetActive(lit);
             foreach (var card in new[] { _holoRange[0], _holoRange[1], _holoRangeText[0].transform, _holoRangeText[1].transform, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTop, _holoCone, _holoPulse }) card.gameObject.SetActive(lit);
@@ -335,7 +348,7 @@ namespace SecondChance
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             // Walking over the map, its header and beam fold away: they filled the screen (v0.7.302).
-            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.05f : 1.2f) ? 0f : 1f, Time.deltaTime * 5f);
+            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.15f : 1.3f) ? 0f : 1f, Time.deltaTime * 5f);
             SetGlow(_holoConeGlow, 0.34f * flicker * Mathf.Lerp(0.25f, 1f, _holoNear)); SetGlow(_holoGlow, 0.34f * flicker);
             _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.985f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
