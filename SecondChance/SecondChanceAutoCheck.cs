@@ -497,6 +497,9 @@ namespace SecondChance
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "onscreen": // onscreen <label>: is the minimap really on the screen? With it, without it, compared
                     yield return OnScreen(step[1]); break;
+                case "uploads": // uploads <label>: longest step of loading a map piece since the last time asked
+                    AutoLog("uploads " + step[1] + ": worst step in ms, begin/vertices/indices/show/lines " + string.Join("/", System.Linq.Enumerable.Select(_uploadWorst, w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices, longest look for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
+                    Array.Clear(_uploadWorst, 0, 5); _uploadLargest = 0; _blockProbeWorst = 0; break;
                 case "slowframes": // slowframes <label> [rounds]: which step makes the slow frames
                     yield return SlowFrames(step[1], step.Length > 2 ? (int)F(2) : 25); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
@@ -986,10 +989,10 @@ namespace SecondChance
             var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false); Color32[] with = null; float scale = Time.timeScale;
             for (int k = 0; k < 2; k++)
             {
-                _minimapPanelObject.SetActive(k == 0); Time.timeScale = 0f; yield return null; yield return new WaitForEndOfFrame();
+                _minimapPanelObject.GetComponent<Canvas>().enabled = k == 0; Time.timeScale = 0f; yield return null; yield return new WaitForEndOfFrame();
                 texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); if (k == 0) with = texture.GetPixels32();
             }
-            var without = texture.GetPixels32(); _minimapPanelObject.SetActive(true); Time.timeScale = scale; Destroy(texture);
+            var without = texture.GetPixels32(); _minimapPanelObject.GetComponent<Canvas>().enabled = true; Time.timeScale = scale; Destroy(texture);
             int changed = 0, corner = 0, w = Screen.width, h = Screen.height;
             for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) { var a = with[y * w + x]; var b = without[y * w + x]; if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 30) continue; changed++; if (x > w * 0.8f && y < h * 0.5f) corner++; }
             float share = corner * 400f / (w * h); AutoLog("onscreen " + label + ": " + (share > 1f ? "ok" : "MISSING") + ", minimap changes " + share.ToString("F1") + "% of the screen in its corner, " + ((changed - corner) * 400f / (w * h)).ToString("F1") + "% elsewhere");
