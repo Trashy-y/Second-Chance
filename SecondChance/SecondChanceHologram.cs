@@ -72,7 +72,7 @@ namespace SecondChance
         // A little to the left, clear of the survivor and the minimap: of many
         // spots the one where the level table lies low, in plain sight and on
         // the screen. Beside a wall that is a smaller one (v0.7.270).
-        private static float _holoFitWeight = 12f; // 0 in the auto-check, to compare
+        private static float _holoFitWeight = 40f; // 0 in the auto-check, to compare
         private static Vector3 FindTableSpot(Vector3 foot, Vector3 eye, Vector3 straight, float tan, float full, out float wide, out Vector3 land, out float height)
         {
             float best = float.MaxValue; Vector3 ahead = straight; wide = full; land = foot; height = foot.y;

@@ -18,13 +18,31 @@ holofit blackbeach
 trystage foggyswamp
 wait 3
 holofit foggyswamp
+tp -28.6 -149.6 -94.5
+wait 1.5
+aim 45 12
+whole 1
+screen swamp-wall
+whole 0
 trystage rootjungle
 wait 3
 holofit rootjungle
 trystage frozenwall
 wait 3
 holofit frozenwall
+tp -174.7 17.6 -83.6
+wait 1.5
+aim 90 12
+whole 1
+screen rally-wall
+whole 0
 trystage goolake
 wait 3
 holofit goolake
+tp 18.1 -104.7 -232.5
+wait 1.5
+aim 225 12
+whole 1
+screen aqueduct-wall
+whole 0
 quit
