@@ -80,7 +80,7 @@ namespace SecondChance
             for (int i = 0; i < p.Length; i++) { float x = (i % n + 0.5f) / n * 2f - 1f, y = (i / n + 0.5f) / n * 2f - 1f, r = Mathf.Sqrt(x * x + y * y); p[i] = new Color(1f, 1f, 1f, Mathf.Clamp01((outer - r) * n * 0.5f) * (inner > 0f ? Mathf.Clamp01((r - inner) * n * 0.5f) : 1f)); }
             t.SetPixels(p); t.Apply(true, true); var s = Sprite.Create(t, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), n * 0.5f); s.hideFlags = HideFlags.DontUnloadUnusedAsset; return s;
         }
-        private static bool Clear(Vector2 from, float under, float radius, float token) => Mathf.Abs(from.x) > radius + token * 1.5f || Mathf.Abs(from.y - under - token * 0.8f) > radius + token * 0.75f;
+        private static bool Clear(Vector2 from, float under, float radius, float token) => Mathf.Abs(from.x) > radius + token * 1.9f || Mathf.Abs(from.y - under - token * 0.8f) > radius + token * 0.75f;
         // The five nearest things and the teleporter say how far they are; they
         // are drawn larger, the rest smaller.
         private const int HoloNearest = 5; private float _holoNextNear; private readonly List<HoloItem> _holoByDistance = new List<HoloItem>();
@@ -133,7 +133,7 @@ namespace SecondChance
                     bool free = ((Vector2)you - at).sqrMagnitude >= (mine + token * 1.5f) * (mine + token * 1.5f); // never over your arrow
                     for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room;
                         // The written distance over a token needs its room too.
-                        if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
+                        if (free && other.Near && item.Near) free = Mathf.Abs(at.x - other.At.x) > token * 4.4f || Mathf.Abs(at.y - other.At.y) > token * 2.2f; if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
                     if (free) { least = cost; best = place; }
                 }
                 item.Want = best; item.At = own + best * token;
