@@ -73,7 +73,7 @@ namespace SecondChance
             BuildHologram(_holoWide);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
         }
-        private float _holoHead;
+        private float _holoHead; private string _holoWhy = ""; // why the last one went, for the auto-check
         // How bad a spot is for a level table: ground poking up through it, a
         // top above eye level (seen edge-on), rock in the line of sight.
         private static float TableSpot(Vector3 foot, Vector3 eye, Vector3 way, float size, float reach, out Vector3 land, out float height)
@@ -112,8 +112,8 @@ namespace SecondChance
         private void UpdateHologram(CharacterBody body)
         {
             if (_holoState == HoloState.None) return;
-            if (!_wholePanel || !_wholePanel.activeSelf) { DropHologram(); return; } // it went with its stage, or the minimap was switched off
-            if (!body) { DropHologram(); return; }
+            if (!_wholePanel || !_wholePanel.activeSelf) { _holoWhy = "panel " + (_wholePanel ? "off" : "gone"); DropHologram(); return; } // it went with its stage, or the minimap was switched off
+            if (!body) { _holoWhy = "no survivor"; DropHologram(); return; }
             _holoTime += Time.deltaTime;
             float light = 0f, grow = 0f;
             switch (_holoState)

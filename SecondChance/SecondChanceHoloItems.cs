@@ -146,7 +146,7 @@ namespace SecondChance
                 worst = Mathf.Max(worst, Vector2.Distance(cam.WorldToScreenPoint(onCard), cam.WorldToScreenPoint(_holoMap(world))));
             }
             var text = new System.Text.StringBuilder(); foreach (var p in kinds) text.Append(p.Key).Append(" x").Append(p.Value).Append(", ");
-            return "holo items: " + total + " on the stage, " + _holoItems.Count + " tracked, " + on + " on the table (" + pinned + " at its edge), " + icons + " with an icon, worst offset " + worst.ToString("F1") + "px | " + text;
+            return "(" + _holoState + ", light " + _holoLight.ToString("F2") + ", last closed: " + _holoWhy + ") holo items: " + total + " on the stage, " + _holoItems.Count + " tracked, " + on + " on the table (" + pinned + " at its edge), " + icons + " with an icon, worst offset " + worst.ToString("F1") + "px | " + text;
         }
         private System.Func<Vector3, Vector3> _holoMap;
     }

@@ -1,0 +1,31 @@
+# Prime Meridian after Limbo: the big map had no items there twice (v0.7.260).
+timeout 4
+window 1280 720
+mute
+start
+god
+trystage limbo
+wait 2.5
+blockcheck limbo 2
+whole 1
+wait 1.5
+holoitems limbo
+whole 0
+trystage meridian
+wait 2.5
+blockcheck meridian 2
+whole 1
+holoitems meridian-0
+screen meridian-0
+wait 1.5
+holoitems meridian-1
+screen meridian-1
+wait 3
+holoitems meridian-2
+whole 0
+wait 2
+whole 1
+wait 1.5
+holoitems meridian-3
+screen meridian-3
+quit
