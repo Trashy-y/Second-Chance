@@ -998,6 +998,7 @@ namespace SecondChance
             int changed = 0, corner = 0, w = Screen.width, h = Screen.height;
             for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) { var a = with[y * w + x]; var b = without[y * w + x]; if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 30) continue; changed++; if (x > w * 0.8f && y < h * 0.5f) corner++; }
             float share = corner * 400f / (w * h); AutoLog("onscreen " + label + ": " + (share > 1f ? "ok" : "MISSING") + ", minimap changes " + share.ToString("F1") + "% of the screen in its corner, " + ((changed - corner) * 400f / (w * h)).ToString("F1") + "% elsewhere");
+            yield return null; yield return new WaitForEndOfFrame(); // a picture taken right after must not catch the frame without it
         }
         private static float Worst(List<float> all, float share) { if (all.Count == 0) return 0f; all.Sort(); return all[Mathf.Min(all.Count - 1, (int)(all.Count * share))]; }
         private bool _mapTestHidden; // the auto-check's "no map" while the projector is out
