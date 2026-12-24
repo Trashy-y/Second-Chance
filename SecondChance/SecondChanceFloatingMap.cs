@@ -49,7 +49,7 @@ namespace SecondChance
 
         // Where a triangle crosses each full 10m of height: glowing lines that
         // stay on the ground as you walk, one pixel wide at any slope.
-        private static void HeightLines(List<float> v, int o, List<Vector3> main, List<Vector3> between)
+        private static void HeightLines(Raw<float> v, int o, Raw<Vector3> main, Raw<Vector3> between)
         {
             // Not on cliffs: there the lines pile up into noise (v0.7.251).
             float ux = v[o + 3] - v[o], uy = v[o + 4] - v[o + 1], uz = v[o + 5] - v[o + 2], wx = v[o + 6] - v[o], wy = v[o + 7] - v[o + 1], wz = v[o + 8] - v[o + 2];
@@ -64,13 +64,13 @@ namespace SecondChance
                     float t = (at - v[p + 1]) / (v[q + 1] - v[p + 1]); n++;
                     lines.Add(new Vector3(v[p] + (v[q] - v[p]) * t, at + HeightLineLift, v[p + 2] + (v[q + 2] - v[p + 2]) * t));
                 }
-                if (n == 1) lines.RemoveAt(lines.Count - 1);
+                if (n == 1) lines.Count--;
             }
         }
         // One draw for both kinds: every 20m bright, the 10m between fainter.
         private static readonly Color32 LineBright = new Color(0.6f, 1f, 1f, 0.42f), LineFaint = new Color(0.6f, 1f, 1f, 0.16f);
         private static readonly VertexAttributeDescriptor[] LineLayout = { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4) };
-        private void UploadLines(ModelMapPage page, LineVertex[] lines, int count)
+        private void UploadLines(ModelMapPage page, Raw<LineVertex> lines, int count)
         {
             if (count == 0) { if (page.LineRenderer) page.LineMesh.Clear(); return; }
             if (!page.LineRenderer)
@@ -85,7 +85,7 @@ namespace SecondChance
                 page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterial = _heightLineMaterial; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
             }
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices; var mesh = page.LineMesh; mesh.Clear();
-            mesh.SetVertexBufferParams(count, LineLayout); mesh.SetVertexBufferData(lines, 0, 0, count, 0, quiet); mesh.SetIndexBufferParams(count, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, count, quiet);
+            mesh.SetVertexBufferParams(count, LineLayout); mesh.SetVertexBufferData(Native(lines), 0, 0, count, 0, quiet); mesh.SetIndexBufferParams(count, IndexFormat.UInt32); mesh.SetIndexBufferData(Native(_modelIdentity), 0, 0, count, quiet);
             mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, count, MeshTopology.Lines), quiet); var around = page.Mesh.bounds; around.Expand(HeightLineLift * 2f + 1f); mesh.bounds = around;
         }
         // The beam below, on the HUD: the map is not drawn again for it.

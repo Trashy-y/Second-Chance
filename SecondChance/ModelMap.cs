@@ -118,7 +118,7 @@ namespace SecondChance
                     using (var gw = new System.IO.BinaryWriter(gz))
                     {
                         WriteFloats(gw, roofGrid); WriteFloats(gw, lowGrid); WriteFloats(gw, capFootGrid);
-                        bytes = new byte[pitGrid.Length]; Buffer.BlockCopy(pitGrid, 0, bytes, 0, bytes.Length); gw.Write(bytes);
+                        gw.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pitGrid.Span));
                     }
                     w.Write((int)ms.Length); w.Write(ms.GetBuffer(), 0, (int)ms.Length);
                 }
@@ -164,7 +164,7 @@ namespace SecondChance
                         using (var gr = new System.IO.BinaryReader(gz))
                         {
                             map.roofGrid = ReadFloats(gr, cells); map.lowGrid = ReadFloats(gr, cells); map.capFootGrid = ReadFloats(gr, cells);
-                            map.pitGrid = new bool[cells]; Fill(gr, map.pitGrid);
+                            map.pitGrid = new Raw<bool>(cells); Fill(gr, map.pitGrid.Span);
                         }
                         r.BaseStream.Position = after;
                     }
@@ -176,19 +176,20 @@ namespace SecondChance
             }
             catch (Exception) { return null; }
         }
-        private static void WriteFloats(System.IO.BinaryWriter w, float[] a)
+        private static void WriteFloats(System.IO.BinaryWriter w, Raw<float> a)
         {
-            var bytes = new byte[a.Length * 4]; Buffer.BlockCopy(a, 0, bytes, 0, bytes.Length); w.Write(bytes);
+            w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.Span));
         }
-        private static float[] ReadFloats(System.IO.BinaryReader r, int n)
+        private static Raw<float> ReadFloats(System.IO.BinaryReader r, int n)
         {
-            var a = new float[n]; Fill(r, a); return a;
+            var a = new Raw<float>(n); Fill(r, a.Span); return a;
         }
         // Straight into the array: a second copy of a big stage is 130MB the
         // game has to collect again.
-        private static void Fill<T>(System.IO.BinaryReader r, T[] into) where T : struct
+        private static void Fill<T>(System.IO.BinaryReader r, T[] into) where T : struct => Fill(r, into.AsSpan());
+        private static void Fill<T>(System.IO.BinaryReader r, Span<T> into) where T : struct
         {
-            var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(into.AsSpan());
+            var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(into);
             while (bytes.Length > 0) { int n = r.Read(bytes); if (n <= 0) throw new System.IO.EndOfStreamException(); bytes = bytes.Slice(n); }
         }
         public bool FromCache { get; private set; }
@@ -662,18 +663,18 @@ namespace SecondChance
         // plus where each slab starts.
         public sealed class Page
         {
-            public readonly List<float> Vertices = new List<float>(), Normals = new List<float>();
+            public readonly Raw<float> Vertices = new Raw<float>(), Normals = new Raw<float>();
             public readonly List<int> SlabValue = new List<int>(), SlabFirstTriangle = new List<int>();
             public readonly List<bool> SlabRoof = new List<bool>(), SlabPit = new List<bool>(), SlabCap = new List<bool>();
             public int TriangleCount, RoofTriangles, PitTriangles, CapTriangles;
-            public readonly List<float> CapFoot = new List<float>(), CapTop = new List<float>();
-            internal readonly List<float> PitPieces = new List<float>();
-            internal readonly List<int> PitNormal = new List<int>();
+            public readonly Raw<float> CapFoot = new Raw<float>(), CapTop = new Raw<float>();
+            internal readonly Raw<float> PitPieces = new Raw<float>();
+            internal readonly Raw<int> PitNormal = new Raw<int>();
             public float MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
             // Scratch: unsorted pieces and their sort keys.
-            internal readonly List<float> Pieces = new List<float>();
-            internal readonly List<sbyte> PieceFacing = new List<sbyte>();
-            internal readonly List<int> PieceNormal = new List<int>();
+            internal readonly Raw<float> Pieces = new Raw<float>();
+            internal readonly Raw<sbyte> PieceFacing = new Raw<sbyte>();
+            internal readonly Raw<int> PieceNormal = new Raw<int>();
             internal int[] Keys = new int[0], Order = new int[0];
             public void Clear()
             {
@@ -683,7 +684,7 @@ namespace SecondChance
                 MinX = MinY = MinZ = float.MaxValue; MaxX = MaxY = MaxZ = float.MinValue;
             }
         }
-        private List<float> poly = new List<float>(), polyOut = new List<float>();
+        private Raw<float> poly = new Raw<float>(), polyOut = new Raw<float>();
         private int[] cornerScratch = new int[PageCells * PageCells];
 
         // The same map with its own BuildPage scratch, so several threads can
@@ -694,19 +695,19 @@ namespace SecondChance
             if (last != null)
             {
                 // The buffers of the worker's previous map, already grown.
-                w.poly = last.poly; w.polyOut = last.polyOut; w.cornerScratch = last.cornerScratch; w.hiddenCells = last.hiddenCells; w.hiddenDrop = last.hiddenDrop;
+                w.poly = last.poly; w.polyOut = last.polyOut; w.cornerScratch = last.cornerScratch; w.hiddenScratch = last.hiddenScratch;
                 w.splitPieces = last.splitPieces; w.splitFacing = last.splitFacing; w.splitNormal = last.splitNormal; w.band = last.band;
                 w.smoothIndex = last.smoothIndex; w.smoothSum = last.smoothSum; w.cornerSlot = last.cornerSlot;
                 w.roofSplitOut = last.roofSplitOut; w.roofSplitFacing = last.roofSplitFacing; w.roofSplitNormal = last.roofSplitNormal; w.roofWork = last.roofWork;
                 w.sightPiece = last.sightPiece; w.sightKey = last.sightKey;
                 return w;
             }
-            w.sightPiece = new List<float>(); w.sightKey = new int[1];
-            w.poly = new List<float>(); w.polyOut = new List<float>(); w.cornerScratch = new int[cornerScratch.Length];
-            w.hiddenCells = new List<int>[hiddenCells.Length]; w.hiddenDrop = new bool[0];
-            w.splitPieces = new List<float>(); w.splitFacing = new List<sbyte>(); w.splitNormal = new List<int>(); w.band = new float[band.Length];
-            w.smoothIndex = new int[0]; w.smoothSum = new float[0]; w.cornerSlot = new int[0];
-            w.roofSplitOut = new List<float>(); w.roofSplitFacing = new List<sbyte>(); w.roofSplitNormal = new List<int>();
+            w.sightPiece = new Raw<float>(); w.sightKey = new int[1];
+            w.poly = new Raw<float>(); w.polyOut = new Raw<float>(); w.cornerScratch = new int[cornerScratch.Length];
+            w.hiddenScratch = new HiddenScratch();
+            w.splitPieces = new Raw<float>(); w.splitFacing = new Raw<sbyte>(); w.splitNormal = new Raw<int>(); w.band = new float[band.Length];
+            w.smoothIndex = new Raw<int>(); w.smoothSum = new Raw<float>(); w.cornerSlot = new Raw<int>();
+            w.roofSplitOut = new Raw<float>(); w.roofSplitFacing = new Raw<sbyte>(); w.roofSplitNormal = new Raw<int>();
             w.roofWork = new float[roofWork.Length][];
             for (int i = 0; i < roofWork.Length; i++) w.roofWork[i] = new float[roofWork[i].Length];
             return w;
@@ -855,10 +856,9 @@ namespace SecondChance
         public sealed unsafe class Plain : IDisposable
         {
             public readonly Raw<float> V = new Raw<float>(), N = new Raw<float>(); public int Triangles, Skipped;
-            internal readonly Raw<sbyte> Facing = new Raw<sbyte>(); internal readonly Raw<int> Scan = new Raw<int>(), Table = new Raw<int>(), Slot = new Raw<int>(), Next = new Raw<int>(), Entry = new Raw<int>(); internal readonly Raw<float> Sum = new Raw<float>(); internal readonly Raw<bool> Drop = new Raw<bool>();
-            internal readonly int[] Head = new int[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
-            internal readonly List<float> BigV = new List<float>(); internal readonly List<sbyte> BigFacing = new List<sbyte>(); internal readonly List<int> BigScan = new List<int>();
-            public void Dispose() { V.Dispose(); N.Dispose(); Facing.Dispose(); Scan.Dispose(); Table.Dispose(); Slot.Dispose(); Next.Dispose(); Entry.Dispose(); Sum.Dispose(); Drop.Dispose(); }
+            internal readonly Raw<sbyte> Facing = new Raw<sbyte>(); internal readonly Raw<int> Scan = new Raw<int>(), Table = new Raw<int>(), Slot = new Raw<int>(); internal readonly Raw<float> Sum = new Raw<float>(); internal readonly HiddenScratch Hidden = new HiddenScratch();
+            internal readonly Raw<float> BigV = new Raw<float>(); internal readonly Raw<sbyte> BigFacing = new Raw<sbyte>(); internal readonly Raw<int> BigScan = new Raw<int>();
+            public void Dispose() { V.Dispose(); N.Dispose(); Facing.Dispose(); Scan.Dispose(); Table.Dispose(); Slot.Dispose(); Sum.Dispose(); BigV.Dispose(); BigFacing.Dispose(); BigScan.Dispose(); }
         }
         // keep: is this place near enough to be drawn at all?
         public unsafe void BuildPlain(int px, int pz, Func<float, float, bool> keep, Plain page)
@@ -886,7 +886,7 @@ namespace SecondChance
                     page.Facing.Add(page.BigFacing[t]); page.Scan.Add(page.BigScan[t]);
                 }
             }
-            if (RemoveCoveredFloors) RemoveHiddenFloors(page);
+            if (RemoveCoveredFloors) RemoveHiddenFloors(page.V, page.Facing, page.Scan, page.Hidden);
             int n = page.Triangles = page.Facing.Count; if (n == 0) return;
             // Each face's own normal, then corners shared as in SmoothNormals.
             float* v = page.V.At, nr = page.N.Take(n * 9);
@@ -923,9 +923,10 @@ namespace SecondChance
             return (int)(h ^ h >> 16) & int.MaxValue;
         }
         // The same rule as RemoveHiddenFloors for a small-map page, below.
-        private static unsafe void RemoveHiddenFloors(Plain page)
+        internal sealed class HiddenScratch { public readonly int[] Head = new int[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)]; public readonly Raw<int> Next = new Raw<int>(), Entry = new Raw<int>(); public readonly Raw<bool> Drop = new Raw<bool>(); }
+        private static unsafe int RemoveHiddenFloors(Raw<float> pieces, Raw<sbyte> facings, Raw<int> scans, HiddenScratch page)
         {
-            float* p = page.V.At; int n = page.Facing.Count, side = (int)(PageCells * CellSize / HiddenCell); if (n < 2) return; sbyte* facing = page.Facing.At;
+            float* p = pieces.At; int n = facings.Count, side = (int)(PageCells * CellSize / HiddenCell); if (n < 2) return 0; sbyte* facing = facings.At;
             float x0 = float.MaxValue, z0 = float.MaxValue; for (int i = 0; i < n * 9; i += 3) { x0 = Math.Min(x0, p[i]); z0 = Math.Min(z0, p[i + 2]); }
             var head = page.Head; for (int i = 0; i < head.Length; i++) head[i] = -1; page.Next.Count = page.Entry.Count = 0;
             for (int t = 0; t < n; t++)
@@ -955,9 +956,9 @@ namespace SecondChance
                 }
                 if (hidden) { drop[t] = true; dropped++; }
             }
-            if (dropped == 0) return; int w = 0; int* scan = page.Scan.At;
+            if (dropped == 0) return 0; int w = 0; int* scan = scans.At;
             for (int t = 0; t < n; t++) { if (drop[t]) continue; if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; facing[w] = facing[t]; scan[w] = scan[t]; } w++; }
-            page.V.Count = w * 9; page.Facing.Count = page.Scan.Count = w;
+            pieces.Count = w * 9; facings.Count = scans.Count = w; return dropped;
         }
         // Ceilings are not drawn; those over a pit (IsPit at their middle)
         // move to the page's pit list, the rest are dropped.
@@ -990,79 +991,8 @@ namespace SecondChance
         public static bool RemoveCoveredFloors = true;
         public const float HiddenFloorMin = 0.02f, HiddenFloorMax = 1.5f, HiddenCell = 2f;
         public int HiddenFloors { get; private set; }
-        private List<int>[] hiddenCells = new List<int>[(int)(PageCells * CellSize / HiddenCell) * (int)(PageCells * CellSize / HiddenCell)];
-        private bool[] hiddenDrop = new bool[0];
-        private void RemoveHiddenFloors(Page page)
-        {
-            var p = page.Pieces;
-            int n = p.Count / 9, side = (int)(PageCells * CellSize / HiddenCell);
-            if (n < 2) return;
-            float x0 = float.MaxValue, z0 = float.MaxValue;
-            for (int i = 0; i < n * 9; i += 3) { x0 = Math.Min(x0, p[i]); z0 = Math.Min(z0, p[i + 2]); }
-            foreach (var l in hiddenCells) l?.Clear();
-            for (int t = 0; t < n; t++)
-            {
-                if (page.PieceFacing[t] <= 0) continue;
-                int o = t * 9;
-                int ax = Math.Max(0, (int)((Math.Min(p[o], Math.Min(p[o + 3], p[o + 6])) - x0) / HiddenCell)), bx = Math.Min(side - 1, (int)((Math.Max(p[o], Math.Max(p[o + 3], p[o + 6])) - x0) / HiddenCell));
-                int az = Math.Max(0, (int)((Math.Min(p[o + 2], Math.Min(p[o + 5], p[o + 8])) - z0) / HiddenCell)), bz = Math.Min(side - 1, (int)((Math.Max(p[o + 2], Math.Max(p[o + 5], p[o + 8])) - z0) / HiddenCell));
-                for (int z = az; z <= bz; z++)
-                    for (int x = ax; x <= bx; x++)
-                        (hiddenCells[z * side + x] ?? (hiddenCells[z * side + x] = new List<int>())).Add(t);
-            }
-            if (hiddenDrop.Length < n) hiddenDrop = new bool[Math.Max(n, hiddenDrop.Length * 2)];
-            int dropped = 0;
-            for (int t = 0; t < n; t++)
-            {
-                hiddenDrop[t] = false;
-                if (page.PieceFacing[t] <= 0) continue;
-                int o = t * 9;
-                float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
-                bool hidden = true;
-                for (int k = -1; k <= 2 && hidden; k++)
-                {
-                    float x = mx, y = my, z = mz;
-                    // Corners a hair inside, so a cover sharing the edge still counts.
-                    if (k >= 0) { x = p[o + k * 3] * 0.98f + mx * 0.02f; y = p[o + k * 3 + 1] * 0.98f + my * 0.02f; z = p[o + k * 3 + 2] * 0.98f + mz * 0.02f; }
-                    hidden = CoveredAbove(p, page.PieceFacing, t, x, y, z, x0, z0, side);
-                }
-                if (hidden) { hiddenDrop[t] = true; dropped++; }
-            }
-            if (dropped == 0) return;
-            HiddenFloors += dropped;
-            int w = 0;
-            for (int t = 0; t < n; t++)
-            {
-                if (hiddenDrop[t]) continue;
-                if (w != t) { for (int k = 0; k < 9; k++) p[w * 9 + k] = p[t * 9 + k]; page.PieceFacing[w] = page.PieceFacing[t]; page.PieceNormal[w] = page.PieceNormal[t]; }
-                w++;
-            }
-            p.RemoveRange(w * 9, p.Count - w * 9);
-            page.PieceFacing.RemoveRange(w, page.PieceFacing.Count - w);
-            page.PieceNormal.RemoveRange(w, page.PieceNormal.Count - w);
-        }
-        private bool CoveredAbove(List<float> p, List<sbyte> facing, int self, float x, float y, float z, float x0, float z0, int side)
-        {
-            int cx = (int)((x - x0) / HiddenCell), cz = (int)((z - z0) / HiddenCell);
-            if (cx < 0 || cz < 0 || cx >= side || cz >= side) return false;
-            var list = hiddenCells[cz * side + cx];
-            if (list == null) return false;
-            foreach (int u in list)
-            {
-                if (u == self) continue;
-                int o = u * 9;
-                float ax = p[o], az = p[o + 2], bx = p[o + 3], bz = p[o + 5], qx = p[o + 6], qz = p[o + 8];
-                float area = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
-                if (Math.Abs(area) < 1e-6f) continue;
-                float w0 = ((bx - x) * (qz - z) - (bz - z) * (qx - x)) / area;
-                float w1 = ((qx - x) * (az - z) - (qz - z) * (ax - x)) / area;
-                float w2 = 1 - w0 - w1;
-                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-                float gap = w0 * p[o + 1] + w1 * p[o + 4] + w2 * p[o + 7] - y;
-                if (gap >= HiddenFloorMin && gap <= HiddenFloorMax) return true;
-            }
-            return false;
-        }
+        private HiddenScratch hiddenScratch = new HiddenScratch();
+        private void RemoveHiddenFloors(Page page) => HiddenFloors += RemoveHiddenFloors(page.Pieces, page.PieceFacing, page.PieceNormal, hiddenScratch);
 
         // Colour bands change only at whole slabs (SlabHeight), but each piece
         // took one band from its middle, so on a gentle slope the band edge
@@ -1079,9 +1009,9 @@ namespace SecondChance
         public const float SplitMinSpan = 3f;
         public const float TallSplit = 16f;
         public int SlabSplits { get; private set; }
-        private List<float> splitPieces = new List<float>();
-        private List<sbyte> splitFacing = new List<sbyte>();
-        private List<int> splitNormal = new List<int>();
+        private Raw<float> splitPieces = new Raw<float>();
+        private Raw<sbyte> splitFacing = new Raw<sbyte>();
+        private Raw<int> splitNormal = new Raw<int>();
         private float[] band = new float[3 * 3 * 4];
         private void SplitAtSlabs(Page page)
         {
@@ -1156,7 +1086,7 @@ namespace SecondChance
         }
         // Where edge (a,b) meets the plane y = h, from the edge's endpoints in a
         // fixed order (whichever comes first by x, z, y), written to band[m].
-        private int Cross(List<float> p, int a, int b, float h, int m)
+        private int Cross(Raw<float> p, int a, int b, float h, int m)
         {
             if (p[b] < p[a] || p[b] == p[a] && (p[b + 2] < p[a + 2] || p[b + 2] == p[a + 2] && p[b + 1] < p[a + 1])) { int s = a; a = b; b = s; }
             float t = (h - p[a + 1]) / (p[b + 1] - p[a + 1]);
@@ -1169,18 +1099,15 @@ namespace SecondChance
         // 60 degrees from its own face (a real edge stays sharp). The ray-
         // rebuilt rock is rows of thin strips whose flat normals differ a
         // little row to row; flat shaded they read as stripes.
-        private int[] smoothIndex = new int[0]; // corner number + 1 by place, a plain hash table (v0.7.304)
-        private float[] smoothSum = new float[0];
-        private void SmoothNormals(Page page)
+        private Raw<int> smoothIndex = new Raw<int>(); // corner number + 1 by place, a plain hash table (v0.7.304)
+        private Raw<float> smoothSum = new Raw<float>();
+        private unsafe void SmoothNormals(Page page)
         {
             int corners = page.TriangleCount * 3;
             if (corners == 0) return;
             int size = 1024; while (size < corners * 2) size *= 2; // the first corner at each place holds its slot
-            if (smoothIndex.Length < size) smoothIndex = new int[size]; else Array.Clear(smoothIndex, 0, size);
-            var table = smoothIndex; int mask = size - 1;
-            if (smoothSum.Length < corners * 3) smoothSum = new float[corners * 3];
-            var v = page.Vertices; var nr = page.Normals;
-            var slot = cornerSlot.Length < corners ? (cornerSlot = new int[corners]) : cornerSlot;
+            smoothIndex.Count = smoothSum.Count = cornerSlot.Count = 0; int* table = smoothIndex.Take(size), slot = cornerSlot.Take(corners); for (int i = 0; i < size; i++) table[i] = 0;
+            int mask = size - 1; float* sum = smoothSum.Take(corners * 3), v = page.Vertices.At, nr = page.Normals.At;
             int used = 0;
             for (int c = 0; c < corners; c++)
             {
@@ -1188,7 +1115,7 @@ namespace SecondChance
                 for (int i = PlaceHash(x, y, z) & mask; ; i = i + 1 & mask)
                 {
                     int first = table[i] - 1;
-                    if (first < 0) { table[i] = c + 1; id = used++; smoothSum[id * 3] = smoothSum[id * 3 + 1] = smoothSum[id * 3 + 2] = 0; break; }
+                    if (first < 0) { table[i] = c + 1; id = used++; sum[id * 3] = sum[id * 3 + 1] = sum[id * 3 + 2] = 0; break; }
                     if (v[first * 3] == x && v[first * 3 + 1] == y && v[first * 3 + 2] == z) { id = slot[first]; break; }
                 }
                 slot[c] = id;
@@ -1202,12 +1129,12 @@ namespace SecondChance
                 // The face's own shading normal (as scanned) weighted by area.
                 float area2 = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
                 ax = nr[o] * area2; ay = nr[o + 1] * area2; az = nr[o + 2] * area2;
-                for (int k = 0; k < 3; k++) { int id = slot[t * 3 + k]; smoothSum[id * 3] += ax; smoothSum[id * 3 + 1] += ay; smoothSum[id * 3 + 2] += az; }
+                for (int k = 0; k < 3; k++) { int id = slot[t * 3 + k]; sum[id * 3] += ax; sum[id * 3 + 1] += ay; sum[id * 3 + 2] += az; }
             }
             for (int c = 0; c < corners; c++)
             {
                 int id = slot[c];
-                float sx = smoothSum[id * 3], sy = smoothSum[id * 3 + 1], sz = smoothSum[id * 3 + 2];
+                float sx = sum[id * 3], sy = sum[id * 3 + 1], sz = sum[id * 3 + 2];
                 float l = (float)Math.Sqrt(sx * sx + sy * sy + sz * sz);
                 if (l <= 0) continue;
                 sx /= l; sy /= l; sz /= l;
@@ -1215,7 +1142,7 @@ namespace SecondChance
                 nr[c * 3] = sx; nr[c * 3 + 1] = sy; nr[c * 3 + 2] = sz;
             }
         }
-        private int[] cornerSlot = new int[0];
+        private Raw<int> cornerSlot = new Raw<int>();
         // True when (x,z) lies in a cut-off corner of cell (cx,cz).
         private static bool InCutCorner(int cornerBits, int cx, int cz, float x, float z)
         {
@@ -1229,7 +1156,7 @@ namespace SecondChance
             return false;
         }
         // A big triangle clipped to each accepted cell of the page it overlaps.
-        private void ClipBig(int index, int px, int pz, int mask, int[] corners, List<float> output, List<sbyte> outputFacing, List<int> outputNormal)
+        private void ClipBig(int index, int px, int pz, int mask, int[] corners, Raw<float> output, Raw<sbyte> outputFacing, Raw<int> outputNormal)
         {
             int o = index * 9;
             float minX = Math.Min(tris[o], Math.Min(tris[o + 3], tris[o + 6])), maxX = Math.Max(tris[o], Math.Max(tris[o + 3], tris[o + 6]));
@@ -1280,7 +1207,7 @@ namespace SecondChance
             }
             poly.Clear(); poly.AddRange(polyOut);
         }
-        private static void Append(List<float> t, int o, Page page, int scan)
+        private static void Append(Raw<float> t, int o, Page page, int scan)
         {
             float ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
             float vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
@@ -1312,7 +1239,7 @@ namespace SecondChance
         public const int RoofSpread = 3, RoofMaxColumns = 6000000;
         private float roofX0, roofZ0, roofColumn = 1f;
         private int roofW, roofH;
-        private float[] roofGrid;
+        private Raw<float> roofGrid;
         public float RoofColumnSize => roofColumn;
 
         // Large scratch arrays the collector never sees (v0.7.281).
@@ -1341,33 +1268,36 @@ namespace SecondChance
             // Floor heights per column, in column order (two passes: count, fill).
             int cells = roofW * roofH;
             int* start = scratch.Ints(cells + 1); for (int c = 0; c <= cells; c++) start[c] = 0;
-            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => start[col + 1]++);
+            Action<int, float> visit = (col, y) => start[col + 1]++; // made once: one per triangle was 24 MB on Sundered Grove (v0.7.308)
+            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, visit);
             for (int c = 0; c < cells; c++) start[c + 1] += start[c];
             float* floorsY = scratch.Floats(start[cells]);
             int* next = scratch.Ints(cells);
             for (int c = 0; c < cells; c++) next[c] = start[c];
-            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, (col, y) => floorsY[next[col]++] = y);
-            var lowest = new float[cells];
+            visit = (col, y) => floorsY[next[col]++] = y;
+            for (int t = 0; t < count; t++) if (facings[t] > 0 && !Hidden(t)) Rasterize(t, visit);
+            var lowest = new Raw<float>(cells);
             for (int c = 0; c < cells; c++) lowest[c] = float.PositiveInfinity;
-            var bare = new bool[cells];
+            var bare = new Raw<bool>(cells); bare.Span.Clear();
+            int now = 0; visit = (col, c) =>
+            {
+                if (facings[now] == -1 && !bare[col])
+                {
+                    bool under = false;
+                    for (int k = start[col]; k < start[col + 1] && !under; k++) under = floorsY[k] < c - 0.25f && c - floorsY[k] <= RoofReach;
+                    if (!under) bare[col] = true;
+                }
+                if (c >= lowest[col]) return;
+                for (int k = start[col]; k < start[col + 1]; k++)
+                {
+                    float gap = c - floorsY[k];
+                    if (gap >= RoofRoom && gap <= RoofReach) { lowest[col] = c; return; }
+                }
+            };
             for (int t = 0; t < count; t++)
             {
                 if (facings[t] >= 0 || facings[t] == -2 && !OverhangRoofs || Hidden(t)) continue;
-                Rasterize(t, (col, c) =>
-                {
-                    if (facings[t] == -1 && !bare[col])
-                    {
-                        bool under = false;
-                        for (int k = start[col]; k < start[col + 1] && !under; k++) under = floorsY[k] < c - 0.25f && c - floorsY[k] <= RoofReach;
-                        if (!under) bare[col] = true;
-                    }
-                    if (c >= lowest[col]) return;
-                    for (int k = start[col]; k < start[col + 1]; k++)
-                    {
-                        float gap = c - floorsY[k];
-                        if (gap >= RoofRoom && gap <= RoofReach) { lowest[col] = c; return; }
-                    }
-                });
+                now = t; Rasterize(t, visit);
             }
             int spread = Math.Max(1, (int)Math.Round(RoofSpread / roofColumn));
             float* own = scratch.Floats(cells); for (int c = 0; c < cells; c++) own[c] = lowest[c];
@@ -1410,7 +1340,7 @@ namespace SecondChance
                 }
             roofGrid = lowest; pitGrid = bare;
             // Caps: lowest floor per column, and columns near a roof.
-            var low = new float[cells];
+            var low = new Raw<float>(cells);
             for (int c = 0; c < cells; c++)
             {
                 float m = float.PositiveInfinity;
@@ -1425,23 +1355,23 @@ namespace SecondChance
             // any wall, and Titanic Plains still showed thin black slivers).
             spread = Math.Max(1, (int)Math.Round(CapSpread / roofColumn));
             float* near = scratch.Floats(cells); MinAround(own, row, near, roofW, roofH, spread);
-            var foot = new float[cells];
-            var queue = new Queue<int>();
+            var foot = new Raw<float>(cells);
+            int* queue = scratch.Ints(cells); int queued = 0, taken = 0; // each column goes in once
             for (int q = 0; q < cells; q++)
             {
                 foot[q] = float.NaN;
-                if (!float.IsInfinity(low[q]) && low[q] > near[q] + RoofRoom) { foot[q] = near[q]; queue.Enqueue(q); }
+                if (!float.IsInfinity(low[q]) && low[q] > near[q] + RoofRoom) { foot[q] = near[q]; queue[queued++] = q; }
             }
-            while (queue.Count > 0)
+            while (taken < queued)
             {
-                int q = queue.Dequeue(), qx = q % roofW, qz = q / roofW;
+                int q = queue[taken++], qx = q % roofW, qz = q / roofW;
                 for (int d = 0; d < 4; d++)
                 {
                     int nx = qx + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = qz + (d == 2 ? 1 : d == 3 ? -1 : 0);
                     if (nx < 0 || nz < 0 || nx >= roofW || nz >= roofH) continue;
                     int nq = nz * roofW + nx;
                     if (!float.IsNaN(foot[nq]) || float.IsInfinity(low[nq]) || Math.Abs(low[nq] - low[q]) > CapGrowStep || low[nq] <= foot[q] + RoofRoom) continue;
-                    foot[nq] = foot[q]; queue.Enqueue(nq);
+                    foot[nq] = foot[q]; queue[queued++] = nq;
                 }
             }
             if (HighCaps) for (int q = 0; q < cells; q++) if (!float.IsNaN(foot[q])) foot[q] = SolidFoot;
@@ -1457,7 +1387,7 @@ namespace SecondChance
         public static bool FillPits = true;
         public static bool OverhangRoofs = true;
         public const float PitAbove = RoofRoom, PitReach = 60f, PitBelow = 1f;
-        private bool[] pitGrid;
+        private Raw<bool> pitGrid;
         public bool IsPit(float x, float z)
         {
             if (pitGrid == null) return false;
@@ -1502,7 +1432,7 @@ namespace SecondChance
         // whose feet are at playerY: pressed just under them, or hidden.
         // Only tops pressed onto the plateau (more than flattenAbove up)
         // are checked: lower ones stand on their own walls.
-        public static void PlaceCap(IReadOnlyList<float> v, int o, float topY, float playerY, float flattenAbove, float[] outBuf)
+        public static void PlaceCap(Raw<float> v, int o, float topY, float playerY, float flattenAbove, float[] outBuf)
         {
             if (v[o + 1] < (RoofBack + SolidFoot) / 2)
             {
@@ -1516,7 +1446,7 @@ namespace SecondChance
             PressPit(v, o, playerY - PitBelow, outBuf);
             if (topY > playerY + flattenAbove && v[o + 1] > playerY + CapFootAbove) for (int k = 3; k < 9; k++) outBuf[k] = outBuf[k % 3];
         }
-        private float[] lowGrid, capFootGrid;
+        private Raw<float> lowGrid, capFootGrid;
         // Separable min over a (2r+1) square of columns.
         private static unsafe void MinAround(float* g, float* row, float* res, int w, int h, int r)
         {
@@ -1552,7 +1482,7 @@ namespace SecondChance
         }
         public bool IsCap(float x, float y, float z) => !float.IsNaN(CapFoot(x, y, z));
         // A pit piece pressed flat to height y, facing up.
-        public static void PressPit(IReadOnlyList<float> v, int o, float y, float[] outBuf)
+        public static void PressPit(Raw<float> v, int o, float y, float[] outBuf)
         {
             for (int k = 0; k < 3; k++) { outBuf[k * 3] = v[o + k * 3]; outBuf[k * 3 + 1] = y; outBuf[k * 3 + 2] = v[o + k * 3 + 2]; }
         }
@@ -1595,7 +1525,7 @@ namespace SecondChance
         }
 
         // keys[t] = 1 for a roof piece, 0 otherwise.
-        private void ClassifyRoofs(List<float> p, int n, int[] keys)
+        private void ClassifyRoofs(Raw<float> p, int n, int[] keys)
         {
             for (int t = 0; t < n; t++) keys[t] = RoofVotes(p, t * 9, out bool steep) != 0 && !(KeepSolidWalls && steep && SolidBehind(p, t * 9)) ? 1 : 0;
         }
@@ -1605,7 +1535,7 @@ namespace SecondChance
         // it means it hangs free (a canopy, bridge or arch) and may be cut.
         public static bool KeepSolidWalls = true;
         private static readonly float[] BehindSteps = { 2f, 4f, 7f, 11f };
-        private bool SolidBehind(List<float> p, int o)
+        private bool SolidBehind(Raw<float> p, int o)
         {
             if (lowGrid == null) return false;
             Normal(p, o, out float nx, out _, out float nz);
@@ -1623,7 +1553,7 @@ namespace SecondChance
         // only by its middle (steep = true): a cliff face touching a roof with
         // one corner was cut away and left black gaps under the Titanic
         // Plains ring (v0.7.163).
-        private int RoofVotes(List<float> p, int o, out bool steep)
+        private int RoofVotes(Raw<float> p, int o, out bool steep)
         {
             Normal(p, o, out float nx, out float ny, out float nz);
             float mx = (p[o] + p[o + 3] + p[o + 6]) / 3f, my = (p[o + 1] + p[o + 4] + p[o + 7]) / 3f, mz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3f;
@@ -1650,9 +1580,9 @@ namespace SecondChance
         public const int RoofSplitDepth = 6;
         public int RoofSplits { get; private set; }
         private static readonly int[] RoofParts = { 0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5 };
-        private List<float> roofSplitOut = new List<float>();
-        private List<sbyte> roofSplitFacing = new List<sbyte>();
-        private List<int> roofSplitNormal = new List<int>();
+        private Raw<float> roofSplitOut = new Raw<float>();
+        private Raw<sbyte> roofSplitFacing = new Raw<sbyte>();
+        private Raw<int> roofSplitNormal = new Raw<int>();
         private float[][] roofWork = { new float[18], new float[18], new float[18], new float[18], new float[18], new float[18] };
         private void SplitMixedRoofs(Page page)
         {
@@ -1675,7 +1605,7 @@ namespace SecondChance
         }
         // The piece at o (the last one in list) is replaced by its parts;
         // returns how many pieces now stand in its place.
-        private int SplitRoofPiece(List<float> list, int o, int depth)
+        private int SplitRoofPiece(Raw<float> list, int o, int depth)
         {
             float span = Math.Max(Math.Max(list[o], Math.Max(list[o + 3], list[o + 6])) - Math.Min(list[o], Math.Min(list[o + 3], list[o + 6])),
                 Math.Max(list[o + 2], Math.Max(list[o + 5], list[o + 8])) - Math.Min(list[o + 2], Math.Min(list[o + 5], list[o + 8])));
@@ -1725,8 +1655,8 @@ namespace SecondChance
             float ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
             return (uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz < 0;
         }
-        public static bool Overhead(IReadOnlyList<float> v, int o, float drop) => v[o + 1] > drop && v[o + 4] > drop && v[o + 7] > drop;
-        public static bool Flatten(List<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz)
+        public static bool Overhead(Raw<float> v, int o, float drop) => v[o + 1] > drop && v[o + 4] > drop && v[o + 7] > drop;
+        public static bool Flatten(Raw<float> v, int o, float top, float[] out9, out float nx, out float ny, out float nz)
         {
             bool any = false;
             for (int i = 0; i < 9; i++)
@@ -1758,7 +1688,7 @@ namespace SecondChance
             float l = (float)Math.Sqrt(nx * nx + y * y + nz * nz);
             nx /= l; ny = y / l; nz /= l;
         }
-        private static void Normal(List<float> t, int o, out float nx, out float ny, out float nz)
+        private static void Normal(Raw<float> t, int o, out float nx, out float ny, out float nz)
         {
             float ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
             float vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
@@ -1821,7 +1751,7 @@ namespace SecondChance
         // climb metres per metre south) first meets ground the map draws over
         // it; infinity when the spot is in plain view. Roofs over cutAbove are
         // not drawn, ground over top is drawn pressed onto it.
-        private List<float> sightPiece = new List<float>(); private int[] sightKey = new int[1];
+        private Raw<float> sightPiece = new Raw<float>(); private int[] sightKey = new int[1];
         public float SightBlocked(float x, float y, float z, float climb, float reach, float cutAbove, float top)
         {
             float best = float.PositiveInfinity;

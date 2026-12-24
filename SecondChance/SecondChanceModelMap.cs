@@ -64,8 +64,8 @@ namespace SecondChance
         private sealed class ModelPageJob
         {
             public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
-            public ModelVertex[] Vertices;
-            public List<Vector3> Lines, LinesBetween; public LineVertex[] LineVertices; public int LineCount; public Bounds Pits;
+            public Raw<ModelVertex> Vertices;
+            public Raw<Vector3> Lines, LinesBetween; public Raw<LineVertex> LineVertices; public int LineCount; public Bounds Pits;
         }
         private struct LineVertex { public Vector3 Position; public Color32 Tint; }
         // Pages are built several at a time (v0.7.198): one at a time took 4
@@ -74,10 +74,10 @@ namespace SecondChance
         {
             public ModelMap Source, Map; public ModelPageJob Job;
             public readonly ModelMap.Page Data = new ModelMap.Page();
-            public ModelVertex[] Vertices = new ModelVertex[0]; public LineVertex[] LineVertices = new LineVertex[0];
+            public readonly Raw<ModelVertex> Vertices = new Raw<ModelVertex>(); public readonly Raw<LineVertex> LineVertices = new Raw<LineVertex>();
             // The finished page on its way to the graphics card, a step a frame.
             public Mesh Next, NextPits; public int Step, Sent;
-            public readonly List<Vector3> Lines = new List<Vector3>(), LinesBetween = new List<Vector3>();
+            public readonly Raw<Vector3> Lines = new Raw<Vector3>(), LinesBetween = new Raw<Vector3>();
         }
         private readonly ModelWorker[] _modelWorkers = new ModelWorker[4];
         internal int ModelWorkerCount = Mathf.Clamp(Environment.ProcessorCount / 2 - 1, 1, 4);
@@ -104,7 +104,9 @@ namespace SecondChance
         private readonly List<(int Px, int Pz, float Order)> _modelWanted = new List<(int, int, float)>();
         private readonly Dictionary<string, Material[]> _modelMaterialSets = new Dictionary<string, Material[]>();
         private readonly System.Text.StringBuilder _modelKey = new System.Text.StringBuilder();
-        private int[] _modelIdentity = new int[0];
+        private readonly Raw<int> _modelIdentity = new Raw<int>(); // 0, 1, 2, ...
+        // Unity reads straight from it, nothing is copied to managed memory (v0.7.308).
+        private static unsafe Unity.Collections.NativeArray<T> Native<T>(Raw<T> list) where T : unmanaged => Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.ConvertExistingDataToNativeArray<T>(list.At, list.Count, Unity.Collections.Allocator.None);
         private readonly System.Diagnostics.Stopwatch _modelWatch = new System.Diagnostics.Stopwatch();
         private float _modelNextScan;
         private int _modelPagesBuilt, _modelTrianglesShown;
@@ -406,7 +408,7 @@ namespace SecondChance
             {
                 map.BuildPage(job.Px, job.Pz, job.Known, data);
                 int n = data.TriangleCount * 3;
-                if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
+                job.Vertices.Size(n);
                 var v = data.Vertices; var nr = data.Normals; var flat = new float[9];
                 int pits = data.TriangleCount - data.PitTriangles, caps = data.TriangleCount - data.CapTriangles, slab = 0;
                 for (int t = 0; t < data.TriangleCount; t++)
@@ -466,7 +468,7 @@ namespace SecondChance
                 }
                 // One list, every 20m bright, the 10m between fainter.
                 int bright = job.Lines.Count; job.LineCount = bright + job.LinesBetween.Count;
-                if (job.LineVertices.Length < job.LineCount) job.LineVertices = new LineVertex[Math.Max(job.LineCount, job.LineVertices.Length * 3 / 2)];
+                job.LineVertices.Size(job.LineCount);
                 for (int i = 0; i < job.LineCount; i++) job.LineVertices[i] = new LineVertex { Position = i < bright ? job.Lines[i] : job.LinesBetween[i - bright], Tint = i < bright ? LineBright : LineFaint };
             }));
             worker.Job = job;
@@ -484,45 +486,45 @@ namespace SecondChance
         {
             const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             var job = worker.Job;
-            if (job.Source != _modelMap || !_modelMapRoot) { worker.Job = null; worker.Vertices = job.Vertices; worker.LineVertices = job.LineVertices; worker.Source = null; return; } // stage changed meanwhile
+            if (job.Source != _modelMap || !_modelMapRoot) { worker.Job = null; worker.Source = null; return; } // stage changed meanwhile
             if (job.Task.IsFaulted)
             {
-                worker.Job = null; worker.Vertices = job.Vertices; worker.LineVertices = job.LineVertices;
+                worker.Job = null;
                 Logger.LogWarning("[MINIMAP] Model page " + job.Px + "," + job.Pz + " failed: " + job.Task.Exception.GetBaseException().Message);
                 return;
             }
             var data = worker.Data; int n = data.TriangleCount * 3, m = n - data.PitTriangles * 3;
             if (worker.Step == 0)
             {
-                worker.Vertices = job.Vertices; worker.LineVertices = job.LineVertices; worker.Sent = 0; worker.Step = m == 0 ? 3 : 1; if (n > _uploadLargest) _uploadLargest = n;
+                worker.Sent = 0; worker.Step = m == 0 ? 3 : 1; if (n > _uploadLargest) _uploadLargest = n;
                 if (!worker.Next) worker.Next = new Mesh { indexFormat = IndexFormat.UInt32 };
                 if (!worker.NextPits) worker.NextPits = new Mesh { indexFormat = IndexFormat.UInt32 };
                 worker.NextPits.Clear();
                 worker.Next.Clear(); int most = Mathf.Max(n, job.LineCount);
-                if (_modelIdentity.Length < most) { _modelIdentity = new int[Mathf.Max(most, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
+                for (int i = _modelIdentity.Count; i < most; i++) _modelIdentity.Add(i);
                 if (m > 0) worker.Next.SetVertexBufferParams(m, ModelVertexLayout); if (n > m) worker.NextPits.SetVertexBufferParams(n - m, ModelVertexLayout);
                 return;
             }
             if (worker.Step == 1)
             {
-                int count = Mathf.Min(UploadChunk, m - worker.Sent); worker.Next.SetVertexBufferData(job.Vertices, worker.Sent, worker.Sent, count, 0, quiet);
+                int count = Mathf.Min(UploadChunk, m - worker.Sent); worker.Next.SetVertexBufferData(Native(job.Vertices), worker.Sent, worker.Sent, count, 0, quiet);
                 worker.Sent += count; if (worker.Sent >= m) worker.Step = 2; return;
             }
             if (worker.Step == 2)
             {
-                var mesh = worker.Next; mesh.SetIndexBufferParams(m, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, m), quiet);
+                var mesh = worker.Next; mesh.SetIndexBufferParams(m, IndexFormat.UInt32); mesh.SetIndexBufferData(Native(_modelIdentity), 0, 0, m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, m), quiet);
                 Vector3 min = new Vector3(data.MinX, Mathf.Min(data.MinY, job.Top), data.MinZ), max = new Vector3(data.MaxX, Mathf.Min(data.MaxY, job.Top), data.MaxZ); mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
                 worker.Step = 3; worker.Sent = 0; return;
             }
             // Pits and caps can be the larger half of a page: in pieces too.
             if (worker.Step == 3 && n > m)
             {
-                int count = Mathf.Min(UploadChunk, n - m - worker.Sent); worker.NextPits.SetVertexBufferData(job.Vertices, m + worker.Sent, worker.Sent, count, 0, quiet);
+                int count = Mathf.Min(UploadChunk, n - m - worker.Sent); worker.NextPits.SetVertexBufferData(Native(job.Vertices), m + worker.Sent, worker.Sent, count, 0, quiet);
                 worker.Sent += count; if (worker.Sent >= n - m) worker.Step = 4; return;
             }
             if (worker.Step == 4)
             {
-                var mesh = worker.NextPits; mesh.SetIndexBufferParams(n - m, IndexFormat.UInt32); mesh.SetIndexBufferData(_modelIdentity, 0, 0, n - m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, n - m), quiet); mesh.bounds = job.Pits;
+                var mesh = worker.NextPits; mesh.SetIndexBufferParams(n - m, IndexFormat.UInt32); mesh.SetIndexBufferData(Native(_modelIdentity), 0, 0, n - m, quiet); mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, n - m), quiet); mesh.bounds = job.Pits;
                 worker.Step = 5; return;
             }
             if (worker.Step == 3 || worker.Step == 5) { ShowModelPage(worker, job, data, n, m, playerY, cut); worker.Step = 6; if (n > 0) return; }

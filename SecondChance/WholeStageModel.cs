@@ -7,9 +7,21 @@ namespace SecondChance
 {
     // A list outside the game's managed memory: big ones there meant collections,
     // and those are stutters (v0.7.304).
-    internal sealed unsafe class Raw<T> : IDisposable where T : unmanaged
+    internal sealed unsafe class Raw<T> : IDisposable, IEnumerable<T> where T : unmanaged
     {
         public T* At; public int Count; private int room;
+        public Raw() { }
+        public Raw(int n) { Take(n); } // not cleared
+        public int Length => Count;
+        public T this[int i] { get => At[i]; set => At[i] = value; } // no range check
+        public Span<T> Span => new Span<T>(At, Count);
+        public void Clear() => Count = 0;
+        public void Size(int n) { Count = 0; Take(n); } // not cleared
+        public void Room(int n) { if (n > room) Grow(n); }
+        public void AddRange(Raw<T> other) { int n = other.Count; if (n == 0) return; var to = Take(n); Buffer.MemoryCopy(other.At, to, (long)n * sizeof(T), (long)n * sizeof(T)); }
+        public void RemoveRange(int from, int n) { long after = (long)(Count - from - n) * sizeof(T); if (after > 0) Buffer.MemoryCopy(At + from + n, At + from, after, after); Count -= n; }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        public IEnumerator<T> GetEnumerator() { for (int i = 0; i < Count; i++) yield return this[i]; }
         public void Add(T value) { if (Count == room) Grow(Count + 1); At[Count++] = value; }
         public T* Take(int n) { if (Count + n > room) Grow(Count + n); Count += n; return At + Count - n; } // not cleared
         // Not ReAllocHGlobal: the game's Mono calls growing nothing "out of memory" (v0.7.306).
@@ -19,6 +31,7 @@ namespace SecondChance
             if (At != null) { Buffer.MemoryCopy(At, to, (long)size * sizeof(T), (long)Count * sizeof(T)); System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); }
             At = to; room = size;
         }
+        public Raw<T> Copy() { var a = new Raw<T>(); a.Room(Count); a.AddRange(this); return a; }
         public T[] ToArray() { var a = new T[Count]; if (Count > 0) fixed (T* to = a) Buffer.MemoryCopy(At, to, (long)Count * sizeof(T), (long)Count * sizeof(T)); return a; }
         public void Dispose() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); At = null; Count = room = 0; GC.SuppressFinalize(this); }
         ~Raw() { if (At != null) System.Runtime.InteropServices.Marshal.FreeHGlobal((IntPtr)At); }
@@ -30,7 +43,7 @@ namespace SecondChance
     // No Unity types here: the offline tests build it too.
     internal sealed unsafe class WholeStageModel
     {
-        public sealed class Chunk { public float[] Position, Normal, Edge, Line; public int[] Index; }
+        public sealed class Chunk { public Raw<float> Position, Normal, Edge, Line; public Raw<int> Index; public void Dispose() { Position?.Dispose(); Normal?.Dispose(); Edge?.Dispose(); Line?.Dispose(); Index?.Dispose(); } }
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public int SourceTriangles, SceneryTriangles, Triangles;
         // What the camera frames: the walkable ground when it is known.
@@ -43,9 +56,9 @@ namespace SecondChance
         // metres. x, y, z, distance to walkable ground per point, two to a line,
         // lifted off the surface.
         public const float LineLift = 0.5f;
-        public static float[] HeightLines(float[] p, float[] n, float[] edge, int[] index, float every)
+        public static Raw<float> HeightLines(Raw<float> p, Raw<float> n, Raw<float> edge, Raw<int> index, float every)
         {
-            using var lines = new Raw<float>(); float* q = stackalloc float[4];
+            var lines = new Raw<float>(); float* q = stackalloc float[4];
             for (int t = 0; t + 2 < index.Length; t += 3)
             {
                 // Not on cliffs, where they pile up into noise (v0.7.251).
@@ -65,7 +78,7 @@ namespace SecondChance
                     if (found < 2) lines.Count = start;
                 }
             }
-            return lines.ToArray();
+            return lines;
         }
 
         // Columns within Reach of walkable ground, as a plain grid: heavy stages
@@ -279,9 +292,9 @@ namespace SecondChance
                     if (l > 1e-6f) { m[i] /= l; m[i + 1] /= l; m[i + 2] /= l; } else m[i + 1] = 1f;
                 }
                 flushed(idx.Count / 3);
-                var edge = new float[pos.Count / 3]; // 0.5 is where the outline runs
-                if (filter) for (int i = 0; i < edge.Length; i++) edge[i] = Math.Min(1f, 0.5f * near.Away(pos.At[i * 3], pos.At[i * 3 + 2]) / Outline);
-                model.Chunks.Add(new Chunk { Edge = edge, Position = pos.ToArray(), Normal = nor.ToArray(), Index = idx.ToArray() });
+                var edge = new Raw<float>(pos.Count / 3); // 0.5 is where the outline runs
+                edge.Span.Clear(); if (filter) for (int i = 0; i < edge.Length; i++) edge[i] = Math.Min(1f, 0.5f * near.Away(pos.At[i * 3], pos.At[i * 3 + 2]) / Outline);
+                model.Chunks.Add(new Chunk { Edge = edge, Position = pos.Copy(), Normal = nor.Copy(), Index = idx.Copy() });
                 corners.Clear(); seen.Clear(); pos.Count = nor.Count = idx.Count = 0;
             }
             float* cutV = stackalloc float[18]; float* cutN = stackalloc float[18];

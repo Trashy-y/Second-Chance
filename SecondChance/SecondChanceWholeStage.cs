@@ -138,7 +138,7 @@ namespace SecondChance
                 vertices[i] = new ModelVertex { Position = p - middle, Normal = new Vector3(chunk.Normal[o], chunk.Normal[o + 1], chunk.Normal[o + 2]), UV = new Vector2(p.y / MapElevation.RampSpan, chunk.Edge[i]) };
                 min = Vector3.Min(min, p - middle); max = Vector3.Max(max, p - middle);
             }
-            int many = chunk.Index.Length + lines; if (_wholeIndex.Length < many) _wholeIndex = new int[many * 5 / 4]; var index = _wholeIndex; Array.Copy(chunk.Index, index, chunk.Index.Length);
+            int many = chunk.Index.Length + lines; if (_wholeIndex.Length < many) _wholeIndex = new int[many * 5 / 4]; var index = _wholeIndex; chunk.Index.Span.CopyTo(index);
             for (int i = 0; i < lines; i++)
             {
                 int o = i * 4; vertices[n + i] = new ModelVertex { Position = new Vector3(chunk.Line[o], chunk.Line[o + 1], chunk.Line[o + 2]) - middle, Normal = Vector3.up, UV = new Vector2(chunk.Line[o + 1] / MapElevation.RampSpan, chunk.Line[o + 3]) };
@@ -156,7 +156,7 @@ namespace SecondChance
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = new[] { _wholeMaterial, _wholeLineMaterial }; renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
-            _wholeModel.Chunks[_wholeUploaded] = null; _wholeUploaded++;
+            chunk.Dispose(); _wholeModel.Chunks[_wholeUploaded] = null; _wholeUploaded++;
             _wholeWorstMs = Math.Max(_wholeWorstMs, watch.Elapsed.TotalMilliseconds);
             if (WholeReady) { _wholeReadyMs = _wholeWatch.Elapsed.TotalMilliseconds; Logger.LogInfo("[MINIMAP] " + WholeStageReport()); }
         }

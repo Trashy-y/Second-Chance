@@ -180,10 +180,10 @@ static class Program
         Check(front && back, "whole stage: a thin wall keeps both sides");
         foreach (var c in m.Chunks) for (int i = 0; i < c.Index.Length; i++) if (c.Index[i] < 0 || c.Index[i] * 3 >= c.Position.Length) { Check(false, "whole stage: index in range"); return; }
         {
-            var slope = WholeStageModel.HeightLines(new[] { 0f, 1, 0, 0, 1, 30, 30, 31, 0 }, new[] { 0f, 1, 0, 0, 1, 0, 0, 1, 0 }, new float[3], new[] { 0, 1, 2 }, 10);
+            var slope = WholeStageModel.HeightLines(new Raw<float> { 0f, 1, 0, 0, 1, 30, 30, 31, 0 }, new Raw<float> { 0f, 1, 0, 0, 1, 0, 0, 1, 0 }, new Raw<float> { 0, 0, 0 }, new Raw<int> { 0, 1, 2 }, 10);
             bool level = slope.Length == 3 * 8; for (int i = 1; i < slope.Length; i += 4) level &= Math.Abs((slope[i] - WholeStageModel.LineLift) % 10) < 0.01f;
             Check(level, "whole stage: a slope from 1m to 31m has lines at 10, 20 and 30m, " + slope.Length / 8);
-            var cliff = WholeStageModel.HeightLines(new[] { 0f, 1, 0, 0, 1, 30, 3, 31, 0 }, new[] { 1f, 0, 0, 1, 0, 0, 1, 0, 0 }, new float[3], new[] { 0, 1, 2 }, 10);
+            var cliff = WholeStageModel.HeightLines(new Raw<float> { 0f, 1, 0, 0, 1, 30, 3, 31, 0 }, new Raw<float> { 1f, 0, 0, 1, 0, 0, 1, 0, 0 }, new Raw<float> { 0, 0, 0 }, new Raw<int> { 0, 1, 2 }, 10);
             Check(cliff.Length == 0, "whole stage: no height lines on a cliff, " + cliff.Length / 8);
             bool made = true, any = false; foreach (var c in m.Chunks) { made &= c.Line != null; any |= c.Line != null && c.Line.Length > 0; } Check(made && !any && m.LineEvery == 10, "whole stage: height lines are made with it, none on this one's wall");
         }
@@ -823,13 +823,13 @@ static class Program
             shown = 0; foreach (var run in runs) shown += run.Count;
             Check(shown == 9, "canopy shown when standing on it " + string.Join(",", runs));
             // Ground above the plateau is pressed onto it; ground below is untouched.
-            var hill = new List<float> { 0, 0, 0, 0, 30, 10, 10, 30, 0 };
+            var hill = new Raw<float> { 0, 0, 0, 0, 30, 10, 10, 30, 0 };
             var flat9 = new float[9];
             Check(ModelMap.Flatten(hill, 0, 20f, flat9, out _, out float hy, out _) && flat9[1] == 0 && flat9[4] == 20 && flat9[7] == 20 && hy > 0, "flatten to the plateau");
             Check(!ModelMap.Flatten(hill, 0, 40f, flat9, out _, out _, out _), "below the plateau untouched");
-            var cliff = new List<float> { 0, 30, 0, 0, 50, 0, 0, 30, 10 };
+            var cliff = new Raw<float> { 0, 30, 0, 0, 50, 0, 0, 30, 10 };
             Check(ModelMap.Flatten(cliff, 0, 20f, flat9, out _, out _, out _) && flat9[4] == 20 && flat9[8] == 10, "a wall above the plateau is pressed onto it");
-            var mesa = new List<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
+            var mesa = new Raw<float> { 0, 30, 0, 0, 30, 10, 10, 30, 0 };
             Check(ModelMap.Flatten(mesa, 0, 20f, flat9, out _, out _, out _) && flat9[7] == 20 && flat9[6] == 10, "a floor above makes the plateau");
             Check(!ModelMap.Backwards(0, 0, 0, 0, 0, 9, 9, 0, 0, 0, 1, 0) && ModelMap.Backwards(0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 1, 0), "a triangle wound against its surface is turned");
             Check(ModelMap.Overhead(mesa, 0, 25f) && !ModelMap.Overhead(mesa, 0, 35f), "a level far overhead goes behind the map");
