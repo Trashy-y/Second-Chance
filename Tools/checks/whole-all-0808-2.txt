@@ -1,0 +1,298 @@
+# v0.7.208: whole-stage X-ray view on the other stages (batch 2 of 2).
+timeout 14
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+whole 0
+trystage itdampcave
+wait 2
+tp 27.61 -176.68 -145.23
+wait 2
+aim 35
+whole 1
+wait 1
+screen itdampcave-a
+aim 215
+wait 1
+screen itdampcave-b
+whole 0
+trystage itgoolake
+wait 2
+tp 149.42 -118.46 62.70
+wait 2
+aim 35
+whole 1
+wait 1
+screen itgoolake-a
+aim 215
+wait 1
+screen itgoolake-b
+whole 0
+trystage limbo
+wait 2
+tp -113.97 -13.62 -220.74
+wait 2
+aim 35
+whole 1
+wait 1
+screen limbo-a
+aim 215
+wait 1
+screen limbo-b
+whole 0
+trystage moon2
+wait 2
+tp 1108.13 -283.00 1183.37
+wait 2
+aim 35
+whole 1
+wait 1
+screen moon2-a
+aim 215
+wait 1
+screen moon2-b
+whole 0
+trystage repurposedcrater
+wait 2
+tp -138.98 38.91 -177.35
+wait 2
+aim 35
+whole 1
+wait 1
+screen repurposedcrater-a
+aim 215
+wait 1
+screen repurposedcrater-b
+whole 0
+trystage shipgraveyard
+wait 2
+tp 98.85 71.99 -181.63
+wait 2
+aim 35
+whole 1
+wait 1
+screen shipgraveyard-a
+aim 215
+wait 1
+screen shipgraveyard-b
+whole 0
+trystage solusweb
+wait 2
+tp 304.90 -363.49 -293.80
+wait 2
+aim 35
+whole 1
+wait 1
+screen solusweb-a
+aim 215
+wait 1
+screen solusweb-b
+whole 0
+trystage ultima
+wait 2
+tp 7.50 44.09 490.00
+wait 2
+aim 35
+whole 1
+wait 1
+screen ultima-a
+aim 215
+wait 1
+screen ultima-b
+whole 0
+trystage voidraid
+wait 2
+tp -10.55 216.96 -437.19
+wait 2
+aim 35
+whole 1
+wait 1
+screen voidraid-a
+aim 215
+wait 1
+screen voidraid-b
+whole 0
+trystage artifactworld01
+wait 2
+tp -20.00 0.01 -36.50
+wait 2
+aim 35
+whole 1
+wait 1
+screen artifactworld01-a
+aim 215
+wait 1
+screen artifactworld01-b
+whole 0
+trystage bazaar
+wait 2
+tp 5.74 -6.67 1.84
+wait 2
+aim 35
+whole 1
+wait 1
+screen bazaar-a
+aim 215
+wait 1
+screen bazaar-b
+whole 0
+trystage champrush
+wait 2
+tp 130.01 -230.00 736.39
+wait 2
+aim 35
+whole 1
+wait 1
+screen champrush-a
+aim 215
+wait 1
+screen champrush-b
+whole 0
+trystage fungal
+wait 2
+tp -75.47 33.30 -90.86
+wait 2
+aim 35
+whole 1
+wait 1
+screen fungal-a
+aim 215
+wait 1
+screen fungal-b
+whole 0
+trystage golemplains2
+wait 2
+tp -172.80 39.92 -35.35
+wait 2
+aim 35
+whole 1
+wait 1
+screen golemplains2-a
+aim 215
+wait 1
+screen golemplains2-b
+whole 0
+trystage habitatfall
+wait 2
+tp -90.57 26.61 1.08
+wait 2
+aim 35
+whole 1
+wait 1
+screen habitatfall-a
+aim 215
+wait 1
+screen habitatfall-b
+whole 0
+trystage ironalluvium2
+wait 2
+tp 157.51 39.29 69.51
+wait 2
+aim 35
+whole 1
+wait 1
+screen ironalluvium2-a
+aim 215
+wait 1
+screen ironalluvium2-b
+whole 0
+trystage itfrozenwall
+wait 2
+tp 30.90 1.38 -44.27
+wait 2
+aim 35
+whole 1
+wait 1
+screen itfrozenwall-a
+aim 215
+wait 1
+screen itfrozenwall-b
+whole 0
+trystage itmoon
+wait 2
+tp -1.10 4.13 6.50
+wait 2
+aim 35
+whole 1
+wait 1
+screen itmoon-a
+aim 215
+wait 1
+screen itmoon-b
+whole 0
+trystage lakesnight
+wait 2
+tp -12.39 0.57 -135.19
+wait 2
+aim 35
+whole 1
+wait 1
+screen lakesnight-a
+aim 215
+wait 1
+screen lakesnight-b
+whole 0
+trystage meridian
+wait 2
+tp -172.65 -188.06 321.16
+wait 2
+aim 35
+whole 1
+wait 1
+screen meridian-a
+aim 215
+wait 1
+screen meridian-b
+whole 0
+trystage mysteryspace
+wait 2
+tp 30.39 -2.82 4.85
+wait 2
+aim 35
+whole 1
+wait 1
+screen mysteryspace-a
+aim 215
+wait 1
+screen mysteryspace-b
+whole 0
+trystage solutionalhaunt
+wait 2
+tp 203.42 -10.72 126.63
+wait 2
+aim 35
+whole 1
+wait 1
+screen solutionalhaunt-a
+aim 215
+wait 1
+screen solutionalhaunt-b
+whole 0
+trystage village
+wait 2
+tp -133.07 20.00 -225.73
+wait 2
+aim 35
+whole 1
+wait 1
+screen village-a
+aim 215
+wait 1
+screen village-b
+whole 0
+trystage voidstage
+wait 2
+tp -135.53 14.14 -234.14
+wait 2
+aim 35
+whole 1
+wait 1
+screen voidstage-a
+aim 215
+wait 1
+screen voidstage-b
+whole 0
+quit

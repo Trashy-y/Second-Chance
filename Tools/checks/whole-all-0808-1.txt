@@ -1,0 +1,310 @@
+# v0.7.208: whole-stage X-ray view on the other stages (batch 1 of 2).
+timeout 14
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+whole 0
+trystage ancientloft
+wait 2
+tp 189.22 19.30 28.40
+wait 2
+aim 35
+whole 1
+wait 1
+screen ancientloft-a
+aim 215
+wait 1
+screen ancientloft-b
+whole 0
+trystage artifactworld02
+wait 2
+tp 25.58 42.61 3.39
+wait 2
+aim 35
+whole 1
+wait 1
+screen artifactworld02-a
+aim 215
+wait 1
+screen artifactworld02-b
+whole 0
+trystage blackbeach
+wait 2
+tp -44.85 -195.18 -251.52
+wait 2
+aim 35
+whole 1
+wait 1
+screen blackbeach-a
+aim 215
+wait 1
+screen blackbeach-b
+whole 0
+trystage computationalexchange
+wait 2
+tp -0.38 -8.71 40.13
+wait 2
+aim 35
+whole 1
+wait 1
+screen computationalexchange-a
+aim 215
+wait 1
+screen computationalexchange-b
+whole 0
+trystage foggyswamp
+wait 2
+tp -3.37 -150.06 -262.77
+wait 2
+aim 35
+whole 1
+wait 1
+screen foggyswamp-a
+aim 215
+wait 1
+screen foggyswamp-b
+whole 0
+trystage goldshores
+wait 2
+tp -101.24 -7.83 -15.38
+wait 2
+aim 35
+whole 1
+wait 1
+screen goldshores-a
+aim 215
+wait 1
+screen goldshores-b
+whole 0
+trystage goolake
+wait 2
+tp 47.03 -106.14 -279.56
+wait 2
+aim 35
+whole 1
+wait 1
+screen goolake-a
+aim 215
+wait 1
+screen goolake-b
+whole 0
+trystage helminthroost
+wait 2
+tp -529.18 44.39 69.01
+wait 2
+aim 35
+whole 1
+wait 1
+screen helminthroost-a
+aim 215
+wait 1
+screen helminthroost-b
+whole 0
+trystage itancientloft
+wait 2
+tp 43.50 40.05 -69.52
+wait 2
+aim 35
+whole 1
+wait 1
+screen itancientloft-a
+aim 215
+wait 1
+screen itancientloft-b
+whole 0
+trystage itgolemplains
+wait 2
+tp 40.00 -157.17 -101.81
+wait 2
+aim 35
+whole 1
+wait 1
+screen itgolemplains-a
+aim 215
+wait 1
+screen itgolemplains-b
+whole 0
+trystage itskymeadow
+wait 2
+tp -127.14 29.40 59.73
+wait 2
+aim 35
+whole 1
+wait 1
+screen itskymeadow-a
+aim 215
+wait 1
+screen itskymeadow-b
+whole 0
+trystage lemuriantemple
+wait 2
+tp 45.35 -31.70 99.30
+wait 2
+aim 35
+whole 1
+wait 1
+screen lemuriantemple-a
+aim 215
+wait 1
+screen lemuriantemple-b
+whole 0
+trystage mire
+wait 2
+tp 156.26 -10.92 51.01
+wait 2
+aim 35
+whole 1
+wait 1
+screen mire-a
+aim 215
+wait 1
+screen mire-b
+whole 0
+trystage nest
+wait 2
+tp -286.37 104.71 -4.58
+wait 2
+aim 35
+whole 1
+wait 1
+screen nest-a
+aim 215
+wait 1
+screen nest-b
+whole 0
+trystage sanctum
+wait 2
+tp 135.11 90.02 90.28
+wait 2
+aim 35
+whole 1
+wait 1
+screen sanctum-a
+aim 215
+wait 1
+screen sanctum-b
+whole 0
+trystage snowyforest
+wait 2
+tp -15.30 20.80 204.41
+wait 2
+aim 35
+whole 1
+wait 1
+screen snowyforest-a
+aim 215
+wait 1
+screen snowyforest-b
+whole 0
+trystage villagenight
+wait 2
+tp 151.13 32.74 150.37
+wait 2
+aim 35
+whole 1
+wait 1
+screen villagenight-a
+aim 215
+wait 1
+screen villagenight-b
+whole 0
+trystage wispgraveyard
+wait 2
+tp 42.34 18.89 327.55
+wait 2
+aim 35
+whole 1
+wait 1
+screen wispgraveyard-a
+aim 215
+wait 1
+screen wispgraveyard-b
+whole 0
+trystage artifactworld
+wait 2
+tp 91.44 -12.29 -52.18
+wait 2
+aim 35
+whole 1
+wait 1
+screen artifactworld-a
+aim 215
+wait 1
+screen artifactworld-b
+whole 0
+trystage artifactworld03
+wait 2
+tp -35.11 23.78 11.96
+wait 2
+aim 35
+whole 1
+wait 1
+screen artifactworld03-a
+aim 215
+wait 1
+screen artifactworld03-b
+whole 0
+trystage blackbeach2
+wait 2
+tp 159.54 2.37 107.30
+wait 2
+aim 35
+whole 1
+wait 1
+screen blackbeach2-a
+aim 215
+wait 1
+screen blackbeach2-b
+whole 0
+trystage conduitcanyon
+wait 2
+tp -365.59 46.96 -283.98
+wait 2
+aim 35
+whole 1
+wait 1
+screen conduitcanyon-a
+aim 215
+wait 1
+screen conduitcanyon-b
+whole 0
+trystage frozenwall
+wait 2
+tp -205.32 13.30 -71.42
+wait 2
+aim 35
+whole 1
+wait 1
+screen frozenwall-a
+aim 215
+wait 1
+screen frozenwall-b
+whole 0
+trystage habitat
+wait 2
+tp -121.59 30.48 65.06
+wait 2
+aim 35
+whole 1
+wait 1
+screen habitat-a
+aim 215
+wait 1
+screen habitat-b
+whole 0
+trystage ironalluvium
+wait 2
+tp 166.41 121.64 117.00
+wait 2
+aim 35
+whole 1
+wait 1
+screen ironalluvium-a
+aim 215
+wait 1
+screen ironalluvium-b
+whole 0
+quit

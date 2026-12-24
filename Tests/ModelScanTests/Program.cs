@@ -183,6 +183,10 @@ static class Program
         var small = WholeStageModel.FromTriangles(parts, nodes.ToArray(), null, 4000);
         Check(small.Triangles <= 4000 && small.Triangles > 100 && small.MergedAt > 1f, "whole stage: heavy stages are merged down " + small.Triangles);
         Check(WholeStageModel.FromTriangles(parts, null, () => true) == null, "whole stage: stops when the stage changes");
+        var here = m.AreaAt(5000, 0); Check(here.X == m.CentreX && here.Radius == m.Radius, "whole stage: an ordinary stage has one picture");
+        var apart = new List<float>(nodes); for (int i = 0; i < nodes.Count; i += 3) { apart.Add(nodes[i] + 6000); apart.Add(300); apart.Add(nodes[i + 2]); }
+        var arenas = WholeStageModel.FromTriangles(parts, apart.ToArray()); var one = arenas.AreaAt(20, 20); var two = arenas.AreaAt(6100, 60);
+        Check(arenas.Radius > 2900 && Math.Abs(one.X - 60) < 1 && one.Radius < 80 && Math.Abs(two.X - 6060) < 1 && two.Radius < 80 && Math.Abs(two.Y - 300) < 1, "whole stage: arenas kilometres apart get a picture each " + one.X + " r " + one.Radius + ", " + two.X + " r " + two.Radius);
     }
     static int Main(string[] args)
     {

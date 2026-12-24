@@ -177,6 +177,9 @@ namespace SecondChance
             RenderTexture Target(string name)
             {
                 var d = _minimapTexture.descriptor; d.width = WholeWidth; d.height = WholeHeight; d.msaaSamples = 2;
+                // The ramp keeps the cut height in alpha; the panel must not
+                // read that as see-through, or high ground turns grey (v0.7.209).
+                if (SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)) d.colorFormat = RenderTextureFormat.RGB111110Float;
                 var t = new RenderTexture(d) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
                 t.Create(); return t;
             }
@@ -216,10 +219,16 @@ namespace SecondChance
             if (!float.IsNaN(_wholeTestYaw)) aim = Quaternion.Euler(0f, _wholeTestYaw, 0f) * Vector3.forward;
             var root = _wholeRoot.transform.position; var t = _wholeCamera.transform;
             if (aim.sqrMagnitude > 1e-6f) t.rotation = Quaternion.Euler(WholePitch, Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg, 0f);
-            t.position = root - t.forward * 100f;
+            var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
+            var middle = root + new Vector3(area.X - _wholeModel.CentreX, area.Y - _wholeModel.CentreY, area.Z - _wholeModel.CentreZ) * MinimapWorldScale;
+            t.position = middle - t.forward * 100f;
             float sin = Mathf.Sin(WholePitch * Mathf.Deg2Rad), cos = Mathf.Cos(WholePitch * Mathf.Deg2Rad), aspect = WholeWidth / (float)WholeHeight;
             // The walkable stage fits the picture at every angle.
-            float half = Mathf.Max(_wholeModel.Radius / aspect, _wholeModel.Radius * sin + _wholeModel.HalfHeight * cos) * 1.08f;
+            float Fit(float across, float up) => Mathf.Max(across / aspect, across * sin + up * cos) * 1.08f;
+            float half = Fit(area.Radius, area.HalfHeight);
+            // So does the survivor on ground far from the rest, but not one falling out of the world.
+            var away = body.footPosition - new Vector3(area.X, area.Y, area.Z);
+            half = Mathf.Max(half, Mathf.Min(half * 2f, Fit(new Vector2(away.x, away.z).magnitude, Mathf.Abs(away.y))));
             _wholeCamera.aspect = aspect; _wholeCamera.orthographicSize = half * MinimapWorldScale;
             var player = root + (body.footPosition - new Vector3(_wholeModel.CentreX, _wholeModel.CentreY, _wholeModel.CentreZ)) * MinimapWorldScale;
             float depth = Vector3.Dot(player - t.position, t.forward);
@@ -239,12 +248,23 @@ namespace SecondChance
             for (int i = WholeSlabs.Length - 1; i >= 0; i--)
                 Draw(_wholeCut, false, i == 0 ? 0.05f : depth - WholeSlabs[i - 1].Start * MinimapWorldScale - seam, depth - WholeSlabs[i].Start * MinimapWorldScale, WholeSlabs[i].Cap);
 
-            Vector3 offset = player - root; float unit = WholePanelHeight * 0.5f / _wholeCamera.orthographicSize;
+            Vector3 offset = player - middle; float unit = WholePanelHeight * 0.5f / _wholeCamera.orthographicSize;
             var at = new Vector2(Vector3.Dot(offset, t.right), Vector3.Dot(offset, t.up)) * unit;
             at.x = Mathf.Clamp(at.x, -WholePanelWidth * 0.5f + 20f, WholePanelWidth * 0.5f - 20f); at.y = Mathf.Clamp(at.y, -WholePanelHeight * 0.5f + 20f, WholePanelHeight * 0.5f - 20f);
             _wholeArrow.anchoredPosition = at; _wholeBeam.anchoredPosition = at + new Vector2(0f, 18f);
         }
 
+        // Auto-check: both pictures as the camera drew them, without the panel.
+        private void DumpWholeStage(string path)
+        {
+            foreach (var (name, source) in new[] { ("cut", _wholeCut), ("full", _wholeFull) })
+            {
+                if (!source) continue;
+                var old = RenderTexture.active; RenderTexture.active = source;
+                var shot = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false); shot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0); shot.Apply();
+                RenderTexture.active = old; System.IO.File.WriteAllBytes(path + "-" + name + ".png", shot.EncodeToPNG()); Destroy(shot);
+            }
+        }
         internal string WholeStageReport() => _wholeModel == null ? "whole stage: not built" :
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
             "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");

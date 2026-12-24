@@ -528,6 +528,10 @@ namespace SecondChance
                     yield return null;
                     break;
                 }
+                case "wholedump":
+                    yield return new WaitForEndOfFrame();
+                    DumpWholeStage(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1]));
+                    break;
                 case "capture":
                     yield return new WaitForEndOfFrame();
                     CaptureMinimap(Path.Combine(_autoCheckOut ?? BepInEx.Paths.BepInExRootPath, step[1] + ".png"));

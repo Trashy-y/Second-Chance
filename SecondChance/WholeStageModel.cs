@@ -208,14 +208,45 @@ namespace SecondChance
             if (nodes != null) for (int i = 0; i < nodes.Length; i += 3) { xs.Add(nodes[i]); ys.Add(nodes[i + 1]); zs.Add(nodes[i + 2]); }
             else foreach (var c in Chunks) for (int i = 0; i < c.Position.Length; i += 3) if (c.Normal[i + 1] > 0.6f) { xs.Add(c.Position[i]); ys.Add(c.Position[i + 1]); zs.Add(c.Position[i + 2]); }
             if (xs.Count == 0) { Radius = 100f; HalfHeight = 20f; return; }
+            var all = Around(xs, ys, zs);
+            CentreX = all.X; CentreY = all.Y; CentreZ = all.Z; Radius = all.Radius; HalfHeight = all.HalfHeight;
+            if (Radius <= MaxRadius) return;
+            // Voidling's arenas lie kilometres apart: one picture of them all
+            // shows nothing, so each group of ground gets its own (v0.7.209).
+            var cells = new Dictionary<(int, int), List<int>>();
+            (int, int) Cell(int i) => ((int)Math.Floor(xs[i] / AreaGap), (int)Math.Floor(zs[i] / AreaGap));
+            for (int i = 0; i < xs.Count; i++) { if (!cells.TryGetValue(Cell(i), out var l)) cells.Add(Cell(i), l = new List<int>()); l.Add(i); }
+            while (cells.Count > 0)
+            {
+                var open = new Queue<(int, int)>(); var group = new List<int>();
+                void Take((int, int) c) { if (cells.TryGetValue(c, out var l)) { cells.Remove(c); group.AddRange(l); open.Enqueue(c); } }
+                Take(cells.Keys.First());
+                while (open.Count > 0) { var c = open.Dequeue(); for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) Take((c.Item1 + x, c.Item2 + z)); }
+                areas.Add(Around(group.ConvertAll(i => xs[i]), group.ConvertAll(i => ys[i]), group.ConvertAll(i => zs[i])));
+            }
+        }
+        public struct Area { public float X, Y, Z, Radius, HalfHeight; }
+        public const float MaxRadius = 2000f, AreaGap = 200f;
+        private readonly List<Area> areas = new List<Area>();
+        // What the picture shows for a survivor standing here.
+        public Area AreaAt(float x, float z)
+        {
+            var best = new Area { X = CentreX, Y = CentreY, Z = CentreZ, Radius = Radius, HalfHeight = HalfHeight }; float near = float.MaxValue;
+            foreach (var a in areas) { float d = (float)Math.Sqrt((a.X - x) * (a.X - x) + (a.Z - z) * (a.Z - z)) - a.Radius; if (d < near) { near = d; best = a; } }
+            return best;
+        }
+        private static Area Around(List<float> xs, List<float> ys, List<float> zs)
+        {
+            var r = new Area();
             var sy = ys.OrderBy(q => q).ToList(); var sx = xs.OrderBy(q => q).ToList(); var sz = zs.OrderBy(q => q).ToList();
             float At(List<float> s, float q) => s[(int)(q * (s.Count - 1))];
             // A few stray nodes must not shrink the whole picture.
-            CentreX = (At(sx, 0.005f) + At(sx, 0.995f)) / 2f; CentreZ = (At(sz, 0.005f) + At(sz, 0.995f)) / 2f;
-            CentreY = (At(sy, 0.01f) + At(sy, 0.99f)) / 2f; HalfHeight = (At(sy, 0.99f) - At(sy, 0.01f)) / 2f;
+            r.X = (At(sx, 0.005f) + At(sx, 0.995f)) / 2f; r.Z = (At(sz, 0.005f) + At(sz, 0.995f)) / 2f;
+            r.Y = (At(sy, 0.01f) + At(sy, 0.99f)) / 2f; r.HalfHeight = (At(sy, 0.99f) - At(sy, 0.01f)) / 2f;
             var far = new List<float>(xs.Count);
-            for (int i = 0; i < xs.Count; i++) far.Add((float)Math.Sqrt((xs[i] - CentreX) * (xs[i] - CentreX) + (zs[i] - CentreZ) * (zs[i] - CentreZ)));
-            far.Sort(); Radius = Math.Max(40f, At(far, 0.995f));
+            for (int i = 0; i < xs.Count; i++) far.Add((float)Math.Sqrt((xs[i] - r.X) * (xs[i] - r.X) + (zs[i] - r.Z) * (zs[i] - r.Z)));
+            far.Sort(); r.Radius = Math.Max(40f, At(far, 0.995f));
+            return r;
         }
     }
 }

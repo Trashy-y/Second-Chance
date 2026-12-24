@@ -1,0 +1,104 @@
+# v0.7.209: stages with faults in the 49-stage check, and ordinary ones for the haze fix.
+timeout 6
+window 1280 720
+mute
+start
+god
+expanded 0
+flat 0
+whole 0
+trystage fungal
+wait 2
+tp -75.47 33.30 -90.86
+wait 2
+aim 35
+whole 1
+wait 1
+screen fungal-a
+wholedump fungal-a
+aim 215
+wait 1
+screen fungal-b
+whole 0
+trystage solutionalhaunt
+wait 2
+tp 203.42 -10.72 126.63
+wait 2
+aim 35
+whole 1
+wait 1
+screen solutionalhaunt-a
+wholedump solutionalhaunt-a
+aim 215
+wait 1
+screen solutionalhaunt-b
+whole 0
+trystage voidraid
+wait 2
+tp -10.55 216.96 -437.19
+wait 2
+aim 35
+whole 1
+wait 1
+screen voidraid-a
+wholedump voidraid-a
+aim 215
+wait 1
+screen voidraid-b
+groundnode
+wait 2
+screen voidraid-node
+whole 0
+trystage frozenwall
+wait 2
+tp -205.32 13.30 -71.42
+wait 2
+aim 35
+whole 1
+wait 1
+screen frozenwall-a
+wholedump frozenwall-a
+aim 215
+wait 1
+screen frozenwall-b
+whole 0
+trystage golemplains
+wait 2
+tp 124.45 -132.06 -253.75
+wait 2
+aim 35
+whole 1
+wait 1
+screen golemplains-a
+wholedump golemplains-a
+aim 215
+wait 1
+screen golemplains-b
+whole 0
+trystage dampcavesimple
+wait 2
+tp 127.61 -173.10 -2.18
+wait 2
+aim 35
+whole 1
+wait 1
+screen dampcavesimple-a
+wholedump dampcavesimple-a
+aim 215
+wait 1
+screen dampcavesimple-b
+whole 0
+trystage wispgraveyard
+wait 2
+tp 42.34 18.89 327.55
+wait 2
+aim 35
+whole 1
+wait 1
+screen wispgraveyard-a
+wholedump wispgraveyard-a
+aim 215
+wait 1
+screen wispgraveyard-b
+whole 0
+quit
