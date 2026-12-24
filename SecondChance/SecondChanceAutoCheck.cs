@@ -416,6 +416,16 @@ namespace SecondChance
                     AutoLog("enemies made " + made + ", alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count);
                     break;
                 }
+                case "fight":
+                {
+                    // fight <count>: that many attacking monsters kept alive, three killed a second with on-kill explosions (v0.7.283); 0 ends it.
+                    bool going = _fightSize > 0; _fightSize = (int)F(1); _fightKills = 0;
+                    if (_fightSize > 0 && !going) { GiveFightItems(); StartCoroutine(Fight()); }
+                    if (_fightSize == 0) { yield return null; foreach (var m in new List<TeamComponent>(TeamComponent.GetTeamMembers(TeamIndex.Monster))) if (m && m.body && m.body.healthComponent) m.body.healthComponent.Suicide(); }
+                    break;
+                }
+                case "fightreport":
+                    AutoLog("fight " + step[1] + ": alive " + TeamComponent.GetTeamMembers(TeamIndex.Monster).Count + ", kills " + _fightKills + ", projectiles " + InstanceTracker.GetInstancesList<RoR2.Projectile.ProjectileController>().Count + ", effects " + FindObjectsOfType<EffectComponent>().Length); break;
                 case "markercheck":
                 {
                     // Goes to every purchasable thing (chests, shrines, drones...)
@@ -960,6 +970,32 @@ namespace SecondChance
         // through the saved settings).
         private bool _framesWhole;
         private bool _framesFloat; // compare the floating model with the round map
+        private int _fightSize, _fightKills;
+        private static void GiveFightItems()
+        {
+            var body = LocalBody(); if (!body || !body.inventory) return;
+            foreach (var item in new[] { RoR2Content.Items.ExplodeOnDeath, RoR2Content.Items.IgniteOnKill, RoR2Content.Items.Dagger }) body.inventory.GiveItem(item, 3);
+        }
+        private IEnumerator Fight()
+        {
+            var kinds = new[] { "LemurianMaster", "BeetleMaster", "WispMaster", "GolemMaster", "LemurianBruiserMaster", "GreaterWispMaster" }; int n = 0; float nextKill = 0f; string scene = SceneCatalog.mostRecentSceneDef ? SceneCatalog.mostRecentSceneDef.cachedName : "";
+            while (_fightSize > 0 && SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == scene)
+            {
+                yield return null; var body = LocalBody(); if (!body) continue;
+                var members = TeamComponent.GetTeamMembers(TeamIndex.Monster);
+                if (members.Count < _fightSize)
+                {
+                    var prefab = MasterCatalog.FindMasterPrefab(kinds[n % kinds.Length]); float a = n * 2.4f, r = 12f + n % 5 * 5f; n++;
+                    if (prefab) new MasterSummon { masterPrefab = prefab, position = body.footPosition + new Vector3(Mathf.Cos(a) * r, 6f, Mathf.Sin(a) * r), rotation = Quaternion.identity, teamIndexOverride = TeamIndex.Monster, ignoreTeamMemberLimit = true }.Perform();
+                }
+                if (Time.time < nextKill || members.Count < _fightSize / 2) continue;
+                // Whoever has fallen or strayed goes first, so the fight stays around the survivor.
+                nextKill = Time.time + 0.33f; TeamComponent pick = null; float far = 60f;
+                foreach (var m in members) { if (!m) continue; float d = Vector3.Distance(m.transform.position, body.footPosition); if (d > far) { far = d; pick = m; } }
+                if (!pick) pick = members[UnityEngine.Random.Range(0, members.Count)];
+                if (pick && pick.body && pick.body.healthComponent) { pick.body.healthComponent.Suicide(body.gameObject); _fightKills++; }
+            }
+        }
         private IEnumerator MeasureFrames(string label, int rounds, float seconds)
         {
             var inv = CultureInfo.InvariantCulture;

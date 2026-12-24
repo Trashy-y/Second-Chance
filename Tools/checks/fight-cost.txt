@@ -1,0 +1,33 @@
+# Lag in a big fight: no map, minimap, both maps, in turns in the same fight (v0.7.283).
+timeout 9
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 8
+fight 40
+wait 8
+fightreport plains-40
+screen plains-fight
+wholeframes plains-40
+fightreport plains-40-end
+whole 1
+screen plains-fight-map
+whole 0
+openframes plains-fight 4
+fight 0
+wait 2
+trystage rootjungle
+wait 14
+fight 40
+wait 8
+fightreport grove-40
+wholeframes grove-40
+fightreport grove-40-end
+openframes grove-fight 4
+whole 1
+screen grove-fight-map
+whole 0
+fight 0
+quit
