@@ -60,9 +60,9 @@ namespace SecondChance
             float full = _holoSize.Value, best = float.MaxValue, size = full; int world = LayerIndex.world.mask;
             Vector3 chest = body.corePosition, straight = ahead;
             foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f })
-                foreach (float nearer in new[] { 1f, 0.75f })
+                foreach (float nearer in new[] { 1f, 0.88f })
                 {
-                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 3.4f) * nearer;
+                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 4.6f) * nearer;
                     if (Physics.SphereCast(chest + Vector3.up, 0.4f, way, out var wall, reach + full, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
                     {
                         // Near a wall the table is made to fit between it and the survivor.
@@ -343,7 +343,7 @@ namespace SecondChance
             var bar = new GameObject("Scale"); bar.transform.SetParent(_holoTexts, false); var mesh = scale.Build("SecondChanceHoloScale"); _holoOwned.Add(mesh);
             bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 3;
             var def = SceneCatalog.mostRecentSceneDef;
-            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.12f), size * 1.7f, TextAlignmentOptions.Center);
+            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.02f), size * 1.35f, TextAlignmentOptions.Center);
             Label("ABOVE", new Vector3(x + w * 2.5f, h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
             Label("YOU", new Vector3(x + w * 2.5f, 0f), size * 0.95f, TextAlignmentOptions.Left);
             Label("BELOW", new Vector3(x + w * 2.5f, -h * 0.95f), size * 0.95f, TextAlignmentOptions.Left);
