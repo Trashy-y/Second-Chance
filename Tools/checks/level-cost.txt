@@ -1,0 +1,27 @@
+# What both maps cost now, and the header over the level table (v0.7.255).
+timeout 5
+window 1280 720
+mute
+start
+god
+trystage nest
+wait 4
+aim 0 12
+whole 1
+screen nest
+whole 0
+trystage golemplains
+wait 5
+aim 0 8
+whole 1
+screen plains
+whole 0
+wholeframes golemplains
+trystage rootjungle
+wait 8
+aim 90 10
+whole 1
+screen grove
+whole 0
+wholeframes rootjungle
+quit

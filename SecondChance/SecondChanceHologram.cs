@@ -70,7 +70,8 @@ namespace SecondChance
                     }
                     Vector3 over = chest + way * reach + Vector3.up * 3f;
                     Vector3 land = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y - 25f, over.z);
-                    float cost = Mathf.Abs(land.y - body.footPosition.y) + (full - fit) * 1.5f + Mathf.Abs(turn - 17f) * 0.01f + (1f - nearer) * 2f;
+                    float uphill = land.y - body.footPosition.y, cost = (uphill > 0f ? uphill * 3f : -uphill) + // from below a level table is seen edge-on
+                        (full - fit) * 1.5f + Mathf.Abs(turn - 17f) * 0.01f + (1f - nearer) * 2f;
                     if (cost >= best) continue;
                     best = cost; size = fit; ahead = way; _holoLand = land;
                 }
@@ -217,11 +218,15 @@ namespace SecondChance
             _holoBeam.SetPositionAndRotation(onMap + up * 0.05f, Quaternion.LookRotation(Vector3.Cross(side, up), up)); _holoBeam.localScale = new Vector3(size * 0.012f, size * 0.34f, 1f) * grow;
             // Text and tokens lie flat on the screen, or they look skewed. The header
             // moves down over the map rather than off the top of the screen.
-            Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 1.5f).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * 0.5f).y;
+            Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; 
+            // Just over the stage and its tokens, as they look from here.
+            Vector3 away = Vector3.ProjectOnPlane(_holoCentre - eye, Vector3.up).normalized; float tall = Mathf.Max(0f, _holoMap(new Vector3(area.X, area.Y + area.HalfHeight, area.Z)).y - _holoCentre.y) + size * 0.24f;
+            float over = Mathf.Clamp(Vector3.Dot(away * size * 0.7f + Vector3.up * tall, cardUp) / size - 0.80f, -0.6f, 0.1f);
+            float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 1.4f)).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 0.4f)).y;
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot), 0f, 0.4f) : 0f;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (0.1f - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
+            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * 0.9f * grow * nearer;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 
