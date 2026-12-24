@@ -19,11 +19,11 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
-        private const float HoloLean = 31f, HoloTableToMap = 1.18f, HoloCard = 1.32f;
+        private const float HoloTableToMap = 1.18f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
-        private float _holoWide, _holoTime, _holoDieFor, _holoLean, _holoLight, _holoSeed;
+        private float _holoWide, _holoTime, _holoDieFor, _holoLight, _holoSeed;
         private bool _holoForever; // auto-check only
         private Vector3 _holoFrom, _holoLand, _holoCentre;
         private Transform _holoDevice, _holoTable, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTexts;
@@ -62,7 +62,7 @@ namespace SecondChance
             foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f })
                 foreach (float nearer in new[] { 1f, 0.88f })
                 {
-                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 4.6f) * nearer;
+                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 3.2f) * nearer;
                     if (Physics.SphereCast(chest + Vector3.up, 0.4f, way, out var wall, reach + full, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
                     {
                         // Near a wall the table is made to fit between it and the survivor.
@@ -77,8 +77,15 @@ namespace SecondChance
             _holoWide = size;
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
             _holoFrom = chest + ahead * 0.5f + Vector3.up * 0.4f;
-            _holoCentre = Vector3.Max(_holoLand, new Vector3(float.MinValue, body.footPosition.y - 1f, float.MinValue)) + Vector3.up * (1.6f + size * 0.5f);
-            _holoSeed = UnityEngine.Random.value * 100f; _holoLean = HoloLean; _holoSqueeze = 0f;
+            // As low as the ground under it allows, to be looked down on.
+            float height = _holoLand.y + 0.95f;
+            for (int i = 0; i < 18; i++)
+            {
+                float a = i * 60f * Mathf.Deg2Rad + (i / 6) * 0.35f, out_ = size * (1.03f - 0.33f * (i / 6)); Vector3 spot = _holoLand + new Vector3(Mathf.Cos(a) * out_, 2.6f, Mathf.Sin(a) * out_);
+                if (Physics.Raycast(spot, Vector3.down, out var under, 2.6f, world, QueryTriggerInteraction.Ignore)) height = Mathf.Max(height, under.point.y + 0.25f);
+            }
+            _holoCentre = new Vector3(_holoLand.x, Mathf.Max(height, body.footPosition.y + 0.3f), _holoLand.z);
+            _holoSeed = UnityEngine.Random.value * 100f; _holoSqueeze = 0f;
             BuildHologram(size);
             SetHolo(HoloState.Flying); PlaceHologram(body, cam, 0f);
         }
@@ -143,11 +150,8 @@ namespace SecondChance
             if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
             float size = _holoWide;
-            Vector3 eye = cam.transform.position, to = eye - _holoCentre, flat = new Vector3(to.x, 0f, to.z);
-            // The table leans toward whoever looks at it, so it is never seen edge-on.
-            float raised = Mathf.Atan2(to.y, Mathf.Max(0.01f, flat.magnitude)) * Mathf.Rad2Deg;
-            _holoLean = Mathf.Lerp(_holoLean, Mathf.Clamp(HoloLean - raised, 0f, HoloLean + 12f), 1f - Mathf.Exp(-Time.deltaTime * 5f));
-            Quaternion lean = flat.sqrMagnitude > 1e-4f ? Quaternion.AngleAxis(_holoLean, Vector3.Cross(Vector3.up, flat.normalized)) : Quaternion.identity;
+            // Level like a table, the stage upright on it (v0.7.254).
+            Vector3 eye = cam.transform.position; Quaternion lean = Quaternion.identity;
             _holoTable.SetPositionAndRotation(_holoCentre, lean); _holoTable.localScale = Vector3.one * grow;
             _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
 
