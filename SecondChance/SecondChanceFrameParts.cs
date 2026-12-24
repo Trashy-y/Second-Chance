@@ -16,13 +16,62 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private static long[] _stepTicks; private static int _stepNow; private static long _stepSince;
-        private IEnumerator MeasureSteps(string label, float seconds)
+        private static Action _stepFrame; // once a frame, before its first step
+        // What is different in the slow frames? A second without the minimap, a
+        // second with it, and so on; every frame keeps its own list of steps (v0.7.290).
+        private IEnumerator SlowFrames(string label, int rounds)
         {
-            var names = new List<string>(); var old = PlayerLoop.GetCurrentPlayerLoop(); var root = old;
+            var names = new List<string>(); var old = PlayerLoop.GetCurrentPlayerLoop(); var root = StepLoop(old, names); int steps = names.Count, own = MapCpuNames.Length, wide = steps + own + 1;
+            var kept = new[] { new List<float[]>(), new List<float[]>() }; var spare = new Stack<float[]>(); for (int i = 0; i < 12000; i++) spare.Push(new float[wide + 1]);
+            var was = new long[own]; long since = 0; int mode = -1, gc = 0; bool enabled = _minimapEnabled.Value; int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate; float ms = 1000f / Stopwatch.Frequency;
+            var ticks = new long[steps];
+            Action frame = () =>
+            {
+                long now = Stopwatch.GetTimestamp(); int gcs = GC.CollectionCount(0);
+                if (mode >= 0 && since != 0 && spare.Count > 0)
+                {
+                    var row = spare.Pop(); for (int i = 0; i < steps; i++) row[i] = ticks[i] * ms; for (int i = 0; i < own; i++) row[steps + i] = (_mapCpuPart[i] - was[i]) * ms;
+                    row[wide - 1] = gcs - gc; row[wide] = (now - since) * ms; kept[mode].Add(row);
+                }
+                Array.Clear(ticks, 0, steps); for (int i = 0; i < own; i++) was[i] = _mapCpuPart[i]; since = now; gc = gcs;
+            };
+            try
+            {
+                PlayerLoop.SetPlayerLoop(root); yield return null; yield return null; _stepTicks = ticks; _stepFrame = frame;
+                for (int r = 0; r < rounds * 2; r++)
+                {
+                    int turn = r % 2; mode = -1; if (_minimapEnabled.Value != (turn == 1)) { _minimapEnabled.Value = turn == 1; ApplyMinimapRuntimeState(turn == 1); }
+                    float began = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup - began < 1f)
+                    {
+                        QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; var body = LocalBody();
+                        if (body && body.characterMotor) body.characterMotor.rootMotion += new Vector3(r / 2 % 2 == 0 ? 7f : -7f, 0, 0) * Time.deltaTime;
+                        yield return null; if (Time.realtimeSinceStartup - began > 0.35f) mode = turn;
+                    }
+                }
+            }
+            finally { mode = -1; _stepFrame = null; _stepTicks = null; PlayerLoop.SetPlayerLoop(old); QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled); }
+            var labels = names.Concat(MapCpuNames.Select(n => "map: " + n)).Concat(new[] { "collections" }).ToList();
+            Dictionary<string, float> Mean(IEnumerable<float[]> rows)
+            { var list = rows.ToList(); var sum = new Dictionary<string, float>(); for (int i = 0; i < wide; i++) { float s = 0f; foreach (var row in list) s += row[i]; sum.TryGetValue(labels[i], out float had); sum[labels[i]] = had + s / Math.Max(1, list.Count); } return sum; }
+            var means = new Dictionary<string, float>[2];
+            for (int m = 0; m < 2; m++)
+            {
+                var all = kept[m]; all.Sort((a, b) => a[wide].CompareTo(b[wide])); int n = all.Count; if (n < 40) continue; means[m] = Mean(all);
+                AutoLog("slow " + label + (m == 0 ? " no map" : " minimap") + ": frames " + n + ", mean " + all.Average(a => a[wide]).ToString("F1") + "ms, half under " + all[n / 2][wide].ToString("F1") + ", 1 in 20 over " + all[n * 95 / 100][wide].ToString("F1") + ", 1 in 100 over " + all[n * 99 / 100][wide].ToString("F1") + ", worst " + all[n - 1][wide].ToString("F1") + ", under 60fps " + (100f * all.Count(a => a[wide] > 16.9f) / n).ToString("F1") + "%");
+                var usual = Mean(all.Skip(n / 4).Take(n / 2)); var slow = Mean(all.Skip(n * 95 / 100));
+                AutoLog("   slowest 5% against the usual: " + string.Join(", ", slow.OrderByDescending(p => p.Value - usual[p.Key]).Take(14).Select(p => p.Key + " +" + (p.Value - usual[p.Key]).ToString("F2"))));
+                foreach (var row in all.Skip(n - 5)) AutoLog("   " + row[wide].ToString("F1") + "ms: " + string.Join(", ", Enumerable.Range(0, wide).OrderByDescending(i => row[i]).Take(8).Select(i => labels[i] + " " + row[i].ToString("F1"))));
+            }
+            if (means[0] != null && means[1] != null) AutoLog("   minimap adds: " + string.Join(", ", means[1].OrderByDescending(p => p.Value - means[0][p.Key]).Take(18).Select(p => p.Key + " +" + (p.Value - means[0][p.Key]).ToString("F2"))));
+        }
+        private static PlayerLoopSystem StepLoop(PlayerLoopSystem old, List<string> names)
+        {
+            var root = old;
             PlayerLoopSystem Mark(string name)
             {
                 int id = names.Count; names.Add(name);
-                return new PlayerLoopSystem { type = typeof(SecondChancePlugin), updateDelegate = () => { long now = Stopwatch.GetTimestamp(); if (_stepTicks != null) _stepTicks[_stepNow] += now - _stepSince; _stepNow = id; _stepSince = now; } };
+                return new PlayerLoopSystem { type = typeof(SecondChancePlugin), updateDelegate = () => { long now = Stopwatch.GetTimestamp(); if (_stepTicks != null) _stepTicks[_stepNow] += now - _stepSince; if (id == 0) _stepFrame?.Invoke(); _stepNow = id; _stepSince = now; } };
             }
             root.subSystemList = old.subSystemList.Select(top =>
             {
@@ -30,6 +79,11 @@ namespace SecondChance
                 foreach (var one in top.subSystemList) { list.Add(Mark((top.type != null ? top.type.Name : "?") + "." + (one.type != null ? one.type.Name : "?"))); list.Add(one); }
                 list.Add(Mark("between")); top.subSystemList = list.ToArray(); return top;
             }).ToArray();
+            return root;
+        }
+        private IEnumerator MeasureSteps(string label, float seconds)
+        {
+            var names = new List<string>(); var old = PlayerLoop.GetCurrentPlayerLoop(); var root = StepLoop(old, names);
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate, frames = 0, fixedAt = 0; float began = 0f, sum = 0f, fixedBegan = 0f;
             try
             {

@@ -265,7 +265,7 @@ namespace SecondChance
             _modelView = ModelView(vertical); _modelFootZ = player.z;
             float radius = _modelView.Half + ViewSpare, north = _modelMap.NorthReach(player.y, _modelView, ViewSpare), south = (radius + ModelFlattenAbove * _modelView.Vertical * _modelView.Cos) / _modelView.Sin;
             bool discovered = _nativeTerrainContours.UpdateDiscovery(player, _minimapRevealRadius.Value, null);
-            _modelWatch.Restart();
+            _modelWatch.Restart(); long lap = System.Diagnostics.Stopwatch.GetTimestamp();
             float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
             // Which pages should show: those touching the view circle whose
             // discovered cells changed. Checked 5 times a second, or at once
@@ -310,6 +310,7 @@ namespace SecondChance
             // Pages are built on workers; finished ones are uploaded here, a
             // few per frame, and the next ones started at once. A page whose
             // older build is still running waits, so it cannot be overwritten.
+            Lap(7, ref lap);
             double uploadStart = _modelWatch.Elapsed.TotalMilliseconds; bool uploaded = false;
             for (int i = 0; i < _modelWorkers.Length; i++)
             {
@@ -321,6 +322,7 @@ namespace SecondChance
                 var key = _modelWanted[next]; _modelWanted.RemoveAt(next);
                 StartModelPage(worker, key.Px, key.Pz, KnownMask(key.Px, key.Pz));
             }
+            Lap(8, ref lap);
             SyncModelMaterials();
             FollowModelColour(foot.y, grounded);
             PlacePitObjects(false);
@@ -328,6 +330,7 @@ namespace SecondChance
             float y = player.y;
             foreach (var page in _modelPages.Values)
                 if (page.Object.activeSelf && (page.AppliedY != y || Mathf.Abs(DrawBelow(page, player.z) - page.AppliedBelow) > ViewSpare * 0.75f && page.RawMinY < y - Mathf.Min(page.AppliedBelow, DrawBelow(page, player.z)) || Mathf.Abs(DrawAbove(page, player.z) - page.AppliedAbove) > ViewSpare * 0.75f && page.RawMaxY > y + Mathf.Min(page.AppliedAbove, DrawAbove(page, player.z)) || page.AppliedCut != cut || page.AppliedFlat != ModelFlattenAbove)) ApplyModelRuns(page, y, cut);
+            Lap(9, ref lap);
             double ms = _modelWatch.Elapsed.TotalMilliseconds;
             _modelBuildMs += ms; if (ms > _modelWorstSliceMs) _modelWorstSliceMs = ms;
         }

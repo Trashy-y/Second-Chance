@@ -234,10 +234,10 @@ namespace SecondChance
         private void FinishBlock(Camera cam)
         {
             if (!cam || !_blockOn || cam != _minimapCamera && cam != _portCamera) return;
-            long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); _mapCpuDraw += System.Diagnostics.Stopwatch.GetTimestamp() - began;
+            long began = System.Diagnostics.Stopwatch.GetTimestamp(); DrawBlock(cam); long took = System.Diagnostics.Stopwatch.GetTimestamp() - began; _mapCpuDraw += took; _mapCpuPart[10] += took;
         }
         internal long _mapCpuDraw, _mapCpuLate; // ticks spent, read by the frame check
-        internal static readonly string[] MapCpuNames = { "block", "big map", "icons", "window", "big map picture", "big map icons", "camera" };
+        internal static readonly string[] MapCpuNames = { "block", "big map", "icons", "window", "big map picture", "big map icons", "camera", "pages", "upload", "cuts", "draw" };
         internal readonly long[] _mapCpuPart = new long[MapCpuNames.Length];
         private void Lap(int part, ref long since) { long now = System.Diagnostics.Stopwatch.GetTimestamp(); _mapCpuPart[part] += now - since; since = now; }
         // Ground along the front edge, probed again only after the survivor has

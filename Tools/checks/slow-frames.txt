@@ -1,0 +1,14 @@
+# Which step makes the slow frames of a 40-monster fight at 4K, with and without the minimap (v0.7.290).
+timeout 6
+window 3840 2160
+mute
+start
+god
+trystage rootjungle
+wait 14
+fight 40
+wait 8
+slowframes grove 30
+fightreport grove
+fight 0
+quit

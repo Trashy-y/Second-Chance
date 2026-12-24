@@ -495,6 +495,8 @@ namespace SecondChance
                     break;
                 case "steps": yield return MeasureSteps(step[1], step.Length > 2 ? F(2) : 8f); break;
                 case "scripts": yield return MeasureScripts(step[1], step.Length > 2 ? F(2) : 8f); break;
+                case "slowframes": // slowframes <label> [rounds]: which step makes the slow frames
+                    yield return SlowFrames(step[1], step.Length > 2 ? (int)F(2) : 25); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
                     yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 20, step.Length > 3); break;
                 case "frames":
