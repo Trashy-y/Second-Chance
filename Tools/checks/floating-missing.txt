@@ -1,0 +1,41 @@
+# The two spots without ground: floating against round, and a step to the side.
+timeout 4
+window 1920 1080
+mute
+start
+god
+trystage rootjungle
+wait 3
+tp 106.9 -4.2 163.0
+wait 3
+screen rootjungle-float
+console sc_map_model
+floating 0
+wait 1.5
+screen rootjungle-round
+flat 1
+wait 1.5
+screen rootjungle-flat
+flat 0
+floating 1
+tp 110.9 -2.2 163.0
+wait 2.5
+screen rootjungle-side
+trystage blackbeach
+wait 3
+tp -171.0 -178.2 -196.3
+wait 3
+screen blackbeach-float
+console sc_map_model
+floating 0
+wait 1.5
+screen blackbeach-round
+flat 1
+wait 1.5
+screen blackbeach-flat
+flat 0
+floating 1
+tp -167.0 -176.2 -196.3
+wait 2.5
+screen blackbeach-side
+quit

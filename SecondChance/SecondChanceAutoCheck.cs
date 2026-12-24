@@ -486,6 +486,27 @@ namespace SecondChance
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
                     break;
+                case "groundcheck":
+                {
+                    // Every walkable spot: is the ground the game has there in the
+                    // map's model too? By object, with a sample place (v0.7.230).
+                    var nodes = SceneInfo.instance ? SceneInfo.instance.groundNodes : null; int count = nodes ? nodes.GetNodeCount() : 0, looked = 0, miss = 0;
+                    if (_modelMap == null || count == 0) { AutoLog("groundcheck " + step[1] + ": no " + (count == 0 ? "ground nodes" : "model")); break; }
+                    var lost = new Dictionary<string, (int n, Vector3 at)>(); int every = Mathf.Max(1, count / 4000);
+                    for (int i = 0; i < count; i += every)
+                    {
+                        if (!nodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex { nodeIndex = i }, out Vector3 p)) continue;
+                        if (!Physics.Raycast(p + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore)) continue;
+                        looked++; if (looked % 200 == 0) yield return null;
+                        if (_modelMap.GapAt(hit.point.x, hit.point.y, hit.point.z) < 2f) continue;
+                        miss++; string key = hit.collider.name; for (var up = hit.collider.transform.parent; up && key.Length < 90; up = up.parent) key = up.name + "/" + key;
+                        lost.TryGetValue(key, out var was); lost[key] = (was.n + 1, was.n == 0 ? hit.point : was.at);
+                    }
+                    AutoLog("groundcheck " + step[1] + ": spots " + looked + " not in the model " + miss + " (" + (100f * miss / Mathf.Max(1, looked)).ToString("F2") + "%)");
+                    var order = new List<string>(lost.Keys); order.Sort((x, y) => lost[y].n.CompareTo(lost[x].n));
+                    for (int i = 0; i < order.Count && i < 5; i++) AutoLog("  lost " + lost[order[i]].n + " at " + lost[order[i]].at.ToString("F1") + " " + order[i]);
+                    break;
+                }
                 case "blockcheck":
                 {
                     // Is ground drawn under the survivor on the floating model, at walkable spots all over the stage?

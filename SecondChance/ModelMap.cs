@@ -1606,6 +1606,22 @@ namespace SecondChance
                 }
             return pageHeights[(px, pz)] = (min, max);
         }
+        // How far the nearest surface over or under a spot is from height y
+        // (auto-check: is the ground the game has also in the model?).
+        public float GapAt(float x, float y, float z)
+        {
+            float best = float.PositiveInfinity;
+            if (!finished.TryGetValue(((int)Math.Floor(x / PageSize), (int)Math.Floor(z / PageSize)), out var list)) return best;
+            foreach (int entry in list)
+            {
+                int o = (entry >= 0 ? entry : ~entry) * 9;
+                float ax = tris[o] - x, az = tris[o + 2] - z, bx = tris[o + 3] - x, bz = tris[o + 5] - z, cx = tris[o + 6] - x, cz = tris[o + 8] - z;
+                float u = bx * cz - bz * cx, v = cx * az - cz * ax, w = ax * bz - az * bx, sum = u + v + w;
+                if (Math.Abs(sum) < 1e-6f || !(u >= 0 && v >= 0 && w >= 0 || u <= 0 && v <= 0 && w <= 0)) continue;
+                best = Math.Min(best, Math.Abs((u * tris[o + 1] + v * tris[o + 4] + w * tris[o + 7]) / sum - y));
+            }
+            return best;
+        }
         // Can anything of this page be in the picture (with margin metres to
         // spare)? Ground over flattenAbove is pressed down to it, pits and
         // caps lie at the survivor's feet.
