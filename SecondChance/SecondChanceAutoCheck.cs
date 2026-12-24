@@ -488,8 +488,8 @@ namespace SecondChance
                     break;
                 case "blockcheck":
                 {
-                    // Is ground drawn under the survivor on the floating model, at every spawn point?
-                    var spots = new List<Vector3>(); foreach (var sp in SpawnPoint.readOnlyInstancesList) if (sp) spots.Add(sp.transform.position);
+                    // Is ground drawn under the survivor on the floating model, at walkable spots all over the stage?
+                    var spots = new List<Vector3>(); var nodes = SceneInfo.instance.groundNodes; foreach (var node in nodes.GetActiveNodesForHullMask(HullMask.Human)) if (nodes.GetNodePosition(node, out var spot)) spots.Add(spot);
                     int bad = 0, most = step.Length > 2 ? (int)F(2) : 12, n = Mathf.Min(most, spots.Count);
                     for (int i = 0; i < n; i++)
                     {

@@ -1,23 +1,23 @@
-# Ground under the survivor at spawn points, on the floating minimap.
-timeout 5
+# Ground under the survivor at walkable spots all over four stages, on the floating minimap.
+timeout 6
 window 1280 720
 mute
 start
 god
 trystage rootjungle
-wait 4
-blockcheck rootjungle 10
+wait 3
+blockcheck rootjungle 14
 wait 0.5
 trystage skymeadow
-wait 4
-blockcheck skymeadow 10
+wait 3
+blockcheck skymeadow 14
 wait 0.5
 trystage blackbeach
-wait 4
-blockcheck blackbeach 10
+wait 3
+blockcheck blackbeach 14
 wait 0.5
-trystage frozenwall
-wait 4
-blockcheck frozenwall 10
+trystage golemplains
+wait 3
+blockcheck golemplains 14
 wait 0.5
 quit
