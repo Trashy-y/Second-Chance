@@ -1,6 +1,6 @@
 # The big map lying level: normal view, looking down, from the side and from behind (v0.7.254).
 timeout 4
-window 1600 900
+window 1920 1080
 mute
 start
 god

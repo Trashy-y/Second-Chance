@@ -37,7 +37,7 @@ namespace SecondChance
         private void BindHologramConfig()
         {
             _holoSeconds = Config.Bind("Minimap", "HologramSeconds", 25f, new ConfigDescription("How long the thrown whole-stage map stays before its light dies.", new AcceptableValueRange<float>(5f, 300f)));
-            _holoSize = Config.Bind("Minimap", "HologramHalfWidth", 4f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
+            _holoSize = Config.Bind("Minimap", "HologramTableHalfWidth", 5.8f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 10f)));
         }
 
         private Camera ViewCamera()
@@ -62,7 +62,7 @@ namespace SecondChance
             foreach (float turn in new[] { 17f, -17f, 34f, -34f, 0f })
                 foreach (float nearer in new[] { 1f, 0.88f })
                 {
-                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 3.2f) * nearer;
+                    Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight; float fit = full, reach = (full + 2.4f) * nearer;
                     if (Physics.SphereCast(chest + Vector3.up, 0.4f, way, out var wall, reach + full, world, QueryTriggerInteraction.Ignore) && wall.normal.y < 0.5f) // a slope is no wall
                     {
                         // Near a wall the table is made to fit between it and the survivor.

@@ -84,7 +84,7 @@ namespace SecondChance
         private void PlaceHoloItems(System.Func<Vector3, Vector3> map, Quaternion look, Vector3 up, float size, float grow, float light)
         {
             RefreshHoloItems(); _holoShownItems.Clear();
-            float token = size * 0.037f * grow, stem = size * 0.075f * grow;
+            float token = size * 0.031f * grow, stem = size * 0.06f * grow;
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target || !item.Root) continue;
