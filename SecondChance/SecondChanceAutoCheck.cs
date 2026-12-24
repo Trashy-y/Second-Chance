@@ -541,6 +541,13 @@ namespace SecondChance
                         }
                         bool ok = here >= 40; if (!ok) bad++;
                         AutoLog("blockcheck " + step[1] + " " + i + (ok ? " ok" : " MISSING") + (PortholeOpen ? " window" : "") + " under " + here + "/81 all " + (100f * all / px.Length).ToString("F0") + "% foot " + _blockFoot.ToString("F1") + " ground " + BlockGround(_blockFoot.x, _blockFoot.z).ToString("F2") + " front " + (_blockFront / _blockHalf).ToString("F2") + " down " + (_blockDown / _blockHalf).ToString("F2") + " waiting " + _modelWanted.Count);
+                        if (!ok)
+                            for (int dz = 2; dz >= -14; dz -= 2)
+                            {
+                                var row = new System.Text.StringBuilder("blockcheck ground z" + dz + ":"); for (int dx = -6; dx <= 6; dx += 3) row.Append(' ').Append((BlockGround(_blockFoot.x + dx, _blockFoot.z + dz) / MapElevation.VerticalScale).ToString("F1"));
+                                float ahead = BlockGround(_blockFoot.x, _blockFoot.z + dz) / MapElevation.VerticalScale; if (float.IsNaN(ahead)) ahead = 0f;
+                                AutoLog(row + " | sight " + _modelMap.SightBlocked(_blockFoot.x, _blockFoot.y + ahead + 1f, _blockFoot.z + dz, 1f, 100f, 11f - ahead, _modelTop).ToString("F1") + " roofs too " + _modelMap.SightBlocked(_blockFoot.x, _blockFoot.y + ahead + 1f, _blockFoot.z + dz, 1f, 100f, 9999f, _modelTop).ToString("F1"));
+                            }
                         if (!ok) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(_autoCheckOut, "missing-" + step[1] + "-" + i + ".png"));
                     }
                     AutoLog("blockcheck " + step[1] + ": spots " + n + " missing " + bad);

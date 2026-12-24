@@ -1,4 +1,4 @@
-# What each part of the maps costs, and the covered spot on Prime Meridian (v0.7.246).
+# What each part of the maps costs, and the covered spot on Prime Meridian (v0.7.247).
 timeout 5
 window 1280 720
 mute
@@ -10,6 +10,10 @@ wholeframes gp
 trystage rootjungle
 wait 9
 wholeframes rj
+whole 1
+wait 1.5
+screen big
+whole 0
 trystage meridian
 wait 3
 blockcheck meridian 4

@@ -171,15 +171,17 @@ namespace SecondChance
             var pose = new WholePose
             {
                 Position = anchor + back * (eye - _holoCentre) * perWorld / Mathf.Max(0.05f, grow),
-                Rotation = back * look, Perspective = true, Ghost = Time.frameCount % 2 == 0 || _holoTime < 0.1f, Aspect = 1f, Squeeze = _holoSqueeze,
+                Rotation = back * look, Perspective = true, Ghost = _wholeGhostTurn || _holoTime < 0.1f, Aspect = 1f, Squeeze = _holoSqueeze,
                 Fov = 2f * Mathf.Atan2(half, distance) * Mathf.Rad2Deg,
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
                 Player = WholePoint(body.footPosition), Uncut = area.Y - body.footPosition.y > 60f // far below the stage: cutting would leave nothing (moon2)
             };
-            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); Lap(4, ref lap);
+            long lap = System.Diagnostics.Stopwatch.GetTimestamp(); // The card keeps the place it was drawn for until the next picture, so nothing swims.
+            bool picture = !MapPictureLimit || grow < 1f || Time.unscaledTime >= _nextWholePicture;
+            if (picture) { _nextWholePicture = Time.unscaledTime + 0.0155f; _wholeGhostTurn = !_wholeGhostTurn; _holoShown = pose; MakeWholeCamera(); RenderWhole(pose, _wholeCut, _wholeFull); Lap(4, ref lap); }
 
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
-            Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f);
+            if (picture) { Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f); }
             float flicker = _holoLight;
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));

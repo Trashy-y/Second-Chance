@@ -13,7 +13,8 @@ namespace SecondChance
         private const float PortShare = 0.32f; // of the panel's width
         private Camera _portCamera; private RenderTexture _portTexture;
         private RectTransform _portRect; private CanvasGroup _portGroup; private MinimapPortholeDisc _portImage;
-        private float _portShow; private bool _portFresh;
+        private float _portShow, _nextPortPicture, _nextMapPicture, _nextWholePicture; private bool _portFresh, _wholeGhostTurn;
+        internal static bool MapPictureLimit = true;
         internal bool PortholeOpen => _portShow > 0.5f && _portTexture;
 
         private void MakePorthole()
@@ -47,7 +48,8 @@ namespace SecondChance
             _portShow = show; _portGroup.alpha = Mathf.SmoothStep(0f, 1f, show);
             _portRect.sizeDelta = _minimapRawImage.rectTransform.rect.size * PortShare; _portRect.anchoredPosition = _minimapHudArrow.anchoredPosition;
             if (!redraw && !_portFresh) return;
-            _portFresh = false;
+            if (!_portFresh && MapPictureLimit && Time.unscaledTime < _nextPortPicture) return;
+            _portFresh = false; _nextPortPicture = Time.unscaledTime + 0.032f;
             var from = _minimapCamera; var cam = _portCamera; cam.CopyFrom(from); cam.enabled = false; cam.targetTexture = _portTexture; cam.aspect = 1f; cam.useOcclusionCulling = false;
             cam.transform.SetPositionAndRotation(from.transform.position, from.transform.rotation); cam.ResetWorldToCameraMatrix(); cam.ResetProjectionMatrix();
             // The same view, enlarged around the survivor.
@@ -59,7 +61,8 @@ namespace SecondChance
             float over = Mathf.Clamp(_blockFront * 0.9f, 3.5f * MapElevation.VerticalScale, 8f * MapElevation.VerticalScale);
             Vector3 normal = cam.worldToCameraMatrix.MultiplyVector(Vector3.down).normalized, on = cam.worldToCameraMatrix.MultiplyPoint(_blockAt + Vector3.up * over);
             cam.projectionMatrix = cam.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, on)));
-            cam.Render();
+            float shadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; // nothing here casts any
+            try { cam.Render(); } finally { QualitySettings.shadowDistance = shadows; }
         }
         private void ClearPorthole()
         {
