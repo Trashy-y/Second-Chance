@@ -30,6 +30,13 @@ namespace SecondChance
             return key.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').ToString();
         }
 
+        private const float LayoutDrift = 12f; // metres an object may have moved
+        private static void LayoutPlace(string key, out string tree, out Vector3 at)
+        {
+            int p = key.LastIndexOf('@'); tree = key.Substring(0, p + 1); var n = key.Substring(p + 1).Split(',', '#');
+            at = new Vector3(int.Parse(n[0]), int.Parse(n[1]), int.Parse(n[2])) / 4f;
+        }
+
         // ---- While playing ----
 
         private ModelMap _layoutBase, _layoutNext;
@@ -61,8 +68,30 @@ namespace SecondChance
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var known = ReadLayout(LayoutPath(scene)); var found = new HashSet<int[]>();
             if (known.Count > 0)
+            {
+                var others = new List<(string Key, Collider C)>();
                 foreach (var c in FindObjectsOfType<Collider>(true))
-                    if (c.gameObject.layer == LayerIndex.world.intVal && known.TryGetValue(LayoutKey(c), out var parts)) { _layoutPieces.Add((c, parts)); found.Add(parts); }
+                {
+                    if (c.gameObject.layer != LayerIndex.world.intVal) continue;
+                    string key = LayoutKey(c);
+                    if (known.TryGetValue(key, out var parts)) { _layoutPieces.Add((c, parts)); found.Add(parts); } else if (!c.isTrigger) others.Add((key, c));
+                }
+                // Floating pillars bob and chains swing: the same object of the
+                // tree within a few metres is it, wherever it is just now.
+                if (others.Count > 0)
+                    foreach (var pair in known)
+                    {
+                        if (found.Contains(pair.Value)) continue;
+                        LayoutPlace(pair.Key, out string tree, out var was); int best = -1; float least = LayoutDrift;
+                        for (int i = 0; i < others.Count; i++)
+                        {
+                            if (!others[i].C || !others[i].Key.StartsWith(tree, StringComparison.Ordinal)) continue;
+                            LayoutPlace(others[i].Key, out string mine, out var now); float moved = (now - was).magnitude; if (mine == tree && moved < least) { least = moved; best = i; }
+                        }
+                        if (best < 0) continue;
+                        _layoutPieces.Add((others[best].C, pair.Value)); found.Add(pair.Value); others[best] = (others[best].Key, null);
+                    }
+            }
             _layoutSeen = new bool[_layoutPieces.Count]; for (int i = 0; i < _layoutSeen.Length; i++) _layoutSeen[i] = LayoutOn(_layoutPieces[i].Object);
             int off = HiddenParts(out var hide);
             _layoutStatus = scene + ": " + _layoutPieces.Count + " of " + known.Count + " pieces found, " + off + " parts off";

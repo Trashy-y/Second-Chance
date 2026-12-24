@@ -117,9 +117,11 @@ namespace SecondChance
             _minimapRawImage.color = new Color(0.9f, 1f, 1f, (_minimapOpacity != null ? _minimapOpacity.Value : 0.9f) * light * dip);
             _blockBeam.color = new Color(1f, 1f, 1f, light * dip);
             var size = _minimapRawImage.rectTransform.rect.size;
-            _blockScan.uvRect = new Rect(0f, time * 0.35f % 1f, 1f, size.y / 4f);
-            _blockSweep.uvRect = new Rect(0f, 1f - 7f * Mathf.Min(1f, time / 5f % 1f * 1.6f), 1f, 6f);
-            Vector2 At(float x) { Vector3 v = cam.WorldToViewportPoint(_blockAt + new Vector3(x, -_blockDown, -_blockFront)); return new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y); }
+            // Above the dissolving front only: over it they drew a faint box.
+            float foot = Mathf.Clamp(cam.WorldToViewportPoint(_blockAt + Vector3.back * _blockFront).y - 0.05f, 0f, 0.8f), pass = Mathf.Min(1f, time / 5f % 1f * 1.6f);
+            _blockScan.rectTransform.anchorMin = new Vector2(0f, foot); _blockScan.uvRect = new Rect(0f, time * 0.35f % 1f, 1f, size.y * (1f - foot) / 4f);
+            _blockSweep.uvRect = new Rect(0f, -6f * Mathf.Lerp(foot, 1f, pass), 1f, 6f); _blockSweep.color = new Color(1f, 1f, 1f, Mathf.Sin(pass * Mathf.PI));
+            Vector2 At(float x) { Vector3 v = cam.WorldToViewportPoint(_blockAt + new Vector3(x, 0f, -_blockFront)); return new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y); }
             _blockBeam.Aim(At(-_blockHalf), At(_blockHalf));
         }
 
