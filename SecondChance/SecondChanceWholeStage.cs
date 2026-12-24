@@ -66,6 +66,8 @@ namespace SecondChance
             {
                 _wholeWaitTold = true; Chat.AddMessage("[Second Chance] Preparing the whole-stage map...");
             }
+            if (_wholePanel && _wholePanel.activeSelf == _holoTestHidden && _holoState == HoloState.Open) { if (_holoTestHidden) { _wholePanel.SetActive(false); return; } _wholePanel.SetActive(true); }
+            if (_holoTestHidden) return;
             UpdateHologram(body);
         }
 
@@ -88,6 +90,7 @@ namespace SecondChance
                 Logger.LogInfo("[MINIMAP] Code ready: " + done + " methods, " + not + " not, " + watch.ElapsedMilliseconds + "ms");
             }));
         }
+        private bool _holoTestHidden; // auto-check only: the open map neither drawn nor updated
         private void StartWholeStage()
         {
             var map = _wholeSource = _modelMap;

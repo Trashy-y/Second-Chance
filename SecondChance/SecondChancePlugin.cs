@@ -24,7 +24,7 @@ namespace SecondChance
     {
         public const string PluginGuid = "com.secondchance.ror2";
         public const string PluginName = "Second Chance";
-        public const string PluginVersion = "0.7.284";
+        public const string PluginVersion = "0.7.285";
 
         // The user requested minimap ON by default as of v0.7.25.
         // Toggleable radar interactable markers are separate from the map.
@@ -981,6 +981,7 @@ namespace SecondChance
                     // 60 pictures a second are enough: running moves the map a
                     // tenth of a pixel in that time (v0.7.247). Any key draws at once.
                     if (redraw && MapPictureLimit && Time.unscaledTime < _nextMapPicture && !Input.anyKeyDown) { redraw = false; _minimapRenderGate.Invalidate(); }
+                    if (redraw && !MapTurn(false)) { redraw = false; _minimapRenderGate.Invalidate(); }
                     if (redraw) _nextMapPicture = Time.unscaledTime + 0.0155f;
                     _minimapCamera.enabled = redraw;
                     RenderPorthole(redraw);
@@ -2014,14 +2015,18 @@ namespace SecondChance
             if (_minimapFillLight) _minimapFillLight.intensity = boost / Mathf.Sin(60f * Mathf.Deg2Rad);
             _minimapSceneVersion++;
         }
-        private float _mapShadows = -1f; private long _mapCameraBegan; private int _mapCameraTest;
+        private float _mapShadows = -1f; private long _mapCameraBegan; 
+        // Below 50 frames a second every picture of the maps fell into every
+        // frame, dearest just when a big fight needs the time. Then they take
+        // turns: the big map one frame, the minimap the next (v0.7.285).
+        private bool _mapTakeTurns = true;
+        private bool MapTurn(bool big) => !_mapTakeTurns || Time.smoothDeltaTime < 0.02f || _holoState != HoloState.Open || Time.frameCount % 2 == 0 == big;
         private void MinimapFillLightOn(Camera cam)
         {
             if (cam && cam == _minimapCamera)
             {
                 _mapCameraBegan = System.Diagnostics.Stopwatch.GetTimestamp();
-                cam.cullingMask = _mapCameraTest == 3 || _mapCameraTest == 4 ? 1 << _minimapSceneRoot.layer : ~0;
-                if (_mapCameraTest == 2 || _mapCameraTest == 4) { _mapShadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; }
+                if (_mapTakeTurns) { _mapShadows = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0f; }
             }
             if (cam && (cam == _minimapCamera || cam == _lightProbeCamera || cam == _wholeCamera) && _minimapFillLight && _minimapLightBoost > 0f) _minimapFillLight.enabled = true;
             if (cam && cam == _wholeCamera)

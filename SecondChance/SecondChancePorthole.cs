@@ -49,7 +49,7 @@ namespace SecondChance
             _portRect.sizeDelta = _minimapRawImage.rectTransform.rect.size * PortShare; _portRect.anchoredPosition = _minimapHudArrow.anchoredPosition;
             if (!redraw && !_portFresh) return;
             if (!_portFresh && MapPictureLimit && Time.unscaledTime < _nextPortPicture) return;
-            _portFresh = false; _nextPortPicture = Time.unscaledTime + 0.032f;
+            _portFresh = false; _nextPortPicture = Time.unscaledTime + (_mapTakeTurns && Time.smoothDeltaTime > 0.02f ? Time.smoothDeltaTime * 1.5f : 0.032f); // every other frame when the game is slow
             var from = _minimapCamera; var cam = _portCamera; cam.CopyFrom(from); cam.enabled = false; cam.targetTexture = _portTexture; cam.aspect = 1f; cam.useOcclusionCulling = false;
             cam.transform.SetPositionAndRotation(from.transform.position, from.transform.rotation); cam.ResetWorldToCameraMatrix(); cam.ResetProjectionMatrix();
             // The same view, enlarged around the survivor.

@@ -288,6 +288,7 @@ namespace SecondChance
             };
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); // The card keeps the place it was drawn for until the next picture, so nothing swims.
             bool picture = !MapPictureLimit || grow < 1f || Time.unscaledTime >= _nextWholePicture;
+            if (grow >= 1f && !MapTurn(true)) picture = false;
             // Standing still, the last picture is still right (v0.7.282); four
             // more after any move, so the ghost layer has caught up too.
             float ramp = _modelRampMaterial.GetTextureOffset("_MainTex").x;

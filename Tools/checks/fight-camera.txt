@@ -1,5 +1,5 @@
-# Which part of the minimap's camera is slow in a big fight? (v0.7.284)
-timeout 5
+# What the maps cost in one big fight, the settings swapped every second (v0.7.285).
+timeout 6
 window 1920 1080
 mute
 start
@@ -8,7 +8,9 @@ trystage golemplains
 wait 8
 fight 40
 wait 6
-camframes plains-40
-fightreport plains-40
+pairs plains 25
+fightreport plains
+pairs plains-big 25 big
+fightreport plains-big
 fight 0
 quit

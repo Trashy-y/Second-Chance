@@ -493,10 +493,8 @@ namespace SecondChance
                     yield return MeasureFrames(step[1], 3, 4f);
                     _framesWhole = false;
                     break;
-                case "camframes": // off, minimap as it was, without shadows, without the game's own objects, both
-                    _framesCam = true;
-                    try { yield return MeasureFrames(step[1], 3, 4f); } finally { _framesCam = false; _mapCameraTest = 0; }
-                    break;
+                case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
+                    yield return PairFrames(step[1], step.Length > 2 ? (int)F(2) : 20, step.Length > 3); break;
                 case "frames":
                     yield return MeasureFrames(step[1], step.Length > 2 ? (int)F(2) : 3, step.Length > 3 ? F(3) : 5f);
                     break;
@@ -974,7 +972,49 @@ namespace SecondChance
         // through the saved settings).
         private bool _framesWhole;
         private bool _framesFloat; // compare the floating model with the round map
-        private int _fightSize, _fightKills; private bool _framesCam;
+        private int _fightSize, _fightKills;
+        // Each round: every setting once for a second (the first 0.35s left out), in
+        // turning order; the cost is the mean of the differences within a round.
+        private IEnumerator PairFrames(string label, int rounds, bool big)
+        {
+            var names = big ? new[] { "minimap only", "both, all at once", "both, in turns" } : new[] { "no map", "all at once", "in turns" }; int nm = names.Length, parts = MapCpuNames.Length;
+            var mean = new float[nm, rounds]; var slow = new int[nm]; var count = new int[nm]; var own = new long[nm]; var part = new long[nm, parts];
+            int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate; bool enabled = _minimapEnabled.Value;
+            if (big) { _holoForever = true; if (!WholeStageOpen) ToggleWholeStage(); yield return new WaitForSecondsRealtime(3f); }
+            try
+            {
+                for (int r = 0; r < rounds; r++)
+                    for (int k = 0; k < nm; k++)
+                    {
+                        int mode = (k + r) % nm; _mapTakeTurns = mode == 2; bool on = big || mode != 0;
+                        if (_minimapEnabled.Value != on) { _minimapEnabled.Value = on; ApplyMinimapRuntimeState(on); }
+                        _holoTestHidden = big && mode == 0;
+                        float begin = Time.realtimeSinceStartup, sum = 0f; int n = 0; bool counting = false;
+                        while (Time.realtimeSinceStartup - begin < 1f)
+                        {
+                            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; var body = LocalBody();
+                            if (body && body.characterMotor) body.characterMotor.rootMotion += new Vector3(r % 2 == 0 ? 7f : -7f, 0, 0) * Time.deltaTime;
+                            yield return null; if (Time.realtimeSinceStartup - begin < 0.35f) continue;
+                            if (!counting) { counting = true; own[mode] -= _mapCpuLate + _mapCpuDraw; for (int q = 0; q < parts; q++) part[mode, q] -= _mapCpuPart[q]; continue; }
+                            float ms = Time.unscaledDeltaTime * 1000f; sum += ms; n++; if (ms > 33.3f) slow[mode]++;
+                        }
+                        if (counting) { own[mode] += _mapCpuLate + _mapCpuDraw; for (int q = 0; q < parts; q++) part[mode, q] += _mapCpuPart[q]; }
+                        count[mode] += n; mean[mode, r] = n > 0 ? sum / n : 650f;
+                    }
+            }
+            finally
+            {
+                _mapTakeTurns = true; _holoTestHidden = false; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; _minimapEnabled.Value = enabled; ApplyMinimapRuntimeState(enabled);
+                if (big) { _holoForever = false; if (WholeStageOpen) ToggleWholeStage(); }
+            }
+            for (int m = 0; m < nm; m++)
+            {
+                double all = 0, d = 0, dd = 0; for (int r = 0; r < rounds; r++) { all += mean[m, r]; double x = mean[m, r] - mean[0, r]; d += x; dd += x * x; }
+                d /= rounds; double error = Math.Sqrt(Math.Max(0, dd / rounds - d * d) / Math.Max(1, rounds - 1)); var text = new System.Text.StringBuilder(); double tick = 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, count[m]);
+                for (int q = 0; q < parts; q++) text.Append(", ").Append(MapCpuNames[q]).Append(' ').Append((part[m, q] * tick).ToString("F2"));
+                AutoLog("pairs " + label + " " + names[m] + ": mean " + (all / rounds).ToString("F1") + "ms, added " + d.ToString("F1") + " +- " + error.ToString("F1") + "ms, over 33ms " + (100f * slow[m] / Mathf.Max(1, count[m])).ToString("F0") + "% of " + count[m] + " | own " + (own[m] * tick).ToString("F2") + "ms" + text);
+            }
+        }
         private static void GiveFightItems()
         {
             var body = LocalBody(); if (!body || !body.inventory) return;
@@ -1006,7 +1046,7 @@ namespace SecondChance
             int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
             bool enabled = _minimapEnabled.Value, fill = _modelFill;
             bool wholeWas = WholeStageOpen;
-            var modes = _framesCam ? new[] { "off", "on", "noshadow", "mask", "both" } : _framesFloat ? new[] { "off", "floating", "round" } : _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
+            var modes = _framesFloat ? new[] { "off", "floating", "round" } : _framesWhole ? new[] { "off", "on", "whole" } : new[] { "off", "on", "nofill", "nomodel", "half" };
             int nm = modes.Length; var times = new List<float>[nm]; for (int m = 0; m < nm; m++) times[m] = new List<float>();
             var collections = new int[nm]; int draws = 0; var late = new long[nm]; var draw = new long[nm]; int parts = MapCpuNames.Length; var part = new long[nm, parts];
             try
@@ -1017,8 +1057,8 @@ namespace SecondChance
                         int mode = (k + r) % nm; // another order each round
                         _minimapEnabled.Value = mode != 0; ApplyMinimapRuntimeState(mode != 0);
                         { _holoForever = true; bool open = _framesWhole && mode == 2; if (WholeStageOpen != open) ToggleWholeStage(); }
-                        _modelFill = _framesWhole || _framesFloat || _framesCam || mode != 2; if (_framesCam) _mapCameraTest = mode; if (_framesFloat) _floatingMap.Value = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
-                        _modelHiddenForTest = !_framesCam && mode == 3; MapRedrawEvery = !_framesCam && mode == 4 ? 2 : 1;
+                        _modelFill = _framesWhole || _framesFloat || mode != 2; if (_framesFloat) _floatingMap.Value = mode != 2; foreach (var page in _modelPages.Values) ShowPage(page, true);
+                        _modelHiddenForTest = mode == 3; MapRedrawEvery = mode == 4 ? 2 : 1;
                         float begin = Time.realtimeSinceStartup, settle = 2f; int gc = 0; bool counting = false;
                         while (Time.realtimeSinceStartup - begin < settle + seconds)
                         {
