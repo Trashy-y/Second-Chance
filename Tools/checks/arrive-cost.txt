@@ -1,0 +1,22 @@
+# Stutter after arriving on a stage, with the map and without it (v0.7.280).
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage lakes
+wait 4
+minimap 0
+arrive rootjungle grove-off
+trystage lakes
+wait 1
+minimap 1
+wait 3
+arrive rootjungle grove-on
+minimap 0
+arrive golemplains plains-off 10
+trystage lakes
+minimap 1
+wait 3
+arrive golemplains plains-on 10
+quit
