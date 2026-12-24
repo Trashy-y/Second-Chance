@@ -48,6 +48,7 @@ namespace SecondChance
             // the map rebuilt every page with pits (Sulfur Pools while walking).
             public GameObject PitObject; public Mesh PitMesh; public MeshRenderer PitRenderer; public int PitStart;
             public bool GroundShown, PitsShown;
+            public Mesh LineMesh; public MeshRenderer LineRenderer;
         }
         private readonly Dictionary<(int, int), ModelMapPage> _modelPages = new Dictionary<(int, int), ModelMapPage>();
         // One page is built at a time on a worker thread (ModelMap's scratch
@@ -64,6 +65,7 @@ namespace SecondChance
         {
             public ModelMap Source; public int Px, Pz; public long Known; public float Top, Drop; public Vector3 Behind; public bool AnyBehind; public Task Task;
             public ModelVertex[] Vertices = new ModelVertex[0];
+            public readonly List<Vector3> Lines = new List<Vector3>();
         }
         // Pages are built several at a time (v0.7.198): one at a time took 4
         // to 5s to fill the map after a teleport on Sundered Grove.
@@ -393,7 +395,7 @@ namespace SecondChance
                 int n = data.TriangleCount * 3;
                 if (job.Vertices.Length < n) job.Vertices = new ModelVertex[Math.Max(n, job.Vertices.Length * 3 / 2)];
                 var v = data.Vertices; var nr = data.Normals; var flat = new float[9];
-                int pits = data.TriangleCount - data.PitTriangles, caps = data.TriangleCount - data.CapTriangles;
+                int pits = data.TriangleCount - data.PitTriangles, caps = data.TriangleCount - data.CapTriangles, slab = 0;
                 for (int t = 0; t < data.TriangleCount; t++)
                 {
                     int o = t * 9;
@@ -424,12 +426,16 @@ namespace SecondChance
                         }
                     }
                     else
+                    {
+                        while (slab + 1 < data.SlabFirstTriangle.Count && data.SlabFirstTriangle[slab + 1] <= t) slab++;
+                        if (!data.SlabRoof[slab]) HeightLines(v, o, job.Lines);
                         for (int k = 0; k < 3; k++)
                             job.Vertices[t * 3 + k] = new ModelVertex
                             {
                                 Position = new Vector3(v[o + k * 3], v[o + k * 3 + 1], v[o + k * 3 + 2]),
                                 Normal = new Vector3(nr[o + k * 3], nr[o + k * 3 + 1], nr[o + k * 3 + 2]), UV = RampUV(v[o + k * 3 + 1]),
                             };
+                    }
                 }
                 for (int i = 0; i < n; i += 3)
                 {
@@ -476,6 +482,7 @@ namespace SecondChance
             }
             page.Mask = job.Known; page.Triangles = data.TriangleCount; page.BuiltTop = job.Top; page.RawMaxY = data.TriangleCount > 0 ? data.MaxY : float.NegativeInfinity; page.RawMinY = data.MinY; page.Pz = job.Pz;
             page.SlabValue = data.SlabValue.ToArray(); page.SlabFirst = data.SlabFirstTriangle.ToArray(); page.SlabRoof = data.SlabRoof.ToArray(); page.SlabPit = data.SlabPit.ToArray(); page.SlabCap = data.SlabCap.ToArray(); page.HasPits = data.PitTriangles > 0;
+            if (page.LineRenderer) page.LineMesh.Clear();
             int n = data.TriangleCount * 3;
             _modelPagesBuilt++; _minimapSceneVersion++;
             if (n == 0) { page.Mesh.Clear(); ShowPage(page, false); page.Object.SetActive(true); return; }
@@ -502,6 +509,7 @@ namespace SecondChance
                 Upload(page.PitMesh, job.Vertices, m, n - m, float.NaN, null);
             }
             else if (page.PitMesh) page.PitMesh.Clear();
+            UploadLines(page, job.Lines);
             page.AppliedY = float.NaN;
             ApplyModelRuns(page, playerY, cut);
             page.Object.SetActive(true);
@@ -587,6 +595,7 @@ namespace SecondChance
         {
             page.Renderer.enabled = shown && page.GroundShown; page.Fill.enabled = shown && page.GroundShown && _modelFill;
             if (page.PitRenderer) page.PitRenderer.enabled = shown && page.PitsShown;
+            if (page.LineRenderer) page.LineRenderer.enabled = shown && page.GroundShown && HoloLook;
         }
         // One smooth height gradient instead of 13 flat bands (v0.7.201): each
         // vertex carries its height as a texture coordinate into a colour ramp,
@@ -683,6 +692,7 @@ namespace SecondChance
             if (page.Object) Destroy(page.Object);
             if (page.Mesh) Destroy(page.Mesh);
             if (page.PitMesh) Destroy(page.PitMesh);
+            if (page.LineMesh) Destroy(page.LineMesh);
         }
         private void ClearModelPages()
         {

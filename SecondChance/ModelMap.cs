@@ -1646,7 +1646,8 @@ namespace SecondChance
         // No page farther than this is drawn (the map reveals 256m around).
         private Dictionary<(int, int), (float, float)> pageHeights = new Dictionary<(int, int), (float, float)>();
         // While loading, on the worker, so walking never waits for it.
-        private void MeasurePages() { foreach (var key in finished.Keys) PageHeights(key.Item1, key.Item2); _ = LowestGround; }
+        public int PartCount { get; private set; }
+        private void MeasurePages() { foreach (ushort p in partOf) if (p >= PartCount) PartCount = p + 1; foreach (var key in finished.Keys) PageHeights(key.Item1, key.Item2); _ = LowestGround; }
         private (float Min, float Max) PageHeights(int px, int pz)
         {
             if (pageHeights.TryGetValue((px, pz), out var h)) return h;

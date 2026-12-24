@@ -33,7 +33,7 @@ namespace SecondChance
         // ---- While playing ----
 
         private ModelMap _layoutBase, _layoutNext;
-        private string _layoutScene, _layoutStatus = "";
+        private string _layoutScene, _layoutStatus = "", _layoutLost = "";
         private bool[] _layoutHidden, _layoutNextHidden;
         private readonly List<(Collider Object, int[] Parts)> _layoutPieces = new List<(Collider, int[])>();
         private bool[] _layoutSeen; private int _layoutAt;
@@ -59,13 +59,16 @@ namespace SecondChance
         {
             _layoutBase = map; _layoutScene = scene; _layoutPieces.Clear(); _layoutHidden = null; _layoutTask = null; _layoutNext = null; _layoutAt = 0; _layoutLook = 0f; _layoutChanged = _layoutStale = false;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var known = ReadLayout(LayoutPath(scene));
+            var known = ReadLayout(LayoutPath(scene)); var found = new HashSet<int[]>();
             if (known.Count > 0)
                 foreach (var c in FindObjectsOfType<Collider>(true))
-                    if (c.gameObject.layer == LayerIndex.world.intVal && known.TryGetValue(LayoutKey(c), out var parts)) _layoutPieces.Add((c, parts));
+                    if (c.gameObject.layer == LayerIndex.world.intVal && known.TryGetValue(LayoutKey(c), out var parts)) { _layoutPieces.Add((c, parts)); found.Add(parts); }
             _layoutSeen = new bool[_layoutPieces.Count]; for (int i = 0; i < _layoutSeen.Length; i++) _layoutSeen[i] = LayoutOn(_layoutPieces[i].Object);
             int off = HiddenParts(out var hide);
             _layoutStatus = scene + ": " + _layoutPieces.Count + " of " + known.Count + " pieces found, " + off + " parts off";
+            _layoutLost = ""; int lost = 0;
+            foreach (var pair in known) if (!found.Contains(pair.Value)) { if (lost++ < 12) _layoutLost += (lost > 1 ? " | " : "") + pair.Key.Split('<')[0]; }
+            if (lost > 0) _layoutStatus += ", " + lost + " not here: " + _layoutLost;
             Logger.LogInfo("[MINIMAP] Layout of " + _layoutStatus + ", " + watch.ElapsedMilliseconds + "ms");
             if (off == 0) { _layoutHidden = hide; _modelMap = map; return; }
             BuildLayout(hide);
@@ -73,14 +76,13 @@ namespace SecondChance
         private static bool LayoutOn(Collider c) => c && c.enabled && c.gameObject.activeInHierarchy;
         private int HiddenParts(out bool[] hide)
         {
-            int most = 0; foreach (var piece in _layoutPieces) foreach (int p in piece.Parts) most = Mathf.Max(most, p + 1);
-            var on = new bool[most]; hide = new bool[most];
-            foreach (var piece in _layoutPieces)
-            {
-                bool now = LayoutOn(piece.Object);
-                foreach (int p in piece.Parts) { hide[p] = true; on[p] |= now; }
-            }
-            int off = 0; for (int p = 0; p < most; p++) { hide[p] &= !on[p]; if (hide[p]) off++; }
+            // Only what is really there and on is drawn. A part of the scan
+            // with no object was spawned on the day of the scan (teleporter,
+            // shops, chests), and stood in the map as a ghost ever since.
+            int most = _layoutBase.PartCount; hide = new bool[most]; if (_layoutPieces.Count == 0) return 0;
+            for (int p = 0; p < most; p++) hide[p] = true;
+            foreach (var piece in _layoutPieces) if (LayoutOn(piece.Object)) foreach (int p in piece.Parts) if (p < most) hide[p] = false;
+            int off = 0; foreach (bool h in hide) if (h) off++;
             return off;
         }
         private void BuildLayout(bool[] hide)

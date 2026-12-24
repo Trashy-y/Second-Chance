@@ -5,168 +5,223 @@ mute
 start
 god
 trystage rootjungle
-wait 1.5
+wait 2.5
+layout
 groundcheck rootjungle
 trystage blackbeach
-wait 1.5
+wait 2.5
+layout
 groundcheck blackbeach
 trystage ancientloft
-wait 1.5
+wait 2.5
+layout
 groundcheck ancientloft
 trystage artifactworld
-wait 1.5
+wait 2.5
+layout
 groundcheck artifactworld
 trystage artifactworld01
-wait 1.5
+wait 2.5
+layout
 groundcheck artifactworld01
 trystage artifactworld02
-wait 1.5
+wait 2.5
+layout
 groundcheck artifactworld02
 trystage artifactworld03
-wait 1.5
+wait 2.5
+layout
 groundcheck artifactworld03
 trystage bazaar
-wait 1.5
+wait 2.5
+layout
 groundcheck bazaar
 trystage blackbeach2
-wait 1.5
+wait 2.5
+layout
 groundcheck blackbeach2
 trystage champrush
-wait 1.5
+wait 2.5
+layout
 groundcheck champrush
 trystage computationalexchange
-wait 1.5
+wait 2.5
+layout
 groundcheck computationalexchange
 trystage conduitcanyon
-wait 1.5
+wait 2.5
+layout
 groundcheck conduitcanyon
 trystage dampcavesimple
-wait 1.5
+wait 2.5
+layout
 groundcheck dampcavesimple
 trystage foggyswamp
-wait 1.5
+wait 2.5
+layout
 groundcheck foggyswamp
 trystage frozenwall
-wait 1.5
+wait 2.5
+layout
 groundcheck frozenwall
 trystage fungal
-wait 1.5
+wait 2.5
+layout
 groundcheck fungal
 trystage goldshores
-wait 1.5
+wait 2.5
+layout
 groundcheck goldshores
 trystage golemplains
-wait 1.5
+wait 2.5
+layout
 groundcheck golemplains
 trystage golemplains2
-wait 1.5
+wait 2.5
+layout
 groundcheck golemplains2
 trystage goolake
-wait 1.5
+wait 2.5
+layout
 groundcheck goolake
 trystage habitat
-wait 1.5
+wait 2.5
+layout
 groundcheck habitat
 trystage habitatfall
-wait 1.5
+wait 2.5
+layout
 groundcheck habitatfall
 trystage helminthroost
-wait 1.5
+wait 2.5
+layout
 groundcheck helminthroost
 trystage ironalluvium
-wait 1.5
+wait 2.5
+layout
 groundcheck ironalluvium
 trystage ironalluvium2
-wait 1.5
+wait 2.5
+layout
 groundcheck ironalluvium2
 trystage itancientloft
-wait 1.5
+wait 2.5
+layout
 groundcheck itancientloft
 trystage itdampcave
-wait 1.5
+wait 2.5
+layout
 groundcheck itdampcave
 trystage itfrozenwall
-wait 1.5
+wait 2.5
+layout
 groundcheck itfrozenwall
 trystage itgolemplains
-wait 1.5
+wait 2.5
+layout
 groundcheck itgolemplains
 trystage itgoolake
-wait 1.5
+wait 2.5
+layout
 groundcheck itgoolake
 trystage itmoon
-wait 1.5
+wait 2.5
+layout
 groundcheck itmoon
 trystage itskymeadow
-wait 1.5
+wait 2.5
+layout
 groundcheck itskymeadow
 trystage lakes
-wait 1.5
+wait 2.5
+layout
 groundcheck lakes
 trystage lakesnight
-wait 1.5
+wait 2.5
+layout
 groundcheck lakesnight
 trystage lemuriantemple
-wait 1.5
+wait 2.5
+layout
 groundcheck lemuriantemple
 trystage limbo
-wait 1.5
+wait 2.5
+layout
 groundcheck limbo
 trystage meridian
-wait 1.5
+wait 2.5
+layout
 groundcheck meridian
 trystage mire
-wait 1.5
+wait 2.5
+layout
 groundcheck mire
 trystage moon2
-wait 1.5
+wait 2.5
+layout
 groundcheck moon2
 trystage mysteryspace
-wait 1.5
+wait 2.5
+layout
 groundcheck mysteryspace
 trystage nest
-wait 1.5
+wait 2.5
+layout
 groundcheck nest
 trystage repurposedcrater
-wait 1.5
+wait 2.5
+layout
 groundcheck repurposedcrater
 trystage sanctum
-wait 1.5
+wait 2.5
+layout
 groundcheck sanctum
 trystage shipgraveyard
-wait 1.5
+wait 2.5
+layout
 groundcheck shipgraveyard
 trystage skymeadow
-wait 1.5
+wait 2.5
+layout
 groundcheck skymeadow
 trystage snowyforest
-wait 1.5
+wait 2.5
+layout
 groundcheck snowyforest
 trystage solusweb
-wait 1.5
+wait 2.5
+layout
 groundcheck solusweb
 trystage solutionalhaunt
-wait 1.5
+wait 2.5
+layout
 groundcheck solutionalhaunt
 trystage sulfurpools
-wait 1.5
+wait 2.5
+layout
 groundcheck sulfurpools
 trystage ultima
-wait 1.5
+wait 2.5
+layout
 groundcheck ultima
 trystage village
-wait 1.5
+wait 2.5
+layout
 groundcheck village
 trystage villagenight
-wait 1.5
+wait 2.5
+layout
 groundcheck villagenight
 trystage voidraid
-wait 1.5
+wait 2.5
+layout
 groundcheck voidraid
 trystage voidstage
-wait 1.5
+wait 2.5
+layout
 groundcheck voidstage
 trystage wispgraveyard
-wait 1.5
+wait 2.5
+layout
 groundcheck wispgraveyard
 quit

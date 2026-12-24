@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RoR2;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,7 +14,7 @@ namespace SecondChance
     public sealed partial class SecondChancePlugin
     {
         private BepInEx.Configuration.ConfigEntry<bool> _floatingMap;
-        private const float BlockPitch = 50f, BlockFov = 30f, BlockFill = 0.95f, BlockShare = 0.8f, BlockUp = 0.4f, BlockSpare = 24f;
+        private const float BlockPitch = 50f, BlockFov = 30f, BlockFill = 0.97f, BlockShare = 0.8f, BlockUp = 0.4f, BlockSpare = 24f;
         private const int BlockSteps = 72;
         private bool _blockOn, _blockHooked;
         private float _blockHalf, _blockFront, _blockWantFront, _blockDown, _blockWantDown, _blockNextProbe;
@@ -25,7 +26,89 @@ namespace SecondChance
         private void BindFloatingMapConfig()
         {
             _floatingMap = Config.Bind("Minimap", "FloatingModel", true, "Show the minimap as a floating 3D model of the ground around you. Off: the round map.");
+            _holoLook = Config.Bind("Minimap", "HologramLook", true, "Draw the floating minimap as a hologram: glowing height lines (one every 5m), scan lines, a light sweep and a projector beam under it.");
         }
+        // ---- The hologram look (v0.7.234) ----
+        private BepInEx.Configuration.ConfigEntry<bool> _holoLook;
+        private bool HoloLook => _blockOn && _holoLook != null && _holoLook.Value;
+        public const float HeightLineEvery = 5f, HeightLineLift = 0.25f;
+        private Material _heightLineMaterial, _blockFade;
+        private MinimapHoloBeam _blockBeam; private RawImage _blockScan, _blockSweep;
+        private bool _holoLookShown;
+
+        // Where a triangle crosses each full 5m of height: glowing lines that
+        // stay on the ground as you walk, one pixel wide at any slope.
+        private static void HeightLines(List<float> v, int o, List<Vector3> lines)
+        {
+            float a = v[o + 1], b = v[o + 4], c = v[o + 7], low = Mathf.Min(a, Mathf.Min(b, c)), high = Mathf.Max(a, Mathf.Max(b, c));
+            for (float at = Mathf.Ceil(low / HeightLineEvery) * HeightLineEvery; at < high; at += HeightLineEvery)
+            {
+                int n = 0;
+                for (int k = 0; k < 3 && n < 2; k++)
+                {
+                    int p = o + k * 3, q = o + (k + 1) % 3 * 3; if (v[p + 1] < at == v[q + 1] < at) continue;
+                    float t = (at - v[p + 1]) / (v[q + 1] - v[p + 1]); n++;
+                    lines.Add(new Vector3(v[p] + (v[q] - v[p]) * t, at + HeightLineLift, v[p + 2] + (v[q + 2] - v[p + 2]) * t));
+                }
+                if (n == 1) lines.RemoveAt(lines.Count - 1);
+            }
+        }
+        private void UploadLines(ModelMapPage page, List<Vector3> lines)
+        {
+            if (lines.Count == 0) return;
+            if (!page.LineRenderer)
+            {
+                if (!_heightLineMaterial)
+                {
+                    _heightLineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { name = "SecondChanceHeightLines", hideFlags = HideFlags.DontUnloadUnusedAsset, color = new Color(0.6f, 1f, 1f, 0.42f) };
+                    _heightLineMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha); _heightLineMaterial.SetInt("_DstBlend", (int)BlendMode.One); _heightLineMaterial.SetInt("_ZWrite", 0); _heightLineMaterial.SetInt("_ZTest", (int)CompareFunction.LessEqual);
+                }
+                var go = new GameObject("Lines"); go.transform.SetParent(page.Object.transform, false);
+                page.LineMesh = new Mesh { indexFormat = IndexFormat.UInt32 }; go.AddComponent<MeshFilter>().sharedMesh = page.LineMesh;
+                page.LineRenderer = go.AddComponent<MeshRenderer>(); page.LineRenderer.sharedMaterial = _heightLineMaterial; page.LineRenderer.shadowCastingMode = ShadowCastingMode.Off; page.LineRenderer.receiveShadows = false;
+            }
+            if (_modelIdentity.Length < lines.Count) { _modelIdentity = new int[Mathf.Max(lines.Count, _modelIdentity.Length * 2)]; for (int i = 0; i < _modelIdentity.Length; i++) _modelIdentity[i] = i; }
+            page.LineMesh.SetVertices(lines); page.LineMesh.SetIndices(_modelIdentity, 0, lines.Count, MeshTopology.Lines, 0, true);
+        }
+        private RawImage HoloSheet(string name, Texture2D texture)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(RawImage)); var rect = go.GetComponent<RectTransform>(); rect.SetParent(_blockBeamMask.transform, false);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var image = go.GetComponent<RawImage>(); image.raycastTarget = false; image.texture = texture; return image;
+        }
+        // Scan lines, a slow sweep of light, the beam below and a faint
+        // flicker: all on the HUD, so the map itself is not drawn again for them.
+        private void UpdateHoloLook(Camera cam)
+        {
+            bool on = HoloLook;
+            if (on != _holoLookShown)
+            {
+                _holoLookShown = on; _minimapSceneVersion++;
+                foreach (var page in _modelPages.Values) if (page.LineRenderer) page.LineRenderer.enabled = on && page.Renderer.enabled;
+                if (!on) _minimapRawImage.color = new Color(1f, 1f, 1f, _minimapOpacity != null ? _minimapOpacity.Value : 0.9f);
+            }
+            if (on && !_blockBeam && _blockBeamMask)
+            {
+                var beam = new GameObject("SecondChanceHoloBeam", typeof(RectTransform), typeof(MinimapHoloBeam)); var rect = beam.GetComponent<RectTransform>(); rect.SetParent(_minimapRawImage.transform.parent, false); rect.SetAsFirstSibling();
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = new Vector2(4f, 4f); rect.offsetMax = new Vector2(-4f, -4f);
+                _blockBeam = beam.GetComponent<MinimapHoloBeam>(); _blockBeam.raycastTarget = false;
+                var scan = new Texture2D(1, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }; for (int i = 0; i < 4; i++) scan.SetPixel(0, i, new Color(0f, 0.08f, 0.12f, i < 2 ? 0f : 0.3f)); scan.Apply();
+                var sweep = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; for (int i = 0; i < 64; i++) { float t = i / 63f; sweep.SetPixel(0, i, new Color(0.6f, 1f, 1f, i == 0 || i == 63 ? 0f : 0.4f * t * t * t)); } sweep.Apply();
+                _blockScan = HoloSheet("SecondChanceHoloScan", scan); _blockSweep = HoloSheet("SecondChanceHoloSweep", sweep);
+            }
+            if (!_blockBeam) return;
+            if (_blockBeam.enabled != on) { _blockBeam.enabled = on; _blockScan.enabled = on; _blockSweep.enabled = on; }
+            if (!on) return;
+            float time = Time.unscaledTime, light = 0.95f + 0.05f * Mathf.PerlinNoise(time * 9f, 3f), dip = Mathf.PerlinNoise(time * 0.9f, 7f) > 0.8f ? 0.82f + 0.18f * Mathf.PerlinNoise(time * 30f, 1f) : 1f;
+            _minimapRawImage.color = new Color(0.9f, 1f, 1f, (_minimapOpacity != null ? _minimapOpacity.Value : 0.9f) * light * dip);
+            _blockBeam.color = new Color(1f, 1f, 1f, light * dip);
+            var size = _minimapRawImage.rectTransform.rect.size;
+            _blockScan.uvRect = new Rect(0f, time * 0.35f % 1f, 1f, size.y / 4f);
+            _blockSweep.uvRect = new Rect(0f, 1f - 7f * Mathf.Min(1f, time / 5f % 1f * 1.6f), 1f, 6f);
+            Vector2 At(float x) { Vector3 v = cam.WorldToViewportPoint(_blockAt + new Vector3(x, -_blockDown, -_blockFront)); return new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y); }
+            _blockBeam.Aim(At(-_blockHalf), At(_blockHalf));
+        }
+
         private bool FloatingWanted => _floatingMap != null && _floatingMap.Value && _modelMapShown && ModelMapActive && !(_minimapFlatView != null && _minimapFlatView.Value);
         private Vector3 OnModel(Vector3 world) => _minimapPointsHolder.transform.TransformPoint(ScaleWorldPoint(world));
         private bool PageInBlock(int px, int pz)
@@ -59,7 +142,7 @@ namespace SecondChance
                 // The radar beam lights the model only, not the air around it.
                 _blockBeamMask.texture = _minimapTexture; if (_blockBeamMask.enabled != on) { _blockBeamMask.enabled = on; _blockBeamMask.GetComponent<Mask>().enabled = on; }
             }
-            if (!on) { _minimapHudArrow.anchoredPosition = Vector2.zero; return; }
+            if (!on) { _minimapHudArrow.anchoredPosition = Vector2.zero; UpdateHoloLook(_minimapCamera); return; }
 
             _blockFoot = body.footPosition; _blockAt = OnModel(_blockFoot);
             float half = _blockHalf = _minimapCamera.orthographicSize * BlockShare, metres = half / MinimapWorldScale;
@@ -90,7 +173,7 @@ namespace SecondChance
 
             // Just far enough away for the whole block to fit the picture.
             Quaternion look = Quaternion.Euler(BlockPitch, 0f, 0f), back = Quaternion.Inverse(look);
-            Vector3 aim = Vector3.up * (half * BlockUp - down) * 0.5f; float tan = Mathf.Tan(BlockFov * 0.5f * Mathf.Deg2Rad) * BlockFill, away = 0f;
+            Vector3 aim = Vector3.up * ((half * BlockUp - down) * 0.5f - (HoloLook ? half * 0.2f : 0f)); float tan = Mathf.Tan(BlockFov * 0.5f * Mathf.Deg2Rad) * BlockFill, away = 0f;
             for (int i = 0; i < 8; i++)
             {
                 Vector3 q = back * (new Vector3((i & 1) == 0 ? -half : half, (i & 2) == 0 ? -down : half * BlockUp, (i & 4) == 0 ? -half : half) - aim);
@@ -103,6 +186,7 @@ namespace SecondChance
             cam.projectionMatrix = cam.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, on2)));
             Vector3 v = cam.WorldToViewportPoint(_blockAt); var size = _minimapRawImage.rectTransform.rect.size;
             _minimapHudArrow.anchoredPosition = new Vector2((v.x - 0.5f) * size.x, (v.y - 0.5f) * size.y);
+            UpdateHoloLook(cam);
             if (!_blockHooked) { _blockHooked = true; Camera.onPostRender += FinishBlock; }
         }
 
@@ -166,7 +250,22 @@ namespace SecondChance
             Quad(new Vector3(-h, floor, near), new Vector3(-h, up, near), new Vector3(-h, up, h), new Vector3(-h, floor, h));
             Quad(new Vector3(h, floor, near), new Vector3(h, up, near), new Vector3(h, up, h), new Vector3(h, floor, h));
             Quad(new Vector3(-h, floor, near), new Vector3(-h, floor, h), new Vector3(h, floor, h), new Vector3(h, floor, near));
-            GL.End(); GL.PopMatrix();
+            GL.End();
+            if (HoloLook)
+            {
+                // The cut front dissolves downward into the beam.
+                if (!_blockFade) { _blockFade = new Material(_blockClear) { name = "SecondChanceBlockFade" }; }
+                _blockFade.SetPass(0); GL.Begin(GL.QUADS);
+                for (int i = 0; i < BlockSteps; i++)
+                {
+                    float a = _blockTop[i], b = _blockTop[i + 1]; if (float.IsNaN(a) || float.IsNaN(b) || Mathf.Max(a, b) <= floor) continue;
+                    float x0 = h * (2f * i / BlockSteps - 1f), x1 = h * (2f * (i + 1) / BlockSteps - 1f); a = Mathf.Max(a, floor); b = Mathf.Max(b, floor);
+                    Color low = new Color(1f, 1f, 1f, 0.12f), high = Color.white;
+                    GL.Color(low); GL.Vertex(_blockAt + new Vector3(x0, floor, z)); GL.Color(high); GL.Vertex(_blockAt + new Vector3(x0, a, z)); GL.Vertex(_blockAt + new Vector3(x1, b, z)); GL.Color(low); GL.Vertex(_blockAt + new Vector3(x1, floor, z));
+                }
+                GL.End();
+            }
+            GL.PopMatrix();
         }
     }
 }

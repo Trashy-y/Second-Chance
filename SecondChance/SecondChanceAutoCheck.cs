@@ -534,6 +534,8 @@ namespace SecondChance
                 case "floatframes":
                     _framesFloat = true; yield return MeasureFrames(step[1], 2, 5f); _framesFloat = false; _floatingMap.Value = true;
                     break;
+                case "layout": AutoLog("layout " + _layoutStatus + " | roofs made " + (_layoutTask == null)); break;
+                case "holo": _holoLook.Value = step[1] == "1"; break;
                 case "floating":
                     _floatingMap.Value = step[1] == "1";
                     break;
