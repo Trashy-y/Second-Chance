@@ -10,7 +10,7 @@ namespace SecondChance
     // of the stage's, not only those the minimap's radar has found.
     public sealed partial class SecondChancePlugin
     {
-        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Away; public bool OnTable; public Vector2 At, Want, Shift; public Vector3 Foot; public bool New = true; }
+        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Away; public bool OnTable, Pinned; public Vector2 At, Want, Shift; public Vector3 Foot; public bool New = true; }
         // Where a token may move, in token widths across and up.
         private static readonly Vector2[] HoloPlaces = MakeHoloPlaces();
         private static Vector2[] MakeHoloPlaces()
@@ -89,7 +89,8 @@ namespace SecondChance
             {
                 if (!item.Target || !item.Root) continue;
                 Vector3 foot = map(item.Target.TransformPoint(item.Anchor)), flat = Vector3.ProjectOnPlane(foot - _holoCentre, up);
-                item.OnTable = flat.magnitude < size * 1.25f; bool show = item.OnTable && light > 0.05f;
+                float far = flat.magnitude, edge = size * 1.2f * grow; item.Pinned = far > edge; if (item.Pinned) foot = _holoCentre + flat * (edge / far);
+                item.OnTable = true; bool show = item.OnTable && light > 0.05f;
                 if (item.Root.gameObject.activeSelf != show) item.Root.gameObject.SetActive(show);
                 if (!show) continue;
                 item.Foot = foot; _holoShownItems.Add(item);
@@ -131,7 +132,7 @@ namespace SecondChance
         // where the map's own camera draws that place, in screen pixels.
         internal string HoloItemReport()
         {
-            int total = 0, on = 0, icons = 0; float worst = 0f; var cam = ViewCamera(); var kinds = new SortedDictionary<string, int>();
+            int total = 0, on = 0, icons = 0, pinned = 0; float worst = 0f; var cam = ViewCamera(); var kinds = new SortedDictionary<string, int>();
             var all = InterfaceInstanceTracker<IInteractable>.GetInstancesList();
             if (all != null) { var seen = new HashSet<int>(); foreach (var one in all) { var thing = one as MonoBehaviour; if (thing && thing.isActiveAndEnabled && one.ShouldShowOnScanner() && seen.Add(thing.gameObject.GetInstanceID())) total++; } }
             foreach (var item in _holoItems.Values)
@@ -139,13 +140,13 @@ namespace SecondChance
                 if (!item.Target) continue;
                 string n = item.Target.name.Replace("(Clone)", ""); kinds[n] = kinds.TryGetValue(n, out int k) ? k + 1 : 1;
                 if (!item.OnTable) continue;
-                on++; if (item.Icon.sprite) icons++;
+                on++; if (item.Icon.sprite) icons++; if (item.Pinned) { pinned++; continue; }
                 Vector3 world = item.Target.TransformPoint(item.Anchor), v = _wholeCamera.WorldToViewportPoint(WholePoint(world));
                 Vector3 onCard = _holoCardCut.TransformPoint(new Vector3(v.x - 0.5f, v.y - 0.5f, 0f));
                 worst = Mathf.Max(worst, Vector2.Distance(cam.WorldToScreenPoint(onCard), cam.WorldToScreenPoint(_holoMap(world))));
             }
             var text = new System.Text.StringBuilder(); foreach (var p in kinds) text.Append(p.Key).Append(" x").Append(p.Value).Append(", ");
-            return "holo items: " + total + " on the stage, " + _holoItems.Count + " tracked, " + on + " on the table, " + icons + " with an icon, worst offset " + worst.ToString("F1") + "px | " + text;
+            return "holo items: " + total + " on the stage, " + _holoItems.Count + " tracked, " + on + " on the table (" + pinned + " at its edge), " + icons + " with an icon, worst offset " + worst.ToString("F1") + "px | " + text;
         }
         private System.Func<Vector3, Vector3> _holoMap;
     }

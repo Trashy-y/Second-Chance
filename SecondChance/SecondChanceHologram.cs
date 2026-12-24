@@ -154,14 +154,16 @@ namespace SecondChance
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
             float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f));
-            // So are those with something to find beyond their walkable ground.
-            RefreshHoloItems();
+            // So are those with something to find beyond their walkable ground, a
+            // little: what lies farther still stands on the table's edge.
+            RefreshHoloItems(); float reach = wide;
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target) continue;
                 Vector3 p = item.Target.position; float out_ = Mathf.Sqrt((p.x - area.X) * (p.x - area.X) + (p.z - area.Z) * (p.z - area.Z));
-                if (out_ < area.Radius * 3f) wide = Mathf.Max(wide, out_ / (1.15f * HoloTableToMap));
+                reach = Mathf.Max(reach, out_ / (1.15f * HoloTableToMap));
             }
+            wide = Mathf.Min(reach, wide * 1.2f);
             wide = Mathf.Min(wide, area.Radius * 3f);
             float mapRadius = size / HoloTableToMap, perWorld = wide * MinimapWorldScale / mapRadius; // model units per metre
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
