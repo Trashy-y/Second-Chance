@@ -33,6 +33,7 @@ namespace SecondChance
         private GameObject _wholeRoot, _wholePanel;
         private Camera _wholeCamera;
         private RenderTexture _wholeCut, _wholeFull;
+        private bool _wholeCuts, _wholeWaitTold;
         private Material _wholeMaterial; private Texture2D _wholeRamp;
         private RectTransform _wholeArrow, _wholeBeam;
         private readonly List<Mesh> _wholeMeshes = new List<Mesh>();
@@ -63,6 +64,10 @@ namespace SecondChance
             bool wanted = WholeStageOpen && body && ModelMapActive && _modelRampMaterial;
             if (wanted && _wholeSource == null) StartWholeStage();
             if (_wholeTask != null || _wholeModel != null && !WholeReady) LoadWholeStage();
+            if (wanted && !WholeReady && !_wholeWaitTold && _wholeWatch.Elapsed.TotalSeconds > 0.7)
+            {
+                _wholeWaitTold = true; Chat.AddMessage("[Second Chance] Preparing the whole-stage view...");
+            }
             bool show = wanted && WholeReady && _cachedMinimapHud && _cachedMinimapHud.mainContainer;
             if (show) { MakeWholeCamera(); MakeWholePanel(); }
             if (_wholePanel && _wholePanel.activeSelf != show) _wholePanel.SetActive(show);
@@ -83,7 +88,7 @@ namespace SecondChance
                 nodes = all.ToArray();
             }
             int id = ++_wholeBuildId, workers = ModelWorkerCount;
-            _wholeWatch = System.Diagnostics.Stopwatch.StartNew(); _wholeWorstMs = 0;
+            _wholeWatch = System.Diagnostics.Stopwatch.StartNew(); _wholeWorstMs = 0; _wholeWaitTold = false;
             _wholeTask = Task.Run(() => WholeStageModel.Build(map, nodes, workers, () => id != _wholeBuildId));
         }
         private void LoadWholeStage()
@@ -113,7 +118,7 @@ namespace SecondChance
             for (int i = 0; i < n; i++)
             {
                 int o = i * 3; var p = new Vector3(chunk.Position[o], chunk.Position[o + 1], chunk.Position[o + 2]);
-                vertices[i] = new ModelVertex { Position = p - middle, Normal = new Vector3(chunk.Normal[o], chunk.Normal[o + 1], chunk.Normal[o + 2]), UV = RampUV(p.y) };
+                vertices[i] = new ModelVertex { Position = p - middle, Normal = new Vector3(chunk.Normal[o], chunk.Normal[o + 1], chunk.Normal[o + 2]), UV = new Vector2(p.y / MapElevation.RampSpan, chunk.Edge[i]) };
                 min = Vector3.Min(min, p - middle); max = Vector3.Max(max, p - middle);
             }
             var mesh = new Mesh { name = "SecondChanceWholeStage" + _wholeUploaded };
@@ -137,21 +142,33 @@ namespace SecondChance
         {
             if (!_wholeRamp)
             {
-                const int width = 1024;
-                _wholeRamp = new Texture2D(width, 1, TextureFormat.RGBA32, false) { name = "SecondChanceWholeRamp", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                var pixels = new Color[width];
+                // Across: height. Up: distance from walkable ground, where the
+                // stage ends in a smooth outline instead of torn triangles.
+                const int width = 1024, rows = 64;
+                _wholeRamp = new Texture2D(width, rows, TextureFormat.RGBA32, false) { name = "SecondChanceWholeRamp", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var pixels = new Color[width * rows];
                 for (int i = 0; i < width; i++)
                 {
                     float y = ((i + 0.5f) / width - 0.5f) * MapElevation.RampSpan; var c = MapElevation.Ramp(y);
-                    pixels[i] = new Color(c.R, c.G, c.B, Mathf.Clamp01(1f - y / WholeCapRange));
+                    float over = Mathf.Clamp(1f - y / WholeCapRange, 0.1f, 1f); // never 0: only the outline cuts the full picture
+                    for (int row = 0; row < rows; row++) pixels[row * width + i] = new Color(c.R, c.G, c.B, row < rows / 2 ? over : 0f);
                 }
                 _wholeRamp.SetPixels(pixels); _wholeRamp.Apply(false, true);
             }
-            if (!_wholeMaterial) _wholeMaterial = new Material(_modelRampMaterial) { name = "SecondChanceWholeStage" };
-            _wholeMaterial.SetTexture("_MainTex", _wholeRamp);
-            _wholeMaterial.EnableKeyword("CUTOUT");
-            if (_wholeMaterial.HasProperty("_EnableCutout")) _wholeMaterial.SetFloat("_EnableCutout", 1f);
-            if (_wholeMaterial.HasProperty("_Cull")) _wholeMaterial.SetFloat("_Cull", 0f);
+            if (!_wholeMaterial)
+            {
+                // The game's terrain shader ignores its cutout switch on this
+                // kind of camera. This stock one cuts, and lights the model the
+                // same (both measured in game, v0.7.206).
+                const string name = "Legacy Shaders/Transparent/Cutout/Diffuse";
+                var shader = Shader.Find(name);
+                if (!shader) foreach (var q in Resources.FindObjectsOfTypeAll<Shader>()) if (q.name == name) { shader = q; break; }
+                _wholeCuts = shader;
+                if (!shader) Logger.LogWarning("[MINIMAP] Whole-stage view: no cutting shader, showing the stage whole.");
+                _wholeMaterial = new Material(shader ? shader : _modelRampMaterial.shader) { name = "SecondChanceWholeStage", hideFlags = HideFlags.DontUnloadUnusedAsset };
+                if (!shader) _wholeMaterial.CopyPropertiesFromMaterial(_modelRampMaterial);
+            }
+            _wholeMaterial.color = Color.white; _wholeMaterial.SetTexture("_MainTex", _wholeRamp);
             _wholeMaterial.renderQueue = (int)RenderQueue.Geometry;
         }
         private void MakeWholeCamera()
@@ -213,7 +230,7 @@ namespace SecondChance
                 near = Mathf.Max(0.05f, near); if (far <= near) return;
                 _wholeCamera.targetTexture = target; _wholeCamera.clearFlags = clear ? CameraClearFlags.SolidColor : CameraClearFlags.Depth;
                 _wholeCamera.nearClipPlane = near; _wholeCamera.farClipPlane = far;
-                _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? -1f : 1f - cap / WholeCapRange);
+                _wholeMaterial.SetFloat("_Cutoff", float.IsPositiveInfinity(cap) ? 0.05f : 1f - cap / WholeCapRange);
                 _wholeCamera.Render();
             }
             Draw(_wholeFull, true, 0.05f, 200f, float.PositiveInfinity);
@@ -228,53 +245,9 @@ namespace SecondChance
             _wholeArrow.anchoredPosition = at; _wholeBeam.anchoredPosition = at + new Vector2(0f, 18f);
         }
 
-        // Auto-check: which shader option really cuts at a height.
-        private void WholeCutTest()
-        {
-            var renderers = _wholeRoot ? _wholeRoot.GetComponentsInChildren<MeshRenderer>() : new MeshRenderer[0];
-            var read = new Texture2D(WholeWidth, WholeHeight, TextureFormat.RGBA32, false);
-            var tests = new List<(string Name, Material Material)>();
-            Material Make(string shader, params string[] keywords)
-            {
-                Shader found = shader == null ? _modelRampMaterial.shader : Shader.Find(shader);
-                if (!found) foreach (var q in Resources.FindObjectsOfTypeAll<Shader>()) if (q.name == shader) { found = q; break; }
-                if (!found) { AutoLog("cut " + shader + ": shader missing"); return null; }
-                var m = shader == null ? new Material(_modelRampMaterial) : new Material(found);
-                m.mainTexture = _wholeRamp; m.color = Color.white; m.mainTextureOffset = _wholeMaterial.GetTextureOffset("_MainTex");
-                foreach (var k in keywords) m.EnableKeyword(k);
-                if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
-                tests.Add((((shader ?? "hopoo") + " " + string.Join("+", keywords)).Replace('/', '-'), m)); return m;
-            }
-            Make(null, "CUTOUT"); Make(null, "CUTOUT", "DITHER"); Make(null, "CUTOUT", "FORCE_SPEC"); Make(null, "CUTOUT", "USE_VERTEX_COLORS"); Make(null, "CUTOUT", "LIMBREMOVAL");
-            var em = Make(null, "CUTOUT"); if (em) { em.SetTexture("_EmTex", _wholeRamp); em.SetFloat("_EnableCutout", 1f); }
-            Make("Legacy Shaders/Transparent/Cutout/Diffuse"); Make("Legacy Shaders/Transparent/Cutout/VertexLit"); Make("Standard", "_ALPHATEST_ON");
-            Make("Hopoo Games/Optimized/Switch/Environment/StandardSimple/StandardSimple_Cutout_Unlit");
-            Make("Hopoo Games/Environment/Waving Grass"); Make("Hopoo Games/Deferred/Wavy Cloth");
-            _wholeCamera.nearClipPlane = 0.05f; _wholeCamera.farClipPlane = 200f; _wholeCamera.clearFlags = CameraClearFlags.SolidColor; _wholeCamera.targetTexture = _wholeCut;
-            foreach (var test in tests)
-            {
-                string line = "cut " + test.Name + ":";
-                foreach (var r in renderers) r.sharedMaterial = test.Material;
-                foreach (float cutoff in new[] { -1f, 0.25f, 0.5f, 0.925f })
-                {
-                    if (test.Material.HasProperty("_Cutoff")) test.Material.SetFloat("_Cutoff", cutoff);
-                    _wholeCamera.Render();
-                    var was = RenderTexture.active; RenderTexture.active = _wholeCut; read.ReadPixels(new Rect(0, 0, WholeWidth, WholeHeight), 0, 0); RenderTexture.active = was;
-                    var px = read.GetPixels32(); int warm = 0, any = 0;
-                    foreach (var p in px) { if (p.r + p.g + p.b > 60) any++; if (p.r > p.b + 40) warm++; }
-                    line += " | cutoff " + cutoff + " drawn " + (100f * any / px.Length).ToString("F1") + "% above " + (100f * warm / px.Length).ToString("F1") + "%";
-                    if (cutoff == 0.5f && _autoCheckOut != null) { read.Apply(); System.IO.File.WriteAllBytes(System.IO.Path.Combine(_autoCheckOut, test.Name.Replace(' ', '_') + ".png"), read.EncodeToPNG()); }
-                }
-                AutoLog(line + " path " + _wholeCamera.actualRenderingPath);
-                Destroy(test.Material);
-            }
-            foreach (var r in renderers) r.sharedMaterial = _wholeMaterial;
-            Destroy(read);
-        }
-
         internal string WholeStageReport() => _wholeModel == null ? "whole stage: not built" :
             "whole stage: " + _wholeModel.SourceTriangles + " triangles -> " + _wholeModel.Triangles + " (" + _wholeModel.SceneryTriangles + " scenery left out, corners merged at " + _wholeModel.MergedAt.ToString("F1") + "m), " + _wholeMeshes.Count + " pieces, radius " + _wholeModel.Radius.ToString("F0") +
-            "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cutout " + (_wholeMaterial && _wholeMaterial.HasProperty("_Cutoff") ? "yes" : "NO");
+            "m, ready in " + _wholeReadyMs.ToString("F0") + "ms, worst upload " + _wholeWorstMs.ToString("F1") + "ms, cuts " + (_wholeCuts ? "yes" : "NO");
 
         private void ClearWholeStage()
         {

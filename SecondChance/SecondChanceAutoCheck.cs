@@ -501,9 +501,10 @@ namespace SecondChance
                     // whole 0|1: the whole-stage view, waiting until it is built.
                     if (WholeStageOpen != (step[1] == "1")) ToggleWholeStage();
                     float until = Time.realtimeSinceStartup + 30f;
-                    while (WholeStageOpen && !WholeReady && Time.realtimeSinceStartup < until) yield return null;
+                    float worst = 0f; int slow = 0;
+                    while (WholeStageOpen && !WholeReady && Time.realtimeSinceStartup < until) { yield return null; float ms = Time.unscaledDeltaTime * 1000f; worst = Mathf.Max(worst, ms); if (ms > 33.3f) slow++; }
                     yield return null;
-                    if (WholeStageOpen) AutoLog(WholeStageReport());
+                    if (WholeStageOpen) AutoLog(WholeStageReport() + " | worst frame meanwhile " + worst.ToString("F0") + "ms, " + slow + " over 33ms");
                     break;
                 }
                 case "shaders":
@@ -520,10 +521,6 @@ namespace SecondChance
                     }
                     break;
                 }
-                case "cuttest":
-                    yield return new WaitForEndOfFrame();
-                    WholeCutTest();
-                    break;
                 case "aim":
                 {
                     // aim <degrees>: turn the whole-stage view as if looking that way.

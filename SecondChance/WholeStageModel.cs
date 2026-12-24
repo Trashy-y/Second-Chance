@@ -12,39 +12,48 @@ namespace SecondChance
     // No Unity types here: the offline tests build it too.
     internal sealed class WholeStageModel
     {
-        public sealed class Chunk { public float[] Position, Normal; public int[] Index; }
+        public sealed class Chunk { public float[] Position, Normal, Edge; public int[] Index; }
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public int SourceTriangles, SceneryTriangles, Triangles;
         // What the camera frames: the walkable ground when it is known.
         public float CentreX, CentreY, CentreZ, Radius, HalfHeight;
 
-        public const float Voxel = 8f, Column = 4f, Reach = 64f, Merge = 1f;
+        public const float Voxel = 8f, Column = 4f, Reach = 80f, Outline = 60f, Merge = 1f;
         private const int ChunkTriangles = 60000;
 
         // Columns within Reach of walkable ground, as a plain grid: heavy stages
         // ask it millions of times.
         private sealed class NearGround
         {
-            private readonly int x0, z0, w, h; private readonly bool[] near;
+            private readonly int x0, z0, w, h; private readonly float[] away;
             public NearGround(float[] nodes)
             {
                 float ax = float.MaxValue, az = float.MaxValue, bx = float.MinValue, bz = float.MinValue;
                 for (int i = 0; i < nodes.Length; i += 3) { ax = Math.Min(ax, nodes[i]); bx = Math.Max(bx, nodes[i]); az = Math.Min(az, nodes[i + 2]); bz = Math.Max(bz, nodes[i + 2]); }
                 x0 = (int)Math.Floor((ax - Reach) / Column) - 1; z0 = (int)Math.Floor((az - Reach) / Column) - 1;
                 w = (int)Math.Ceiling((bx + Reach) / Column) + 2 - x0; h = (int)Math.Ceiling((bz + Reach) / Column) + 2 - z0;
-                near = new bool[w * h];
+                away = new float[w * h]; for (int i = 0; i < away.Length; i++) away[i] = float.MaxValue;
                 int r = (int)(Reach / Column); var done = new HashSet<(int, int)>();
                 for (int i = 0; i < nodes.Length; i += 3)
                 {
                     int cx = (int)Math.Floor(nodes[i] / Column) - x0, cz = (int)Math.Floor(nodes[i + 2] / Column) - z0;
                     if (!done.Add((cx, cz))) continue;
-                    for (int z = -r; z <= r; z++) { int half = (int)Math.Sqrt(r * r - z * z); for (int x = -half; x <= half; x++) near[(cz + z) * w + cx + x] = true; }
+                    for (int z = -r; z <= r; z++) { int half = (int)Math.Sqrt(r * r - z * z); for (int x = -half; x <= half; x++) { int at = (cz + z) * w + cx + x; float d = (x * x + z * z) * Column * Column; if (d < away[at]) away[at] = d; } }
                 }
+                for (int i = 0; i < away.Length; i++) away[i] = away[i] == float.MaxValue ? Reach * 1.5f : (float)Math.Sqrt(away[i]);
+            }
+            // Metres to walkable ground, smooth between the grid's columns.
+            public float Away(float x, float z)
+            {
+                float gx = x / Column - 0.5f - x0, gz = z / Column - 0.5f - z0; int cx = (int)Math.Floor(gx), cz = (int)Math.Floor(gz);
+                if (cx < 0 || cz < 0 || cx + 1 >= w || cz + 1 >= h) return Reach * 1.5f;
+                float fx = gx - cx, fz = gz - cz; int at = cz * w + cx;
+                return (away[at] * (1 - fx) + away[at + 1] * fx) * (1 - fz) + (away[at + w] * (1 - fx) + away[at + w + 1] * fx) * fz;
             }
             public bool Has(float x, float z)
             {
                 int cx = (int)Math.Floor(x / Column) - x0, cz = (int)Math.Floor(z / Column) - z0;
-                return cx >= 0 && cz >= 0 && cx < w && cz < h && near[cz * w + cx];
+                return cx >= 0 && cz >= 0 && cx < w && cz < h && away[cz * w + cx] <= Reach;
             }
             public bool Touches(float ax, float az, float size)
             {
@@ -88,7 +97,9 @@ namespace SecondChance
         {
             var near = Walkable(nodes) ? new NearGround(nodes) : null;
             var reached = near != null ? Reached(parts, nodes, near) : null;
-            for (float merge = Merge; ; merge *= 1.5f)
+            // About a third of a stage's triangles survive the first merge.
+            long source = 0; foreach (var part in parts) if (part.V != null) source += part.V.Length / 9;
+            for (float merge = source > most * 3L ? Merge * 2.25f : Merge; ; merge *= 1.5f)
             {
                 var model = Merged(parts, nodes, near, reached, stop, merge, merge * 1.5f > 4f ? int.MaxValue : most);
                 if (model == null || model.Triangles <= most || merge * 1.5f > 4f) return model;
@@ -110,7 +121,9 @@ namespace SecondChance
                     if (l > 1e-6f) { nor[i] /= l; nor[i + 1] /= l; nor[i + 2] /= l; } else nor[i + 1] = 1f;
                 }
                 model.Triangles += idx.Count / 3;
-                model.Chunks.Add(new Chunk { Position = pos.ToArray(), Normal = nor.ToArray(), Index = idx.ToArray() });
+                var edge = new float[pos.Count / 3]; // 0.5 is where the outline runs
+                if (filter) for (int i = 0; i < edge.Length; i++) edge[i] = Math.Min(1f, 0.5f * near.Away(pos[i * 3], pos[i * 3 + 2]) / Outline);
+                model.Chunks.Add(new Chunk { Edge = edge, Position = pos.ToArray(), Normal = nor.ToArray(), Index = idx.ToArray() });
                 corners.Clear(); seen.Clear(); pos.Clear(); nor.Clear(); idx.Clear();
             }
             foreach (var part in parts)

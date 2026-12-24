@@ -166,13 +166,14 @@ static class Program
         Quad(new[] { 0f, 0, 60 }, new[] { 0f, 30, 60 }, new[] { 40f, 30, 60 }, new[] { 40f, 0, 60 }, 0, 0, 1);    // a thin wall's
         Quad(new[] { 0f, 0, 60.2f }, new[] { 0f, 30, 60.2f }, new[] { 40f, 30, 60.2f }, new[] { 40f, 0, 60.2f }, 0, 0, -1); // two sides
         int stage = v.Count / 9;
-        Floor(150, 40, 20, 5, 4);                                 // hangs loose within reach
+        Floor(140, 40, 20, 5, 4);                                 // hangs loose within reach
         Floor(400, 400, 80, 0, 4);                                // far away
         int all = v.Count / 9;
         var nodes = new List<float>(); for (int x = 10; x < 120; x += 20) for (int z = 10; z < 120; z += 20) { nodes.Add(x); nodes.Add(1); nodes.Add(z); }
         var parts = new[] { (v.ToArray(), n.ToArray()) };
         var m = WholeStageModel.FromTriangles(parts, nodes.ToArray());
         Check(m.SceneryTriangles == all - stage, "whole stage: scenery left out " + m.SceneryTriangles + " of " + (all - stage));
+        foreach (var c in m.Chunks) for (int i = 0; i < c.Edge.Length; i++) if (c.Edge[i] >= 0.5f) { Check(false, "whole stage: walkable ground lies inside the outline"); return; }
         Check(m.Triangles == stage, "whole stage: the stage is complete " + m.Triangles + " of " + stage);
         Check(Math.Abs(m.CentreX - 60) < 1 && Math.Abs(m.CentreZ - 60) < 1 && m.Radius > 60 && m.Radius < 80, "whole stage: framed on the walkable ground " + m.CentreX + "," + m.CentreZ + " r " + m.Radius);
         bool front = false, back = false; foreach (var c in m.Chunks) for (int i = 2; i < c.Normal.Length; i += 3) { front |= c.Normal[i] > 0.9f; back |= c.Normal[i] < -0.9f; }
