@@ -86,7 +86,8 @@ namespace SecondChance
         private void BuildLayout(bool[] hide)
         {
             var map = _layoutBase; var before = _layoutHidden; _layoutNextHidden = hide; _layoutTouched.Clear();
-            _layoutTask = Task.Run(() => { _layoutNext = map.ForLayout(hide, before, _layoutTouched); });
+            _layoutRoofs = false;
+            _layoutTask = Task.Run(() => { _layoutNext = map.ForLayout(hide, before, _layoutTouched, false); });
         }
         // Every frame: take a finished layout, and look again every 2s, a few
         // hundred objects a frame (gates open and bridges rise during a stage).
@@ -98,11 +99,14 @@ namespace SecondChance
                 if (!_layoutTask.IsCompleted) return;
                 var task = _layoutTask; _layoutTask = null;
                 if (task.IsFaulted) { Logger.LogWarning("[MINIMAP] Layout failed: " + task.Exception.GetBaseException().Message); if (_modelMap == null) _modelMap = _layoutBase; _layoutHidden = _layoutNextHidden; return; }
-                bool first = _modelMap == null;
+                bool first = _modelMap == null, roofed = _layoutRoofs;
                 _modelMap = _layoutNext; _layoutNext = null; _layoutHidden = _layoutNextHidden; _modelNextScan = 0f;
                 // Only the pages that changed are made again; the rest stay up.
                 if (!first) foreach (var at in _layoutTouched) if (_modelPages.TryGetValue(at, out var page)) page.BuiltTop = float.NaN;
-                Logger.LogInfo("[MINIMAP] Layout " + (first ? "ready" : "changed, " + _layoutTouched.Count + " pages") + ", roofs " + _modelMap.RoofGridMs.ToString("F0") + "ms");
+                Logger.LogInfo("[MINIMAP] Layout " + (roofed ? "roofs made in " + _modelMap.RoofGridMs.ToString("F0") + "ms" : first ? "ready" : "changed, " + _layoutTouched.Count + " pages"));
+                // Roofs take up to a few seconds, so the ground shows first.
+                _layoutRoofs = !roofed;
+                if (!roofed) { var map = _modelMap; _layoutTask = Task.Run(() => { _layoutNext = map.ReRoof(); }); }
                 return;
             }
             if (_layoutPieces.Count == 0 || Time.unscaledTime < _layoutLook) return;
@@ -119,7 +123,7 @@ namespace SecondChance
             _layoutChanged = false; HiddenParts(out var hide);
             BuildLayout(hide);
         }
-        private bool _layoutChanged, _layoutStale;
+        private bool _layoutChanged, _layoutStale, _layoutRoofs;
 
         // ---- Making the library (auto-check `pieces`, never during play) ----
 
@@ -161,9 +165,15 @@ namespace SecondChance
             var watch = System.Diagnostics.Stopwatch.StartNew(); var slice = System.Diagnostics.Stopwatch.StartNew();
             StageModel model = null; var read = Task.Run(() => { model = StageModel.Load(path); }); while (!read.IsCompleted) yield return null;
             if (model == null) { AutoLog("pieces " + scene + ": no model"); yield break; }
-            var all = new List<Collider>(); var keys = new Dictionary<Collider, string>();
+            var all = new List<Collider>(); var keys = new Dictionary<Collider, string>(); var spawned = new HashSet<string>();
             foreach (var c in FindObjectsOfType<Collider>(true))
-                if (c.gameObject.layer == LayerIndex.world.intVal && c.enabled && !c.isTrigger && c.gameObject.scene == Stage.instance.gameObject.scene) { all.Add(c); keys[c] = LayoutKey(c); }
+                if (c.gameObject.layer == LayerIndex.world.intVal && c.enabled && !c.isTrigger)
+                {
+                    // Spawned on this visit only (teleporter, shops): not the stage.
+                    string key = LayoutKey(c);
+                    if (key.Contains("(Clone)")) { spawned.Add(c.name); continue; }
+                    all.Add(c); keys[c] = key;
+                }
             // Switch everything on (scripts off first) so it can be measured;
             // the stage is left right after.
             int switched = 0;
@@ -177,13 +187,13 @@ namespace SecondChance
             yield return null; Physics.SyncTransforms(); slice.Restart();
             var byName = new Dictionary<string, List<Collider>>();
             foreach (var c in all) if (c && c.gameObject.activeInHierarchy) { if (!byName.TryGetValue(c.name, out var list)) byName[c.name] = list = new List<Collider>(); list.Add(c); }
-            var parts = new Dictionary<Collider, List<int>>(); var strays = new List<string>(); int had = 0;
+            var parts = new Dictionary<Collider, List<int>>(); var strays = new List<PartGroup>(); int had = 0;
             foreach (var g in PartGroups(model))
             {
                 Collider best = null; float least = float.PositiveInfinity;
                 if (byName.TryGetValue(g.Name, out var list))
                     foreach (var c in list) { if (parts.ContainsKey(c)) continue; float off = GroupMisfit(g.Box, c.bounds); if (off < least) { least = off; best = c; } }
-                if (best) { parts[best] = g.Parts; had++; } else strays.Add(g.Name + "@" + g.Box.center.ToString("F0"));
+                if (best) { parts[best] = g.Parts; had++; } else strays.Add(g);
                 if (slice.ElapsedMilliseconds > 25) { yield return null; slice.Restart(); }
             }
             // Big invisible boxes are blockers, unless the game walks on them.
@@ -212,7 +222,8 @@ namespace SecondChance
             AutoLog("pieces " + scene + ": " + all.Count + " objects, " + had + " already in the model, " + added + " added, " + empty + " empty, " + switched + " switched on, " + strays.Count + " parts without an object, " +
                 model.Parts.Count + " parts, " + watch.Elapsed.TotalSeconds.ToString("F1") + "s" + (write.IsFaulted ? " WRITE FAILED " + write.Exception.GetBaseException().Message : ""));
             if (fresh.Count > 0) AutoLog("  new: " + string.Join(" | ", fresh));
-            if (strays.Count > 0) AutoLog("  stray: " + string.Join(" | ", strays.GetRange(0, Math.Min(6, strays.Count))));
+            if (strays.Count > 0) AutoLog("  stray: " + string.Join(" | ", strays.GetRange(0, Math.Min(25, strays.Count)).ConvertAll(g => (spawned.Contains(g.Name) ? "*" : "") + g.Name + "@" + g.Box.center.ToString("F0") + " " + g.Box.size.magnitude.ToString("F0") + "m")));
+            if (spawned.Count > 0) AutoLog("  spawned: " + string.Join(" | ", spawned));
         }
         private static bool BigBlocker(Collider c)
         {

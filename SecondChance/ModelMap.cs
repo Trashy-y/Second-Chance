@@ -593,7 +593,8 @@ namespace SecondChance
         // The scan holds every piece the game may switch on; triangles are
         // shared, only page lists, roofs and heights are made anew. touched
         // gets the pages that differ from the layout shown before.
-        public ModelMap ForLayout(bool[] hide, bool[] before, HashSet<(int, int)> touched)
+        // roofs false: at once, with the old roofs; ReRoof makes them right.
+        public ModelMap ForLayout(bool[] hide, bool[] before, HashSet<(int, int)> touched, bool roofs = true)
         {
             var map = (ModelMap)MemberwiseClone();
             map.hidden = hide; map.finished = new Dictionary<(int, int), int[]>(finished.Count);
@@ -619,11 +620,15 @@ namespace SecondChance
                 map.finished.Add(pair.Key, list);
             }
             if (!any) return map;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            map.BuildRoofGrid();
-            map.RoofGridMs = watch.Elapsed.TotalMilliseconds;
             map.pageHeights = new Dictionary<(int, int), (float, float)>(); map.lowest = float.NaN;
             map.MeasurePages();
+            return roofs ? map.ReRoof() : map;
+        }
+        public ModelMap ReRoof()
+        {
+            var map = (ModelMap)MemberwiseClone(); var watch = System.Diagnostics.Stopwatch.StartNew();
+            map.BuildRoofGrid();
+            map.RoofGridMs = watch.Elapsed.TotalMilliseconds;
             return map;
         }
         public static int Slab(float y) => (int)Math.Floor(y / SlabHeight);
