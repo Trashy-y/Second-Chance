@@ -1,10 +1,10 @@
 # The thrown hologram table and the glass-dome minimap (v0.7.211).
-timeout 280
+timeout 5
 window 1600 900
 mute
 start
 trystage golemplains
-god 1
+god
 wait 9
 screen gp-0-before
 holoquick

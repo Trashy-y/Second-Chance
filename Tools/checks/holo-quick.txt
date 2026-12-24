@@ -1,0 +1,18 @@
+# The thrown table and the minimap on one stage, from two sides.
+timeout 3
+window 1600 900
+mute
+start
+trystage golemplains
+god
+wait 6
+whole 1
+screen a-table
+wholedump a
+capture a-minimap
+whole 0
+wait 1.5
+aim 150
+whole 1
+screen b-table
+quit

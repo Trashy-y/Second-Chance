@@ -229,10 +229,14 @@ namespace SecondChance
                 _wholeScanLines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "SecondChanceScan", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 _wholeScanLines.SetPixels(new[] { Color.white, new Color(1f, 1f, 1f, 0.3f), new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0.3f) }); _wholeScanLines.Apply(false, true);
                 _wholeScan = new Material(Shader.Find("Sprites/Default")) { name = "SecondChanceScan", hideFlags = HideFlags.DontUnloadUnusedAsset };
-                _wholeScan.SetVector("_Color", new Vector4(6f, 14f, 16f, 0.01f));
+                _wholeScan.SetVector("_Color", new Vector4(2.5f, 6f, 7f, 0.01f));
             }
-            _wholeScan.mainTextureScale = new Vector2(1f, cut.height / 8f);
-            var old = RenderTexture.active; Graphics.Blit(_wholeScanLines, cut, _wholeScan); RenderTexture.active = old;
+            // Drawn by hand: the sprite shader ignores a texture's tiling.
+            _wholeScan.mainTexture = _wholeScanLines; float lines = cut.height / 7f;
+            var old = RenderTexture.active; RenderTexture.active = cut; GL.PushMatrix(); GL.LoadOrtho(); _wholeScan.SetPass(0);
+            GL.Begin(GL.QUADS); GL.Color(Color.white);
+            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f); GL.TexCoord2(0f, lines); GL.Vertex3(0f, 1f, 0f); GL.TexCoord2(1f, lines); GL.Vertex3(1f, 1f, 0f); GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
+            GL.End(); GL.PopMatrix(); RenderTexture.active = old;
         }
         private Material _wholeScan; private Texture2D _wholeScanLines;
 
@@ -243,7 +247,10 @@ namespace SecondChance
             {
                 if (!source) continue;
                 var old = RenderTexture.active; RenderTexture.active = source;
-                var shot = new Texture2D(source.width, source.height, TextureFormat.RGB24, false); shot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0); shot.Apply();
+                var shot = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false); shot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0); shot.Apply();
+                var px = shot.GetPixels32(); int[] hist = new int[9]; foreach (var q in px) if (q.r + q.g + q.b > 40) hist[q.a / 32]++;
+                AutoLog(name + " format " + source.format + " drawn pixels by alpha/32: " + string.Join(" ", hist) + " corner " + px[0]);
+                for (int i = 0; i < px.Length; i++) px[i].a = 255; shot.SetPixels32(px);
                 RenderTexture.active = old; System.IO.File.WriteAllBytes(path + "-" + name + ".png", shot.EncodeToPNG()); Destroy(shot);
             }
         }

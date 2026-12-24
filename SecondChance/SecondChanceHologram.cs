@@ -23,7 +23,7 @@ namespace SecondChance
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
         private HoloState _holoState;
-        private float _holoTime, _holoDieFor, _holoLean, _holoLight, _holoSeed;
+        private float _holoWide, _holoTime, _holoDieFor, _holoLean, _holoLight, _holoSeed;
         private bool _holoForever; // auto-check only
         private Vector3 _holoFrom, _holoLand, _holoCentre;
         private Transform _holoDevice, _holoTable, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTexts;
@@ -39,7 +39,7 @@ namespace SecondChance
             _miniHologram = Config.Bind("Minimap", "HologramMinimap", true, "Show the minimap as a small hologram under a glass dome. Off: the plain map.");
             _miniHologram.SettingChanged += (_, __) => _minimapSceneVersion++;
             _holoSeconds = Config.Bind("Minimap", "HologramSeconds", 25f, new ConfigDescription("How long the thrown whole-stage map stays before its light dies.", new AcceptableValueRange<float>(5f, 300f)));
-            _holoSize = Config.Bind("Minimap", "HologramSize", 3.6f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
+            _holoSize = Config.Bind("Minimap", "HologramHalfWidth", 3.2f, new ConfigDescription("Half the width of the whole-stage map's table, in metres.", new AcceptableValueRange<float>(1.5f, 8f)));
         }
 
         private Camera ViewCamera()
@@ -57,10 +57,15 @@ namespace SecondChance
             Vector3 ahead = cam.transform.forward; ahead.y = 0f;
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
-            float size = _holoSize.Value, want = size + 2.6f, reach = want;
+            float size = _holoSize.Value, reach = size + 2.8f;
             int world = LayerIndex.world.mask;
             Vector3 chest = body.corePosition;
-            if (Physics.SphereCast(chest, 0.4f, ahead, out var wall, want + size * 0.5f, world, QueryTriggerInteraction.Ignore)) reach = Mathf.Clamp(wall.distance - size * 0.5f, 1.5f, want);
+            if (Physics.SphereCast(chest, 0.4f, ahead, out var wall, reach + size, world, QueryTriggerInteraction.Ignore))
+            {
+                // Near a wall the table is made to fit between it and the survivor.
+                size = Mathf.Clamp((wall.distance - 1.2f) * 0.5f, 1.6f, size); reach = Mathf.Min(reach, size + 1.8f);
+            }
+            _holoWide = size;
             Vector3 over = chest + ahead * reach + Vector3.up * 1.5f;
             _holoLand = Physics.Raycast(over, Vector3.down, out var ground, 25f, world, QueryTriggerInteraction.Ignore) ? ground.point : new Vector3(over.x, body.footPosition.y, over.z);
             if (_holoLand.y < body.footPosition.y - 6f) _holoLand.y = body.footPosition.y; // over a drop it hovers instead
@@ -128,7 +133,7 @@ namespace SecondChance
             foreach (var bolt in _holoBolts) bolt.enabled = lit;
             if (!lit) return;
 
-            float size = _holoSize.Value;
+            float size = _holoWide;
             Vector3 eye = cam.transform.position, to = eye - _holoCentre, flat = new Vector3(to.x, 0f, to.z);
             // The table leans toward whoever looks at it, so it is never seen edge-on.
             float raised = Mathf.Atan2(to.y, Mathf.Max(0.01f, flat.magnitude)) * Mathf.Rad2Deg;
@@ -160,7 +165,7 @@ namespace SecondChance
             float flicker = _holoLight;
             _holoCutMaterial.SetVector("_Color", new Vector4(1.15f, 1.15f, 1.2f, HoloAlpha * flicker));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.55f, 0.95f, 1.15f, 0.17f * flicker));
-            SetGlow(_holoGlow, flicker);
+            SetGlow(_holoGlow, 0.8f * flicker);
             if (_holoTextGlow) _holoTextGlow.SetColor("_FaceColor", new Color(0.55f, 0.95f, 1f, flicker));
 
             // You: a white arrow lying on the map, under a thin beam.
@@ -265,7 +270,7 @@ namespace SecondChance
             var scale = new HoloMesh(); const int steps = 24; float x = size * 1.27f, h = size * 0.42f, w = size * 0.022f;
             for (int i = 0; i < steps; i++)
             {
-                Color At(int s) { float y = 44f * (2f * s / steps - 1f); var c = MapElevation.Ramp(y); return new Color(c.R * 1.3f, c.G * 1.3f, c.B * 1.3f, 0.95f); }
+                Color At(int s) { float y = 44f * (2f * s / steps - 1f); var c = MapElevation.Ramp(y); return new Color(c.R, c.G, c.B, 0.95f); }
                 float a = h * (2f * i / steps - 1f), b = h * (2f * (i + 1) / steps - 1f);
                 scale.Quad(new Vector3(x - w, a), new Vector3(x + w, a), new Vector3(x + w, b), new Vector3(x - w, b), At(i), At(i + 1), true);
             }
@@ -328,7 +333,7 @@ namespace SecondChance
             public void Ring(Vector3 middle, float radius, float width, int steps, Color c)
             { for (int i = 0; i < steps; i++) { float a = i * Mathf.PI * 2f / steps, b = (i + 1) * Mathf.PI * 2f / steps; Vector3 p = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), q = new Vector3(Mathf.Cos(b), 0f, Mathf.Sin(b)); float lo = Mathf.Max(0f, radius - width * 0.5f), hi = radius + width * 0.5f; Quad(middle + p * lo, middle + p * hi, middle + q * hi, middle + q * lo, c, c, true); } }
             public void Triangle(Vector3 a, Vector3 b, Vector3 c, Color k) { int i = Add(a, 0.5f, 0.5f, k); Add(b, 0.5f, 0.5f, k); Add(c, 0.5f, 0.5f, k); index.Add(i); index.Add(i + 1); index.Add(i + 2); }
-            public Mesh Build(string name) { var m = new Mesh { name = name }; m.SetVertices(at); m.SetUVs(0, uv); m.SetColors(tint); m.SetTriangles(index, 0); m.RecalculateBounds(); return m; }
+            public Mesh Build(string name) { var m = new Mesh { name = name }; m.SetVertices(at); m.SetUVs(0, uv); var light = new List<Color>(tint.Count); foreach (var c in tint) light.Add(c.linear); /* not converted by themselves */ m.SetColors(light); m.SetTriangles(index, 0); m.RecalculateBounds(); return m; }
         }
     }
 }
