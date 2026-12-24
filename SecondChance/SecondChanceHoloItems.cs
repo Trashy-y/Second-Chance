@@ -88,7 +88,7 @@ namespace SecondChance
             }
             // Tokens that would cover each other stand on taller stems, the
             // farther one higher.
-            Quaternion toCard = Quaternion.Inverse(look); Vector3 rise = toCard * up; float climb = Mathf.Max(0.2f, rise.y);
+            Quaternion toCard = Quaternion.Inverse(look); Vector3 rise = toCard * up, you = toCard * (_holoArrow.position - _holoCentre); float climb = Mathf.Max(0.2f, rise.y);
             foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoCentre); item.At = at; item.Away = at.z; }
             _holoShownItems.Sort((a, b) => a.Away.CompareTo(b.Away));
             for (int i = 0; i < _holoShownItems.Count; i++)
@@ -96,7 +96,7 @@ namespace SecondChance
                 var item = _holoShownItems[i]; float want = 0f;
                 for (int tries = 0; tries < 24; tries++)
                 {
-                    bool free = true;
+                    bool free = true; { float room = token * (item.Big + 1.5f), dx = item.At.x - you.x, dy = item.At.y + want * climb - you.y; if (dx * dx + dy * dy < room * room) { free = false; want += Mathf.Max(token * 0.1f, (Mathf.Sqrt(room * room - dx * dx) - dy) / climb); } } // never over your arrow
                     for (int k = 0; k < i && free; k++)
                     {
                         var other = _holoShownItems[k]; float room = token * (item.Big + other.Big) * 0.92f, dx = item.At.x - other.At.x, dy = item.At.y + want * climb - other.At.y;

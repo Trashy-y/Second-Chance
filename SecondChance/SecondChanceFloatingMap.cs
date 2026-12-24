@@ -141,7 +141,7 @@ namespace SecondChance
                 _blockGrid.SetInt("_SrcBlend", (int)BlendMode.One); _blockGrid.SetInt("_DstBlend", (int)BlendMode.One); _blockGrid.SetInt("_Cull", (int)CullMode.Off); _blockGrid.SetInt("_ZWrite", 0); _blockGrid.SetInt("_ZTest", (int)CompareFunction.LessEqual);
             }
             void Line(float x0, float z0, float x1, float z1) { GL.Vertex(_blockAt + new Vector3(x0, floor, z0)); GL.Vertex(_blockAt + new Vector3(x1, floor, z1)); }
-            _blockGrid.SetPass(0); GL.Begin(GL.LINES); GL.Color(new Color(0.05f, 0.24f, 0.3f, 0.4f));
+            _blockGrid.SetPass(0); GL.Begin(GL.LINES); GL.Color(new Color(0.04f, 0.18f, 0.23f, 0.28f));
             const float every = 40f; float k = h / metres;
             for (float at = Mathf.Ceil((_blockFoot.x - metres) / every) * every; at < _blockFoot.x + metres; at += every) { float x = (at - _blockFoot.x) * k; Line(x, -h, x, h); }
             for (float at = Mathf.Ceil((_blockFoot.z - metres) / every) * every; at < _blockFoot.z + metres; at += every) { float z = (at - _blockFoot.z) * k; Line(-h, z, h, z); }
@@ -199,14 +199,14 @@ namespace SecondChance
                 for (int i = 0; i < 28 && near == half; i++)
                 {
                     float d = half * (0.06f + 0.94f * i / 27f);
-                    for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * metres * 0.07f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
+                    for (int side = -1; side <= 1; side++) if (BlockGround(_blockFoot.x + side * 5f, _blockFoot.z - d / MinimapWorldScale) > d * slope) { near = Mathf.Max(half * 0.09f, d - half * 0.03f); break; }
                 }
                 // The same for ground standing over lower ground, which the
                 // probes above pass by: the model itself is asked.
                 Vector3 eye = _minimapCamera.transform.position - _blockAt; float climb = eye.z < -0.01f ? Mathf.Max(0.2f, -eye.y / eye.z) : slope;
                 float cut = _minimapModelCutAbove != null ? _minimapModelCutAbove.Value : 12f;
                 for (int side = -1; side <= 1; side++)
-                    near = Mathf.Min(near, Mathf.Max(half * 0.09f, _modelMap.SightBlocked(_blockFoot.x + side * metres * 0.07f, _blockFoot.y + 1f, _blockFoot.z, climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop) * MinimapWorldScale - half * 0.03f));
+                    near = Mathf.Min(near, Mathf.Max(half * 0.09f, _modelMap.SightBlocked(_blockFoot.x + side * 4f, _blockFoot.y + 1f, _blockFoot.z - (side == 0 ? 0f : 2f), climb * MinimapWorldScale / MapElevation.VerticalScale, metres, cut - 1f, _modelTop) * MinimapWorldScale - half * 0.03f));
                 if (near == half || Mathf.Abs(near - _blockWantFront) > half * 0.05f) _blockWantFront = near;
             }
             float down = _blockDown <= 0f ? _blockWantDown : Mathf.Lerp(_blockDown, _blockWantDown, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 3f));
@@ -267,7 +267,7 @@ namespace SecondChance
                     m.SetInt("_SrcBlend", (int)from); m.SetInt("_DstBlend", (int)to); m.SetInt("_Cull", (int)CullMode.Off); m.SetInt("_ZWrite", write); m.SetInt("_ZTest", (int)test); return m;
                 }
                 _blockClear = Make("SecondChanceBlockClear", BlendMode.Zero, BlendMode.SrcColor, CompareFunction.Always, 0);
-                _blockFace = Make("SecondChanceBlockFace", BlendMode.One, BlendMode.Zero, CompareFunction.LessEqual, 1);
+                _blockFace = Make("SecondChanceBlockFace", BlendMode.SrcAlpha, BlendMode.OneMinusSrcAlpha, CompareFunction.LessEqual, 1);
                 _blockMark = Make("SecondChanceBlockMark", BlendMode.One, BlendMode.One, CompareFunction.Greater, 0);
             }
             void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { GL.Vertex(_blockAt + a); GL.Vertex(_blockAt + b); GL.Vertex(_blockAt + c); GL.Vertex(_blockAt + d); }
@@ -275,7 +275,7 @@ namespace SecondChance
             GL.Vertex3(0f, 0f, 0f); GL.Vertex3(0f, 1f, 0f); GL.Vertex3(1f, 1f, 0f); GL.Vertex3(1f, 0f, 0f); GL.End(); GL.PopMatrix();
 
             GL.PushMatrix(); GL.LoadProjectionMatrix(cam.projectionMatrix); GL.modelview = cam.worldToCameraMatrix;
-            float h = _blockHalf, floor = -_blockDown, near = cam == _portCamera ? -_blockFront : -_blockHalf, z = near + h * 0.004f, metres = h / MinimapWorldScale;
+            float h = _blockHalf, floor = -_blockDown, near = -_blockHalf, z = near + h * 0.004f, metres = h / MinimapWorldScale;
             for (int i = 0; i <= BlockSteps; i++) _blockTop[i] = BlockGround(_blockFoot.x + (2f * i / BlockSteps - 1f) * metres * 0.999f, _blockFoot.z + z / MinimapWorldScale);
             // Slits narrower than a few metres are closed: they are cracks between rocks.
             for (int i = 1; i < BlockSteps; i++)
@@ -287,11 +287,13 @@ namespace SecondChance
             _blockFace.SetPass(0); GL.Begin(GL.QUADS);
             float level = float.IsNaN(_modelColourY) ? 0f : _blockFoot.y - _modelColourY;
             Color Tint(float y, float light) { var c = MapElevation.Ramp(y / MapElevation.VerticalScale + level); var k = new Color(c.R * light, c.G * light, c.B * light).linear; k.a = 1f; return k; }
-            for (int i = 0; i < BlockSteps; i++)
+            // Cut walls that stand high in front are glass, so what is behind them shows.
+            float Solid(float y) => Mathf.Lerp(1f, 0.22f, Mathf.InverseLerp(8f, 22f, y / MapElevation.VerticalScale));
+            for (int i = 0; i < BlockSteps && cam == _minimapCamera; i++)
             {
                 float a = _blockTop[i], b = _blockTop[i + 1]; if (float.IsNaN(a) || float.IsNaN(b) || Mathf.Max(a, b) <= floor) continue;
                 float x0 = h * (2f * i / BlockSteps - 1f), x1 = h * (2f * (i + 1) / BlockSteps - 1f), line = h * 0.022f; a = Mathf.Max(a, floor); b = Mathf.Max(b, floor);
-                Color ca = Tint(a, 0.55f), cb = Tint(b, 0.55f), low = Tint(floor, 0.22f);
+                Color ca = Tint(a, 0.55f), cb = Tint(b, 0.55f), low = Tint(floor, 0.22f); float solid = Solid((a + b) * 0.5f); ca.a = cb.a = low.a = solid;
                 GL.Color(low); GL.Vertex(_blockAt + new Vector3(x0, floor, z)); GL.Color(ca); GL.Vertex(_blockAt + new Vector3(x0, a, z)); GL.Color(cb); GL.Vertex(_blockAt + new Vector3(x1, b, z)); GL.Color(low); GL.Vertex(_blockAt + new Vector3(x1, floor, z));
                 GL.Color(Tint((a + b) * 0.5f, 1.1f)); Quad(new Vector3(x0, a - line, z), new Vector3(x0, a, z), new Vector3(x1, b, z), new Vector3(x1, b - line, z));
             }

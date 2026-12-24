@@ -276,7 +276,7 @@ namespace SecondChance
             // The projector's beam, brightest at the lens.
             var cone = _holoConeMesh = new Mesh { name = "SecondChanceHoloCone" }; cone.MarkDynamic(); cone.SetVertices(_holoConeAt);
             var coneTint = new Color[12]; var coneUv = new Vector2[12]; var coneIndex = new List<int>();
-            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.2f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.012f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
+            for (int i = 0; i < 6; i++) { coneTint[i] = new Color(0.10f, 0.62f, 1f, 0.09f); coneTint[i + 6] = new Color(0.07f, 0.5f, 1f, 0.012f); coneUv[i] = coneUv[i + 6] = new Vector2(0.5f, 0.5f); int n = (i + 1) % 6; coneIndex.AddRange(new[] { i, i + 6, n + 6, i, n + 6, n }); }
             cone.colors = coneTint; cone.uv = coneUv; cone.SetTriangles(coneIndex, 0); _holoCone = Piece("Beam", cone, _holoGlow, -2);
             _holoTable = Piece("Table", TableMesh(size), _holoGlow, 0);
             var card = new HoloMesh(); card.Quad(new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f), Color.white, Color.white, true);
@@ -286,8 +286,8 @@ namespace SecondChance
             var arrow = new HoloMesh(); Color dark = new Color(0.02f, 0.03f, 0.05f, 1f);
             void Head(float s, float y, Color c) { arrow.Triangle(new Vector3(0f, y, 1.25f * s), new Vector3(0.95f * s, y, -1f * s), new Vector3(0f, y, -0.5f * s), c); arrow.Triangle(new Vector3(0f, y, 1.25f * s), new Vector3(0f, y, -0.5f * s), new Vector3(-0.95f * s, y, -1f * s), c); }
             Head(1.45f, 0f, dark); Head(1f, 0f, Color.white);
-            _holoArrow = Piece("Survivor", arrow.Build("SecondChanceHoloArrow"), _holoSolid, 5);
-            var wave = new HoloMesh(); wave.Ring(Vector3.zero, 1f, 0.22f, 40, Color.white); _holoPulseMaterial = HoloMaterial("SecondChanceHoloPulse", _holoSoft); SetGlow(_holoPulseMaterial, 0f);
+            _holoArrow = Piece("Survivor", arrow.Build("SecondChanceHoloArrow"), _holoSolid, 12);
+            var wave = new HoloMesh(); wave.Ring(Vector3.zero, 1f, 0.13f, 40, Color.white); _holoPulseMaterial = HoloMaterial("SecondChanceHoloPulse", _holoSoft); SetGlow(_holoPulseMaterial, 0f);
             _holoPulse = Piece("You", wave.Build("SecondChanceHoloPulse"), _holoPulseMaterial, 4);
             var beam = new HoloMesh(); beam.Quad(new Vector3(-0.5f, 0f), new Vector3(0.5f, 0f), new Vector3(0.5f, 1f), new Vector3(-0.5f, 1f), HoloWhite, new Color(1f, 1f, 1f, 0f), true, true);
             _holoBeam = Piece("Beam", beam.Build("SecondChanceHoloBeam"), _holoGlow, 4);
@@ -340,7 +340,7 @@ namespace SecondChance
             _holoTexts = new GameObject("Texts").transform; _holoTexts.SetParent(_wholePanel.transform, false); _holoTextGlow = null;
             // All of it stands over the table, clear of the minimap: the name,
             // the height scale with the survivor in the middle, the icon key.
-            var scale = new HoloMesh(); const int steps = 48; float x = size * 0.52f, h = size * 0.028f, y = size * 1.12f, key = size * 0.98f;
+            var scale = new HoloMesh(); const int steps = 48; float x = size * 0.6f, h = size * 0.034f, y = size * 1.16f, key = size * 0.98f;
             var edge = new Color(0.02f, 0.04f, 0.07f, 1f); scale.Quad(new Vector3(-x - h * 0.4f, y - h * 1.4f), new Vector3(x + h * 0.4f, y - h * 1.4f), new Vector3(x + h * 0.4f, y + h * 1.4f), new Vector3(-x - h * 0.4f, y + h * 1.4f), edge, edge, true);
             for (int i = 0; i < steps; i++)
             {
@@ -348,20 +348,20 @@ namespace SecondChance
                 scale.Quad(new Vector3(x * from, y - h, -0.004f), new Vector3(x * to, y - h, -0.004f), new Vector3(x * to, y + h, -0.004f), new Vector3(x * from, y + h, -0.004f), c, c, true);
             }
             scale.Quad(new Vector3(-h * 0.2f, y - h * 1.8f, -0.008f), new Vector3(h * 0.2f, y - h * 1.8f, -0.008f), new Vector3(h * 0.2f, y + h * 1.8f, -0.008f), new Vector3(-h * 0.2f, y + h * 1.8f, -0.008f), Color.white, Color.white, true);
-            var kinds = new[] { ("TELEPORTER", HoloTeleporter, 0.47f), ("CHESTS", HoloChest, 0.36f), ("SHRINES", HoloShrine, 0.38f), ("DRONES", HoloDrone, 0.3f) }; float left = -0.755f * size;
+            var kinds = new[] { ("TELEPORTER", HoloTeleporter, 0.62f), ("CHESTS", HoloChest, 0.48f), ("SHRINES", HoloShrine, 0.51f), ("DRONES", HoloDrone, 0.42f) }; float left = -1.0f * size;
             _holoKey.Clear();
             foreach (var (word, tint, wide) in kinds)
             {
-                Vector3 dot = new Vector3(left + size * 0.02f, key); for (int k = 0; k < 16; k++) { float p = k * Mathf.PI / 8f, q = (k + 1) * Mathf.PI / 8f; scale.Triangle(dot, dot + new Vector3(Mathf.Cos(q), Mathf.Sin(q)) * size * 0.022f, dot + new Vector3(Mathf.Cos(p), Mathf.Sin(p)) * size * 0.022f, tint); }
-                var t = Label(word, new Vector3(left + size * 0.055f, key), size * 0.52f, TextAlignmentOptions.Left); _holoKey.Add((t, word, tint)); left += wide * size;
+                Vector3 dot = new Vector3(left + size * 0.03f, key); for (int k = 0; k < 16; k++) { float p = k * Mathf.PI / 8f, q = (k + 1) * Mathf.PI / 8f; scale.Triangle(dot, dot + new Vector3(Mathf.Cos(q), Mathf.Sin(q)) * size * 0.03f, dot + new Vector3(Mathf.Cos(p), Mathf.Sin(p)) * size * 0.03f, tint); }
+                var t = Label(word, new Vector3(left + size * 0.08f, key), size * 0.74f, TextAlignmentOptions.Left); _holoKey.Add((t, word, tint)); left += wide * size;
             }
             var bar = new GameObject("Scale"); bar.transform.SetParent(_holoTexts, false); var mesh = scale.Build("SecondChanceHoloScale"); _holoOwned.Add(mesh);
             bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 3;
             var def = SceneCatalog.mostRecentSceneDef;
-            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.31f), size * 1.2f, TextAlignmentOptions.Center);
-            Label("BELOW", new Vector3(-x - h * 1.2f, y), size * 0.62f, TextAlignmentOptions.Right);
-            Label("YOU", new Vector3(0f, y + h * 2.6f), size * 0.5f, TextAlignmentOptions.Center);
-            Label("ABOVE", new Vector3(x + h * 1.2f, y), size * 0.62f, TextAlignmentOptions.Left);
+            Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.41f), size * 1.3f, TextAlignmentOptions.Center);
+            Label("BELOW", new Vector3(-x - h * 1.2f, y), size * 0.78f, TextAlignmentOptions.Right);
+            Label("YOU", new Vector3(0f, y + h * 2.9f), size * 0.66f, TextAlignmentOptions.Center);
+            Label("ABOVE", new Vector3(x + h * 1.2f, y), size * 0.78f, TextAlignmentOptions.Left);
             TextMeshPro Label(string text, Vector3 at, float points, TextAlignmentOptions align)
             {
                 var go = new GameObject("Text " + text); go.transform.SetParent(_holoTexts, false);

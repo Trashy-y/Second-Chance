@@ -5,11 +5,12 @@ using UnityEngine.UI;
 namespace SecondChance
 {
     // When ground stands between the camera and the survivor, a round window
-    // around the arrow shows the model with that ground cut away (v0.7.241).
+    // around the arrow shows the model sliced level a little over the survivor, like a floor
+    // plan: the ground all around stays, whatever hides it goes (v0.7.241).
     // The model itself stays whole; before, its whole front was cut off.
     public sealed partial class SecondChancePlugin
     {
-        private const float PortShare = 0.36f; // of the panel's width
+        private const float PortShare = 0.32f; // of the panel's width
         private Camera _portCamera; private RenderTexture _portTexture;
         private RectTransform _portRect; private CanvasGroup _portGroup; private MinimapPortholeDisc _portImage;
         private float _portShow; private bool _portFresh;
@@ -53,7 +54,11 @@ namespace SecondChance
             var p = cam.projectionMatrix; Vector3 at = cam.WorldToViewportPoint(_blockAt); const float zoom = 1f / PortShare;
             p.SetRow(0, (p.GetRow(0) - p.GetRow(3) * (at.x * 2f - 1f)) * zoom); p.SetRow(1, (p.GetRow(1) - p.GetRow(3) * (at.y * 2f - 1f)) * zoom);
             cam.projectionMatrix = p; cam.cullingMatrix = p * cam.worldToCameraMatrix;
-            cam.projectionMatrix = cam.CalculateObliqueMatrix(BlockPlane(cam, _blockFront));
+            // Sliced just under the line of sight past the nearest thing that hides
+            // the survivor: a few metres up, lower when it stands close.
+            float over = Mathf.Clamp(_blockFront * 0.8f, 2.5f * MapElevation.VerticalScale, 8f * MapElevation.VerticalScale);
+            Vector3 normal = cam.worldToCameraMatrix.MultiplyVector(Vector3.down).normalized, on = cam.worldToCameraMatrix.MultiplyPoint(_blockAt + Vector3.up * over);
+            cam.projectionMatrix = cam.CalculateObliqueMatrix(new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, on)));
             cam.Render();
         }
         private void ClearPorthole()
