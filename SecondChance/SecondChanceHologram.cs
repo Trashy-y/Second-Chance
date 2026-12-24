@@ -19,6 +19,9 @@ namespace SecondChance
     {
         private ConfigEntry<float> _holoSeconds, _holoSize;
         private const float HoloFlight = 0.8f, HoloOpen = 0.55f, HoloDie = 3.2f, HoloQuit = 1.1f, HoloDark = 0.9f;
+        // Heights on the big map are drawn at less than half: from where you play,
+        // the stage's own sides hid the ground and the pins on it (v0.7.263).
+        private const float HoloTall = 0.42f;
         private const float HoloTableToMap = 1.18f, HoloCard = 1.32f;
         private static readonly Color HoloCyan = new Color(0.30f, 0.85f, 1f), HoloWhite = new Color(0.85f, 0.97f, 1f), HoloViolet = new Color(0.60f, 0.42f, 1f);
         private enum HoloState { None, Flying, Waiting, Open, Dying, Dark }
@@ -80,7 +83,7 @@ namespace SecondChance
         {
             int world = LayerIndex.world.mask; Vector3 over = foot + way * reach; bool Ground(Vector3 at, out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, foot.y + 5f, at.z), Vector3.down, out hit, 13f, world, QueryTriggerInteraction.Ignore);
             land = Ground(over, out var middle) ? middle.point : new Vector3(over.x, foot.y, over.z); // over a drop it hovers
-            float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.95f;
+            float cost = land.y < foot.y - 5f ? 4f : 0f; height = land.y + 0.5f;
             for (int i = 0; i < 12; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad, out_ = size * (i < 6 ? 1f : 0.55f);
@@ -146,7 +149,7 @@ namespace SecondChance
             _holoDevice.localScale = Vector3.one * (_holoState == HoloState.Dark ? Mathf.Clamp01((HoloDark - _holoTime) * 3f) : 1f);
             bool lit = grow > 0.01f && _holoLight > 0.004f && WholeReady;
             _holoTable.gameObject.SetActive(lit); _holoTexts.gameObject.SetActive(lit);
-            foreach (var card in new[] { _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTop, _holoCone, _holoPulse }) card.gameObject.SetActive(lit);
+            foreach (var card in new[] { _holoRange[0], _holoRange[1], _holoRangeText[0].transform, _holoRangeText[1].transform, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTop, _holoCone, _holoPulse }) card.gameObject.SetActive(lit);
             _holoLamp.intensity = lit ? 2.2f * _holoLight * grow : _holoState == HoloState.Dark ? 0f : 0.5f;
             foreach (var bolt in _holoBolts) bolt.enabled = lit;
             foreach (var ray in _holoRays) ray.enabled = lit;
@@ -159,7 +162,7 @@ namespace SecondChance
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
-            float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f));
+            float bottom = Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight), wide = Mathf.Max(area.Radius, Mathf.Max(area.HalfHeight * 2f, (body.footPosition.y - bottom) * 1.1f) * HoloTall);
             // So are those with something to find beyond their walkable ground, a
             // little: what lies farther still stands on the table's edge.
             RefreshHoloItems(); float reach = wide;
@@ -212,7 +215,11 @@ namespace SecondChance
             Vector3 aim = body.inputBank ? body.inputBank.aimDirection : body.transform.forward; aim.y = 0f;
             Quaternion facing = aim.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(aim) : Quaternion.identity;
             Vector3 lift = -(onMap - eye).normalized * 0.05f;
-            _holoArrow.SetPositionAndRotation(onMap + up * 0.05f + lift, lean * facing); _holoArrow.localScale = Vector3.one * size * 0.085f * grow;
+            // Seen from low down the arrow stands up a little, or it is only a sliver.
+            Vector3 toEye = Vector3.ProjectOnPlane(eye - onMap, up).normalized; float low = Mathf.Max(0f, 42f - Vector3.Angle(toEye, eye - onMap)) * Mathf.Deg2Rad;
+            Quaternion raise = Quaternion.FromToRotation(up, up * Mathf.Cos(low) + toEye * Mathf.Sin(low));
+            _holoArrow.SetPositionAndRotation(onMap + up * (0.05f + size * 0.09f * Mathf.Sin(low)) + lift, raise * lean * facing); _holoArrow.localScale = Vector3.one * size * 0.085f * grow;
+            PlaceHoloRanges(onMap + up * 0.04f + lift, lean, cam.transform.rotation, toEye, mapRadius / wide, size, grow, flicker);
             float pulse = _holoTime / 1.6f % 1f; _holoPulse.SetPositionAndRotation(onMap + up * 0.04f + lift, lean); _holoPulse.localScale = Vector3.one * size * Mathf.Lerp(0.07f, 0.24f, pulse) * grow; _holoPulse.gameObject.SetActive(lit);
             SetGlow(_holoPulseMaterial, 0.9f * (1f - pulse) * flicker);
             Vector3 side = Vector3.Cross(up, onMap - eye).normalized;
@@ -221,7 +228,7 @@ namespace SecondChance
             // moves down over the map rather than off the top of the screen.
             Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; 
             // Just over the highest token, as it looks from here.
-            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoCentre, cardUp) / size + 0.05f);
+            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoCentre, cardUp) / size + (item.Near ? 0.12f : 0.05f));
             _holoHead = _holoHead <= 0f ? highest : Mathf.Lerp(_holoHead, highest, 1f - Mathf.Exp(-Time.deltaTime * 5f));
             float over = _holoHead + 0.07f - 0.98f * head;
             float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 1.5f * head)).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 0.5f * head)).y;
@@ -352,6 +359,34 @@ namespace SecondChance
                 line.startColor = line.endColor = i == 0 ? HoloWhite : HoloViolet; line.widthMultiplier = 0.055f; line.textureMode = LineTextureMode.Stretch; _holoBolts.Add(line);
             }
             BuildHoloTexts(size);
+            _holoRangeGlow = HoloMaterial("SecondChanceHoloRange", null); _holoRangeStep = 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                var band = new HoloMesh(); band.Ring(Vector3.zero, 1f, i == 0 ? 0.030f : 0.015f, 72, Color.white);
+                _holoRange[i] = Piece("Range" + i, band.Build("SecondChanceHoloRange"), _holoRangeGlow, 3); _holoRangeText[i] = HoloText(_wholePanel.transform, "", 1f, 5);
+            }
+        }
+        // Rings at two round distances from the survivor, to judge how far things are.
+        private readonly Transform[] _holoRange = new Transform[2]; private readonly TextMeshPro[] _holoRangeText = new TextMeshPro[2]; private Material _holoRangeGlow; private float _holoRangeStep;
+        private void PlaceHoloRanges(Vector3 at, Quaternion lean, Quaternion square, Vector3 toEye, float perMetre, float size, float grow, float light)
+        {
+            float step = 25f; while (step * perMetre < size * 0.17f && step < 400f) step *= 2f;
+            for (int i = 0; i < 2; i++)
+            {
+                float far = step * (i + 1) * perMetre * grow; bool lit = light > 0.3f;
+                _holoRange[i].gameObject.SetActive(lit); _holoRangeText[i].gameObject.SetActive(lit); if (!lit) continue;
+                _holoRange[i].SetPositionAndRotation(at, lean); _holoRange[i].localScale = Vector3.one * far;
+                _holoRangeText[i].transform.SetPositionAndRotation(at + toEye * far, square); _holoRangeText[i].transform.localScale = Vector3.one * size * 0.36f * grow;
+                if (step != _holoRangeStep) _holoRangeText[i].text = (step * (i + 1)).ToString("F0") + "m";
+            }
+            _holoRangeStep = step; _holoRangeGlow.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.55f * light));
+        }
+        private TextMeshPro HoloText(Transform parent, string text, float points, int order)
+        {
+            var go = new GameObject("Text"); go.transform.SetParent(parent, false);
+            var t = go.AddComponent<TextMeshPro>(); var font = RoR2.UI.HGTextMeshProUGUI.defaultLanguageFont; if (font) t.font = font;
+            t.text = text; t.fontSize = points; t.alignment = TextAlignmentOptions.Center; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = order; t.rectTransform.sizeDelta = new Vector2(8f, 3f);
+            if (_holoTextGlow) t.fontSharedMaterial = _holoTextGlow; return t;
         }
 
         private static Mesh FadingDisc()

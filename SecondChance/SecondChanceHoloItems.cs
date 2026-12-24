@@ -10,7 +10,7 @@ namespace SecondChance
     // of the stage's, not only those the minimap's radar has found.
     public sealed partial class SecondChancePlugin
     {
-        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Away; public bool OnTable, Pinned; public Vector2 At, Want, Shift; public Vector3 Foot; public bool New = true; }
+        private sealed class HoloItem { public Transform Target, Root; public Vector3 Anchor; public SpriteRenderer Disc, Rim, Icon, Stem; public Color Tint; public float Big, Away; public bool OnTable, Pinned; public Vector2 At, Want, Shift; public Vector3 Foot; public bool New = true, Near; public float Metres; public TMPro.TextMeshPro Far; public int Told = -1; }
         // Where a token may move, in token widths across and up.
         private static readonly Vector2[] HoloPlaces = MakeHoloPlaces();
         private static Vector2[] MakeHoloPlaces()
@@ -80,6 +80,26 @@ namespace SecondChance
             for (int i = 0; i < p.Length; i++) { float x = (i % n + 0.5f) / n * 2f - 1f, y = (i / n + 0.5f) / n * 2f - 1f, r = Mathf.Sqrt(x * x + y * y); p[i] = new Color(1f, 1f, 1f, Mathf.Clamp01((outer - r) * n * 0.5f) * (inner > 0f ? Mathf.Clamp01((r - inner) * n * 0.5f) : 1f)); }
             t.SetPixels(p); t.Apply(true, true); var s = Sprite.Create(t, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), n * 0.5f); s.hideFlags = HideFlags.DontUnloadUnusedAsset; return s;
         }
+        private static bool Clear(Vector2 from, float under, float radius, float token) => Mathf.Abs(from.x) > radius + token * 1.5f || Mathf.Abs(from.y - under - token * 0.8f) > radius + token * 0.75f;
+        // The five nearest things and the teleporter say how far they are; they
+        // are drawn larger, the rest smaller.
+        private const int HoloNearest = 5; private float _holoNextNear; private readonly List<HoloItem> _holoByDistance = new List<HoloItem>();
+        private void MarkNearItems()
+        {
+            if (Time.unscaledTime < _holoNextNear && _holoByDistance.Count == _holoShownItems.Count) return;
+            _holoNextNear = Time.unscaledTime + 0.25f; var body = LocalBody(); if (!body) return;
+            _holoByDistance.Clear(); _holoByDistance.AddRange(_holoShownItems);
+            foreach (var item in _holoByDistance) item.Metres = Vector3.Distance(item.Target.position, body.footPosition) - (item.Near ? 2f : 0f); // no flicker between two as far
+            _holoByDistance.Sort((a, b) => a.Metres.CompareTo(b.Metres)); int left = HoloNearest;
+            foreach (var item in _holoByDistance)
+            {
+                bool gate = item.Tint == HoloTeleporter, near = gate || left-- > 0; if (item.Near) item.Metres += 2f; item.Near = near; item.Big = gate ? 1.6f : near ? 1.3f : 0.85f;
+                if (near && !item.Far) { item.Far = HoloText(item.Root, "", 15f, 10); item.Far.transform.localPosition = new Vector3(0f, 1.62f, 0f); }
+                if (item.Far && item.Far.gameObject.activeSelf != near) item.Far.gameObject.SetActive(near);
+                int whole = Mathf.RoundToInt(item.Metres); if (near && whole != item.Told) { item.Told = whole; item.Far.text = whole + "m"; }
+                if (near) item.Far.transform.localScale = Vector3.one * 1.3f / item.Big;
+            }
+        }
         // map: from a place in the stage to its place on the table.
         private void PlaceHoloItems(System.Func<Vector3, Vector3> map, Quaternion look, Vector3 up, float size, float grow, float light)
         {
@@ -95,10 +115,11 @@ namespace SecondChance
                 if (!show) continue;
                 item.Foot = foot; _holoShownItems.Add(item);
             }
+            MarkNearItems();
             // Tokens that would cover each other fan out, the farther one moves.
             Quaternion toCard = Quaternion.Inverse(look); Vector3 you = toCard * (_holoArrow.position - _holoCentre);
             foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoCentre); item.At = at; item.Away = at.z; }
-            _holoShownItems.Sort((a, b) => a.Away.CompareTo(b.Away));
+            _holoShownItems.Sort((a, b) => a.Near != b.Near ? (a.Near ? -1 : 1) : a.Away.CompareTo(b.Away)); // those with a distance keep their place
             // Looked for ten times a second; between, each keeps its place.
             bool seek = Time.unscaledTime >= _holoNextSeek; if (seek) _holoNextSeek = Time.unscaledTime + 0.1f;
             for (int i = 0; i < _holoShownItems.Count; i++)
@@ -110,7 +131,9 @@ namespace SecondChance
                     float cost = HoloPlaceCost(place); if (cost - 0.6f >= least) break; if (place == item.Want) cost -= 0.6f; if (cost >= least) continue; // cheapest first
                     Vector2 at = own + place * token; float mine = token * item.Big;
                     bool free = ((Vector2)you - at).sqrMagnitude >= (mine + token * 1.5f) * (mine + token * 1.5f); // never over your arrow
-                    for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room; }
+                    for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room;
+                        // The written distance over a token needs its room too.
+                        if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
                     if (free) { least = cost; best = place; }
                 }
                 item.Want = best; item.At = own + best * token;
@@ -125,7 +148,7 @@ namespace SecondChance
                 s.localRotation = Quaternion.FromToRotation(Vector3.up, down.sqrMagnitude > 1e-8f ? down.normalized : Vector3.down); s.localPosition = Vector3.zero;
                 s.localScale = new Vector3(0.13f / item.Big, Mathf.Max(0.05f, down.magnitude / unit), 1f);
                 float a = Mathf.Clamp01(light); Color tint = item.Tint; tint.a = a;
-                item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = item.Big > 1f ? new Color(1f, 1f, 1f, a) : tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a);
+                item.Stem.color = tint; item.Rim.color = tint; item.Icon.color = item.Tint == HoloTeleporter ? new Color(1f, 1f, 1f, a) : tint; item.Disc.color = new Color(0.01f, 0.02f, 0.04f, 0.92f * a); if (item.Far) item.Far.enabled = light > 0.3f;
             }
         }
         // Auto-check: how many there are, and how far each token's foot is from

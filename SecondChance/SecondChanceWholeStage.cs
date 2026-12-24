@@ -100,7 +100,7 @@ namespace SecondChance
                 _wholeRoot = new GameObject("SecondChanceWholeStage");
                 _wholeRoot.transform.SetParent(_minimapSceneRoot.transform, false);
                 _wholeRoot.transform.position = _minimapSceneRoot.transform.position + new Vector3(-2000f, 0f, 0f);
-                _wholeRoot.transform.localScale = new Vector3(MinimapWorldScale, MapElevation.VerticalScale, MinimapWorldScale);
+                _wholeRoot.transform.localScale = new Vector3(MinimapWorldScale, MapElevation.VerticalScale * HoloTall, MinimapWorldScale);
                 MakeWholeMaterial();
             }
             // One piece per frame, so opening the view never stalls the game.
