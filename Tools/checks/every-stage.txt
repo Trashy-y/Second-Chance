@@ -1,5 +1,5 @@
-# Final check of every stage: ground in the model, ground drawn under the survivor (v0.7.239).
-timeout 16
+# Final check of every stage: ground in the model, ground drawn under the survivor (v0.7.239), the big map with its items on every stage (v0.7.248).
+timeout 24
 window 1280 720
 mute
 start
@@ -9,71 +9,139 @@ wait 2.5
 groundcheck rootjungle
 blockcheck rootjungle 2
 screen rootjungle
+whole 1
+wait 1.5
+holoitems rootjungle
+whole 0
 trystage blackbeach
 wait 2.5
 groundcheck blackbeach
 blockcheck blackbeach 2
+whole 1
+wait 1.5
+holoitems blackbeach
+whole 0
 trystage ancientloft
 wait 2.5
 groundcheck ancientloft
 blockcheck ancientloft 2
+whole 1
+wait 1.5
+holoitems ancientloft
+whole 0
 trystage artifactworld
 wait 2.5
 groundcheck artifactworld
 blockcheck artifactworld 2
+whole 1
+wait 1.5
+holoitems artifactworld
+whole 0
 trystage artifactworld01
 wait 2.5
 groundcheck artifactworld01
 blockcheck artifactworld01 2
+whole 1
+wait 1.5
+holoitems artifactworld01
+whole 0
 trystage artifactworld02
 wait 2.5
 groundcheck artifactworld02
 blockcheck artifactworld02 2
+whole 1
+wait 1.5
+holoitems artifactworld02
+whole 0
 trystage artifactworld03
 wait 2.5
 groundcheck artifactworld03
 blockcheck artifactworld03 2
+whole 1
+wait 1.5
+holoitems artifactworld03
+whole 0
 trystage bazaar
 wait 2.5
 groundcheck bazaar
 blockcheck bazaar 2
+whole 1
+wait 1.5
+holoitems bazaar
+whole 0
 trystage blackbeach2
 wait 2.5
 groundcheck blackbeach2
 blockcheck blackbeach2 2
+whole 1
+wait 1.5
+holoitems blackbeach2
+whole 0
 trystage champrush
 wait 2.5
 groundcheck champrush
 blockcheck champrush 2
+whole 1
+wait 1.5
+holoitems champrush
+whole 0
 trystage computationalexchange
 wait 2.5
 groundcheck computationalexchange
 blockcheck computationalexchange 2
+whole 1
+wait 1.5
+holoitems computationalexchange
+whole 0
 trystage conduitcanyon
 wait 2.5
 groundcheck conduitcanyon
 blockcheck conduitcanyon 2
+whole 1
+wait 1.5
+holoitems conduitcanyon
+whole 0
 trystage dampcavesimple
 wait 2.5
 groundcheck dampcavesimple
 blockcheck dampcavesimple 2
+whole 1
+wait 1.5
+holoitems dampcavesimple
+whole 0
 trystage foggyswamp
 wait 2.5
 groundcheck foggyswamp
 blockcheck foggyswamp 2
+whole 1
+wait 1.5
+holoitems foggyswamp
+whole 0
 trystage frozenwall
 wait 2.5
 groundcheck frozenwall
 blockcheck frozenwall 2
 screen frozenwall
+whole 1
+wait 1.5
+holoitems frozenwall
+whole 0
 trystage fungal
 wait 2.5
 groundcheck fungal
 blockcheck fungal 2
+whole 1
+wait 1.5
+holoitems fungal
+whole 0
 trystage goldshores
 wait 2.5
 groundcheck goldshores
 blockcheck goldshores 2
+whole 1
+wait 1.5
+holoitems goldshores
+whole 0
 trystage golemplains
 wait 2.5
 groundcheck golemplains
@@ -88,91 +156,179 @@ trystage golemplains2
 wait 2.5
 groundcheck golemplains2
 blockcheck golemplains2 2
+whole 1
+wait 1.5
+holoitems golemplains2
+whole 0
 trystage goolake
 wait 2.5
 groundcheck goolake
 blockcheck goolake 2
 screen goolake
+whole 1
+wait 1.5
+holoitems goolake
+whole 0
 trystage habitat
 wait 2.5
 groundcheck habitat
 blockcheck habitat 2
+whole 1
+wait 1.5
+holoitems habitat
+whole 0
 trystage habitatfall
 wait 2.5
 groundcheck habitatfall
 blockcheck habitatfall 2
+whole 1
+wait 1.5
+holoitems habitatfall
+whole 0
 trystage helminthroost
 wait 2.5
 groundcheck helminthroost
 blockcheck helminthroost 2
+whole 1
+wait 1.5
+holoitems helminthroost
+whole 0
 trystage ironalluvium
 wait 2.5
 groundcheck ironalluvium
 blockcheck ironalluvium 2
+whole 1
+wait 1.5
+holoitems ironalluvium
+whole 0
 trystage ironalluvium2
 wait 2.5
 groundcheck ironalluvium2
 blockcheck ironalluvium2 2
+whole 1
+wait 1.5
+holoitems ironalluvium2
+whole 0
 trystage itancientloft
 wait 2.5
 groundcheck itancientloft
 blockcheck itancientloft 2
+whole 1
+wait 1.5
+holoitems itancientloft
+whole 0
 trystage itdampcave
 wait 2.5
 groundcheck itdampcave
 blockcheck itdampcave 2
+whole 1
+wait 1.5
+holoitems itdampcave
+whole 0
 trystage itfrozenwall
 wait 2.5
 groundcheck itfrozenwall
 blockcheck itfrozenwall 2
+whole 1
+wait 1.5
+holoitems itfrozenwall
+whole 0
 trystage itgolemplains
 wait 2.5
 groundcheck itgolemplains
 blockcheck itgolemplains 2
+whole 1
+wait 1.5
+holoitems itgolemplains
+whole 0
 trystage itgoolake
 wait 2.5
 groundcheck itgoolake
 blockcheck itgoolake 2
+whole 1
+wait 1.5
+holoitems itgoolake
+whole 0
 trystage itmoon
 wait 2.5
 groundcheck itmoon
 blockcheck itmoon 2
+whole 1
+wait 1.5
+holoitems itmoon
+whole 0
 trystage itskymeadow
 wait 2.5
 groundcheck itskymeadow
 blockcheck itskymeadow 2
+whole 1
+wait 1.5
+holoitems itskymeadow
+whole 0
 trystage lakes
 wait 2.5
 groundcheck lakes
 blockcheck lakes 2
+whole 1
+wait 1.5
+holoitems lakes
+whole 0
 trystage lakesnight
 wait 2.5
 groundcheck lakesnight
 blockcheck lakesnight 2
+whole 1
+wait 1.5
+holoitems lakesnight
+whole 0
 trystage lemuriantemple
 wait 2.5
 groundcheck lemuriantemple
 blockcheck lemuriantemple 2
+whole 1
+wait 1.5
+holoitems lemuriantemple
+whole 0
 trystage limbo
 wait 2.5
 groundcheck limbo
 blockcheck limbo 2
+whole 1
+wait 1.5
+holoitems limbo
+whole 0
 trystage meridian
 wait 2.5
 groundcheck meridian
 blockcheck meridian 2
+whole 1
+wait 1.5
+holoitems meridian
+whole 0
 trystage mire
 wait 2.5
 groundcheck mire
 blockcheck mire 2
+whole 1
+wait 1.5
+holoitems mire
+whole 0
 trystage moon2
 wait 2.5
 groundcheck moon2
 blockcheck moon2 2
+whole 1
+wait 1.5
+holoitems moon2
+whole 0
 trystage mysteryspace
 wait 2.5
 groundcheck mysteryspace
 blockcheck mysteryspace 2
+whole 1
+wait 1.5
+holoitems mysteryspace
+whole 0
 trystage nest
 wait 2.5
 groundcheck nest
@@ -186,58 +342,114 @@ trystage repurposedcrater
 wait 2.5
 groundcheck repurposedcrater
 blockcheck repurposedcrater 2
+whole 1
+wait 1.5
+holoitems repurposedcrater
+whole 0
 trystage sanctum
 wait 2.5
 groundcheck sanctum
 blockcheck sanctum 2
+whole 1
+wait 1.5
+holoitems sanctum
+whole 0
 trystage shipgraveyard
 wait 2.5
 groundcheck shipgraveyard
 blockcheck shipgraveyard 2
+whole 1
+wait 1.5
+holoitems shipgraveyard
+whole 0
 trystage skymeadow
 wait 2.5
 groundcheck skymeadow
 blockcheck skymeadow 2
 screen skymeadow
+whole 1
+wait 1.5
+holoitems skymeadow
+whole 0
 trystage snowyforest
 wait 2.5
 groundcheck snowyforest
 blockcheck snowyforest 2
+whole 1
+wait 1.5
+holoitems snowyforest
+whole 0
 trystage solusweb
 wait 2.5
 groundcheck solusweb
 blockcheck solusweb 2
+whole 1
+wait 1.5
+holoitems solusweb
+whole 0
 trystage solutionalhaunt
 wait 2.5
 groundcheck solutionalhaunt
 blockcheck solutionalhaunt 2
+whole 1
+wait 1.5
+holoitems solutionalhaunt
+whole 0
 trystage sulfurpools
 wait 2.5
 groundcheck sulfurpools
 blockcheck sulfurpools 2
+whole 1
+wait 1.5
+holoitems sulfurpools
+whole 0
 trystage ultima
 wait 2.5
 groundcheck ultima
 blockcheck ultima 2
+whole 1
+wait 1.5
+holoitems ultima
+whole 0
 trystage village
 wait 2.5
 groundcheck village
 blockcheck village 2
+whole 1
+wait 1.5
+holoitems village
+whole 0
 trystage villagenight
 wait 2.5
 groundcheck villagenight
 blockcheck villagenight 2
+whole 1
+wait 1.5
+holoitems villagenight
+whole 0
 trystage voidraid
 wait 2.5
 groundcheck voidraid
 blockcheck voidraid 2
+whole 1
+wait 1.5
+holoitems voidraid
+whole 0
 trystage voidstage
 wait 2.5
 groundcheck voidstage
 blockcheck voidstage 2
+whole 1
+wait 1.5
+holoitems voidstage
+whole 0
 trystage wispgraveyard
 wait 2.5
 groundcheck wispgraveyard
 blockcheck wispgraveyard 2
 screen wispgraveyard
+whole 1
+wait 1.5
+holoitems wispgraveyard
+whole 0
 quit
