@@ -1,0 +1,19 @@
+# At 4K: what the game itself costs in a big fight, and arriving on the largest stages (v0.7.309).
+timeout 6
+window 3840 2160
+mute
+start
+god
+trystage lakes
+wait 2
+arrive rootjungle rootjungle 7
+fight 40
+wait 8
+gamepairs grove 15
+fightreport grove
+fight 0
+arrive voidstage voidstage 5
+arrive foggyswamp foggyswamp 5
+arrive moon2 moon2 5
+arrive golemplains golemplains 5
+quit

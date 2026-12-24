@@ -502,6 +502,8 @@ namespace SecondChance
                 case "uploads": // uploads <label>: longest step of loading a map piece since the last time asked
                     AutoLog("uploads " + step[1] + ": worst step in ms, " + UploadSteps + " " + string.Join("/", System.Linq.Enumerable.Select(_uploadWorst, w => w.ToString("F2"))) + ", largest page " + _uploadLargest + " vertices, longest look for hiding ground " + _blockProbeWorst.ToString("F2") + "ms");
                     Array.Clear(_uploadWorst, 0, 10); _uploadLargest = 0; _blockProbeWorst = 0; break;
+                case "gamepairs": // gamepairs <label> [rounds]: what in the game itself costs the 60 fps, minimap on
+                    yield return GamePairs(step[1], step.Length > 2 ? (int)F(2) : 15); break;
                 case "slowframes": // slowframes <label> [rounds]: which step makes the slow frames
                     yield return SlowFrames(step[1], step.Length > 2 ? (int)F(2) : 25); break;
                 case "pairs": // pairs <label> [rounds] [map]: the settings swap every second, so a fight's own ups and downs cancel out
@@ -667,7 +669,7 @@ namespace SecondChance
                     // arrive <stage> <label> [seconds]: every frame from standing on the stage on; slow ones, collections and what the map was doing.
                     Submit("sc_test_stage " + step[1]); float limit = Time.realtimeSinceStartup + 90f;
                     while (Time.realtimeSinceStartup < limit && !(SceneCatalog.mostRecentSceneDef && SceneCatalog.mostRecentSceneDef.cachedName == step[1] && LocalBody())) yield return null;
-                    int sync = QualitySettings.vSyncCount, capped = Application.targetFrameRate; float t0 = Time.realtimeSinceStartup, length = step.Length > 3 ? F(3) : 12f; int gcAll = 0, over33 = 0, over50 = 0, frames = 0, gcBefore = GC.CollectionCount(0); float worst = 0f, lost = 0f; long made = 0, had = GC.GetTotalMemory(false), peak = had; var lines = new List<string>(); string lastDoing = "";
+                    int sync = QualitySettings.vSyncCount, capped = Application.targetFrameRate; float t0 = Time.realtimeSinceStartup, length = step.Length > 3 ? F(3) : 12f; int under60 = 0, gcAll = 0, over33 = 0, over50 = 0, frames = 0, gcBefore = GC.CollectionCount(0); float worst = 0f, lost = 0f; long made = 0, had = GC.GetTotalMemory(false), peak = had; var lines = new List<string>(); string lastDoing = "";
                     var pod = StartCoroutine(LeavePod()); var why = StartFrameWatch();
                     while (Time.realtimeSinceStartup - t0 < length)
                     {
@@ -675,12 +677,12 @@ namespace SecondChance
                         float ms = Time.unscaledDeltaTime * 1000f, at = Time.realtimeSinceStartup - t0; long now = GC.GetTotalMemory(false); int gc = GC.CollectionCount(0) - gcBefore; gcBefore += gc; gcAll += gc; if (now > had) made += now - had; had = now; peak = Math.Max(peak, now);
                         string doing = (_modelMapLoad != null ? "load " : "") + (_layoutTask != null ? "layout " : "") + (_wholeTask != null ? "bigmap " : "") + (_wholeModel != null && !WholeReady ? "upload " : "");
                         if (doing != lastDoing) { lines.Add(at.ToString("F2") + "s now: " + (doing == "" ? "nothing" : doing) + ", made " + made / 1048576 + "MB"); lastDoing = doing; }
-                        if (at < 0.5f) continue; frames++; worst = Mathf.Max(worst, ms); if (ms > 33.3f) { over33++; lost += ms; } if (ms > 50f) over50++;
+                        if (at < 0.5f) continue; frames++; if (ms > 16.9f) under60++; worst = Mathf.Max(worst, ms); if (ms > 33.3f) { over33++; lost += ms; } if (ms > 50f) over50++;
                         if (ms > 33.3f || gc > 0) lines.Add(at.ToString("F2") + "s " + ms.ToString("F0") + "ms" + (gc > 0 ? " GC" : "") + " heap " + now / 1048576 + "MB " + doing + "| " + why.Last(6));
                     }
                     why.Stop();
                     QualitySettings.vSyncCount = sync; Application.targetFrameRate = capped;
-                    AutoLog("big map after " + step[2] + ": " + (WholeReady ? "ready" : "NOT READY")); AutoLog("arrive " + step[2] + ": worst " + worst.ToString("F0") + "ms, over 33ms " + over33 + ", over 50ms " + over50 + " of " + frames + ", in slow frames " + lost.ToString("F0") + "ms, collections " + gcAll + ", made " + made / 1048576 + "MB, peak heap " + peak / 1048576 + "MB, incremental " + UnityEngine.Scripting.GarbageCollector.isIncremental + " slice " + UnityEngine.Scripting.GarbageCollector.incrementalTimeSliceNanoseconds / 1000 + "us");
+                    AutoLog("big map after " + step[2] + ": " + (WholeReady ? "ready" : "NOT READY")); AutoLog("arrive " + step[2] + ": worst " + worst.ToString("F0") + "ms, under 60fps " + under60 + ", over 33ms " + over33 + ", over 50ms " + over50 + " of " + frames + ", in slow frames " + lost.ToString("F0") + "ms, collections " + gcAll + ", made " + made / 1048576 + "MB, peak heap " + peak / 1048576 + "MB, incremental " + UnityEngine.Scripting.GarbageCollector.isIncremental + " slice " + UnityEngine.Scripting.GarbageCollector.incrementalTimeSliceNanoseconds / 1000 + "us");
                     for (int n = 0; n < lines.Count && n < 40; n++) AutoLog("   " + lines[n]);
                     break;
                 }

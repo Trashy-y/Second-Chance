@@ -19,6 +19,32 @@ namespace SecondChance
         private static Action _stepFrame; // once a frame, before its first step
         // What is different in the slow frames? A second without the minimap, a
         // second with it, and so on; every frame keeps its own list of steps (v0.7.290).
+        // Which part of the game itself keeps a fight under 60 fps? Each is
+        // switched off for a second in turn; nothing is saved (v0.7.309).
+        private static int _feetMode; // 0 as the game does it, 1 only in front of the camera, 2 never
+        private static bool FeetPrefix(MonoBehaviour __instance)
+        {
+            if (_feetMode == 0) return true; if (_feetMode == 2) return false;
+            var cam = Camera.main; return !cam || Vector3.Dot(__instance.transform.position - cam.transform.position, cam.transform.forward) > -4f;
+        }
+        private IEnumerator GamePairs(string label, int rounds)
+        {
+            var names = new[] { "as it is", "feet only in view", "no feet", "shadows to 100m", "no shadows" }; int nm = names.Length; var every = names.Select(n => new List<float>()).ToArray();
+            var harmony = new Harmony("SecondChance.gamepairs"); int patched = 0;
+            foreach (var name in new[] { "Generics.Dynamics.InverseKinematics", "RoR2.IKSimpleChain", "RoR2.IKTargetPassive" })
+            { var method = AccessTools.Method(AccessTools.TypeByName(name), "LateUpdate"); if (method != null) { harmony.Patch(method, new HarmonyMethod(typeof(SecondChancePlugin), nameof(FeetPrefix))); patched++; } }
+            float far = QualitySettings.shadowDistance; int vsync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
+            try
+            {
+                for (int r = 0; r < rounds; r++) for (int k = 0; k < nm; k++)
+                {
+                    int mode = (k + r) % nm; _feetMode = mode == 1 ? 1 : mode == 2 ? 2 : 0; QualitySettings.shadowDistance = mode == 3 ? Mathf.Min(far, 100f) : mode == 4 ? 0f : far; float began = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup - began < 0.8f) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; yield return null; if (Time.realtimeSinceStartup - began > 0.3f) every[mode].Add(Time.unscaledDeltaTime * 1000f); }
+                }
+            }
+            finally { _feetMode = 0; harmony.UnpatchSelf(); QualitySettings.shadowDistance = far; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = cap; }
+            for (int m = 0; m < nm; m++) if (every[m].Count > 0) AutoLog("game " + label + " " + names[m] + ": mean " + every[m].Average().ToString("F1") + "ms, under 60fps " + (every[m].Count(x => x > 16.9f) * 100f / every[m].Count).ToString("F1") + "%, 1 in 100 over " + Worst(every[m], 0.99f).ToString("F1") + "ms of " + every[m].Count + (m == 0 ? ", " + patched + " feet scripts, shadows to " + far + "m" : ""));
+        }
         private FrameWatch StartFrameWatch() => new FrameWatch(_mapCpuPart);
         // The frame just finished, step by step (v0.7.307).
         private sealed class FrameWatch
