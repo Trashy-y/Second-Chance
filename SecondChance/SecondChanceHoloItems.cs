@@ -142,9 +142,10 @@ namespace SecondChance
                 item.Want = best; item.At = own + best * token;
                 item.Shift = item.New ? best : Vector2.Lerp(item.Shift, best, 1f - Mathf.Exp(-Time.deltaTime * 7f)); item.New = false;
             }
+            Vector3 eye = ViewCamera().transform.position;
             foreach (var item in _holoShownItems)
             {
-                Vector3 foot = item.Foot; float unit = token * item.Big;
+                Vector3 foot = item.Foot; float unit = token * item.Big, close = Mathf.Clamp01((Vector3.Distance(eye, foot) - size * 0.3f) / (size * 0.25f)); if (close < 0.02f) { item.Root.gameObject.SetActive(false); continue; } unit *= close; // those right in front of the camera shrink away
                 item.Root.SetPositionAndRotation(foot + up * (stem + unit) + look * (Vector3)(item.Shift * token), look); item.Root.localScale = Vector3.one * unit;
                 // The stem runs from the token down to the ground, seen flat on.
                 Vector3 down = toCard * (foot - item.Root.position); down.z = 0f; var s = item.Stem.transform;
