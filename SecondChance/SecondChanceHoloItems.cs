@@ -132,6 +132,7 @@ namespace SecondChance
         // where the map's own camera draws that place, in screen pixels.
         internal string HoloItemReport()
         {
+            if (!WholeReady) return "(" + _holoState + ", " + _holoWhy + ")";
             int total = 0, on = 0, icons = 0, pinned = 0; float worst = 0f; var cam = ViewCamera(); var kinds = new SortedDictionary<string, int>();
             var all = InterfaceInstanceTracker<IInteractable>.GetInstancesList();
             if (all != null) { var seen = new HashSet<int>(); foreach (var one in all) { var thing = one as MonoBehaviour; if (thing && thing.isActiveAndEnabled && one.ShouldShowOnScanner() && seen.Add(thing.gameObject.GetInstanceID())) total++; } }
