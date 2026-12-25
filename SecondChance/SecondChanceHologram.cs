@@ -169,11 +169,15 @@ namespace SecondChance
                     foreach (float side in new[] { -1f, 1f })
                         foreach (float back in new[] { 0f, 1.2f, 2.4f })
                         {
-                            float size = full * share, cost = 3.5f + (1f - share) * 7f + (side > 0f ? 0.8f : 0f); if (cost >= best) continue;
+                            float size = full * share, cost = 3.5f + (1f - share) * 7f + (side > 0f ? 2.2f : 0f); if (cost >= best) continue;
                             Vector3 to = right * side * (size + 0.7f) - straight * back, at = foot + to;
-                            cost += _holoFitWeight * OffScreen(at, eye, straight, tan, size) + 8f * BelowScreen(at, eye, straight, low, size); if (cost >= best) continue;
-                            cost += TableSpot(foot, eye, to.normalized, size, to.magnitude, out var under, out float top); Vector3 middle = new Vector3(under.x, top, under.z);
-                            cost += 20f * AboveScreen(middle, eye, straight, size) + (HidesSurvivor(middle, eye, foot, size) ? 6f : 0f); if (cost >= best) continue;
+                            cost += _holoFitWeight * OffScreen(at, eye, straight, tan, size); if (cost >= best) continue;
+                            cost += TableSpot(foot, eye, to.normalized, size, to.magnitude, out var under, out float top); if (cost >= best) continue;
+                            // It floats up until its near edge clears the health bar.
+                            float near = Mathf.Max(0.5f, Vector3.Dot(at - eye, straight) - size * 0.87f), lift = Mathf.Clamp(eye.y - Mathf.Tan((low - 9f) * Mathf.Deg2Rad) * near - top, 0f, 1.8f);
+                            if (lift > 0f && !Physics.Raycast(new Vector3(under.x, top, under.z), Vector3.up, lift + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore)) top += lift;
+                            Vector3 middle = new Vector3(under.x, top, under.z);
+                            cost += 20f * AboveScreen(middle, eye, straight, size) + 24f * BelowScreen(middle + Vector3.down * 0.55f, eye, straight, low - 6f, size) + (HidesSurvivor(middle, eye, foot, size) ? 6f : 0f); if (cost >= best) continue;
                             best = cost; ahead = straight; wide = size; land = under; height = top;
                         }
             }
