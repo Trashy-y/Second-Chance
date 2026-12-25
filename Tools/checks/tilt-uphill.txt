@@ -1,0 +1,48 @@
+# The big map uphill, downhill, and level (v0.7.315).
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 4
+aim 0 5
+whole 1
+holowhere plains-0
+holoitems plains-0
+screen plains-0
+whole 0
+aim 120 5
+whole 1
+holowhere plains-120
+holoitems plains-120
+screen plains-120
+whole 0
+trystage nest
+wait 4
+aim 0 5
+whole 1
+holowhere nest-0
+holoitems nest-0
+screen nest-0
+whole 0
+aim 120 5
+whole 1
+holowhere nest-120
+holoitems nest-120
+screen nest-120
+whole 0
+aim 240 5
+whole 1
+holowhere nest-240
+holoitems nest-240
+screen nest-240
+whole 0
+trystage skymeadow
+wait 4
+aim 0 5
+whole 1
+holowhere sky-0
+holoitems sky-0
+screen sky-0
+quit

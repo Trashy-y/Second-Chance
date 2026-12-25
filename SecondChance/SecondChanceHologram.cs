@@ -37,7 +37,8 @@ namespace SecondChance
         private static float LeanFor(Vector3 eye, Vector3 centre)
         {
             Vector3 to = eye - centre; float high = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
-            return _holoLeanMost * Mathf.SmoothStep(1f, 0f, (high - 18f) / 34f);
+            // Uphill it lies near eye level: it leans up to half as far again (v0.7.315).
+            return _holoLeanMost * (Mathf.SmoothStep(1f, 0f, (high - 18f) / 34f) + 0.5f * Mathf.Clamp01((8f - high) / 12f));
         }
         // The header stands where the game shows a boss's health.
         private static bool BossBarShown()
@@ -101,10 +102,10 @@ namespace SecondChance
             float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
             FindTableSpot(body.footPosition + lead, cam.transform.position + lead, ahead, tan, cam.fieldOfView * 0.5f - 2f + Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, 0f, 35f), _holoSize.Value, out _holoWide, out _holoLand, out float height);
             _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
-            float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.1f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.1f;
-            _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, room);
+            float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.7f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.7f, high = Mathf.Max(_holoWide * 1.1f, _holoWide * 1.74f * Mathf.Sin(LeanFor(cam.transform.position + lead, _holoCentre) * Mathf.Deg2Rad) + 1.2f);
+            _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, Mathf.Min(room, high));
             // Under a low roof it leans less, or its far edge went through.
-            _holoLeanRoom = Mathf.Asin(Mathf.Clamp01((room - 0.5f) / (_holoWide * 1.74f))) * Mathf.Rad2Deg; _holoAt = _holoCentre;
+            _holoLeanRoom = Mathf.Asin(Mathf.Clamp01((Mathf.Min(room, high) - 0.5f) / (_holoWide * 1.74f))) * Mathf.Rad2Deg; _holoAt = _holoCentre;
             _holoFace = cam.transform.position + lead - _holoCentre; _holoFace.y = 0f; _holoFace = _holoFace.sqrMagnitude > 0.01f ? _holoFace.normalized : -ahead;
         }
         // How far the survivor runs in that time, along the ground and no farther than a wall or a drop.
