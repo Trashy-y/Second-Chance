@@ -1,0 +1,42 @@
+# Round the leaning map on open ground, and do its pins slide while you run (v0.7.313)?
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 4
+tograss
+aim 0 8
+holotilt 0
+whole 1
+hold d 1.6
+swim flat-side 1.5
+hold a 1.6
+swim flat-back 1.5
+whole 0
+wait 1
+holotilt -1
+whole 1
+screen ahead
+hold d 1.6
+swim lean-side 1.5
+hold a 1.6
+swim lean-back 1.5
+hold w 0.7
+wait 0.9
+screen near
+holoaround 90
+holoitems side
+screen side
+holoaround 0
+screen behind
+holoaround 270
+screen left
+whole 0
+trystage nest
+wait 4
+aim 0 8
+whole 1
+screen nest
+quit

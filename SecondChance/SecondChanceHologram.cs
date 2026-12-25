@@ -33,7 +33,7 @@ namespace SecondChance
         // where the level table was: from play height the ground under the pins was
         // a sliver (v0.7.311). It turns after them, and lies down as they walk onto it.
         private ConfigEntry<float> _holoTilt; private static float _holoLeanMost = 32f; private float _holoLeanTest = -1f; // auto-check only
-        private Vector3 _holoAt, _holoFace; private float _holoLeanNow, _holoLeanRoom;
+        private Vector3 _holoAt, _holoFace; private bool _holoHeadFits = true; private float _holoHeadNear; private float _holoLeanNow, _holoLeanRoom;
         private static float LeanFor(Vector3 eye, Vector3 centre)
         {
             Vector3 to = eye - centre; float high = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
@@ -380,11 +380,11 @@ namespace SecondChance
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             // Walking over the map, its header and beam fold away: they filled the screen (v0.7.302).
-            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.15f : 1.3f) || BossBarShown() ? 0f : 1f, Time.deltaTime * 5f);
+            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoHeadNear = Mathf.MoveTowards(_holoHeadNear, _holoHeadFits && _holoNear > 0.5f && !BossBarShown() ? 1f : 0f, Time.deltaTime * 5f); _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.15f : 1.3f) ? 0f : 1f, Time.deltaTime * 5f);
             SetGlow(_holoConeGlow, 0.34f * flicker * Mathf.Lerp(0.25f, 1f, _holoNear)); SetGlow(_holoGlow, 0.34f * flicker);
             _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.985f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
-            _holoTexts.gameObject.SetActive(flicker > 0.3f && _holoNear > 0.02f); // letters keep a dark outline, so they go out at once
+            _holoTexts.gameObject.SetActive(flicker > 0.3f && _holoHeadNear > 0.02f); // letters keep a dark outline, so they go out at once
 
             // You: a white arrow lying on the map, under a thin beam.
             _holoMap = place => _holoAt + lean * ((WholePoint(place) - anchor) / perWorld) * grow;
@@ -405,14 +405,17 @@ namespace SecondChance
             // moves down over the map rather than off the top of the screen.
             Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; 
             // Just over the highest token, as it looks from here.
-            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoAt, cardUp) / size + (item.Near ? 0.12f : 0.05f));
+            float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoAt, cardUp) / size + (item.Near ? 0.12f : 0.05f));
+            for (int i = 0; i < 6; i++) { float an = i * 60f * Mathf.Deg2Rad; highest = Mathf.Max(highest, Vector3.Dot(lean * new Vector3(Mathf.Cos(an), 0.13f, Mathf.Sin(an)), cardUp) * grow); }
             _holoHead = _holoHead <= 0f ? highest : Mathf.Lerp(_holoHead, highest, 1f - Mathf.Exp(-Time.deltaTime * 5f));
-            float over = _holoHead + 0.07f - 0.98f * head;
-            float top = cam.WorldToViewportPoint(_holoAt + cardUp * size * (over + 1.5f * head)).y, foot = cam.WorldToViewportPoint(_holoAt + cardUp * size * (over + 0.5f * head)).y;
-            float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot) * head, 0f, 0.6f) : 0f;
+            // As large as the room up to the top of the screen allows; with too
+            // little it folds away rather than cover the map (v0.7.313).
+            float under = _holoHead + 0.03f, low_ = cam.WorldToViewportPoint(_holoAt + cardUp * size * under).y, high_ = cam.WorldToViewportPoint(_holoAt + cardUp * size * (under + 0.2f)).y;
+            float room = high_ > low_ + 0.001f ? (0.985f - low_) / (high_ - low_) * 0.2f / 0.64f : 0f; _holoHeadFits = room > (_holoHeadFits ? 0.4f : 0.46f);
+            float head = Mathf.Clamp(room, 0.4f, 0.7f), over = under - 0.90f * head;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoAt + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer * _holoNear;
+            _holoTexts.SetPositionAndRotation(seen + (_holoAt + cardUp * size * over - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer * _holoHeadNear;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 

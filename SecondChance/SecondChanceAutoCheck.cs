@@ -653,6 +653,21 @@ namespace SecondChance
                 case "holowhere":
                     AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
                     break;
+                case "swim": // swim <name> <seconds>: how far the pins slide over the ground of the big map meanwhile, in pixels
+                {
+                    var slid = new List<float>(); float swimEnd = Time.realtimeSinceStartup + F(2), leanLow = 99f, leanHigh = 0f;
+                    while (Time.realtimeSinceStartup < swimEnd)
+                    {
+                        yield return new WaitForEndOfFrame(); if (!WholeReady || !_holoCardCut) continue; var cam = ViewCamera(); float most = 0f; leanLow = Mathf.Min(leanLow, _holoLeanNow); leanHigh = Mathf.Max(leanHigh, _holoLeanNow);
+                        foreach (var item in _holoShownItems)
+                        {
+                            if (!item.Target || item.Pinned) continue; Vector3 world = item.Target.TransformPoint(item.Anchor), v = _wholeCamera.WorldToViewportPoint(WholePoint(world)), a = cam.WorldToScreenPoint(_holoCardCut.TransformPoint(new Vector3(v.x - 0.5f, v.y - 0.5f, 0f))), b = cam.WorldToScreenPoint(_holoMap(world));
+                            if (a.z > 1f && b.z > 1f && b.x > 0f && b.y > 0f && b.x < Screen.width && b.y < Screen.height) most = Mathf.Max(most, Vector2.Distance(a, b));
+                        }
+                        slid.Add(most);
+                    }
+                    slid.Sort(); if (slid.Count > 0) AutoLog("swim " + step[1] + ": half under " + slid[slid.Count / 2].ToString("F1") + "px, 1 in 20 over " + slid[slid.Count * 19 / 20].ToString("F1") + ", worst " + slid[slid.Count - 1].ToString("F1") + " of " + slid.Count + " frames, lean " + leanLow.ToString("F0") + " to " + leanHigh.ToString("F0")); break;
+                }
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
