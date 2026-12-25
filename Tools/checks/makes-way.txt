@@ -1,0 +1,96 @@
+# Does the open map cover the survivor when they turn or walk (v0.7.321)?
+timeout 6
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 3
+holofit golemplains
+tograss
+aim 0 8
+holoway 0
+whole 1
+turn 180 1
+covered around-before 3
+screen around-before
+whole 0
+wait 1
+tograss
+aim 0 8
+holoway 1
+whole 1
+turn 180 1
+covered around-now 3
+screen around-now
+whole 0
+wait 1
+tograss
+aim 0 8
+holoway 0
+whole 1
+hold w 3.5
+covered walk-before 4
+screen walk-before
+whole 0
+wait 1
+tograss
+aim 0 8
+holoway 1
+whole 1
+hold w 3.5
+covered walk-now 4
+screen walk-now
+whole 0
+wait 1
+tohides 0.5
+holoway 0
+whole 1
+turn 90 0.8
+covered wall-right-before 3
+screen wall-right-before
+whole 0
+wait 1
+tohides 0.5
+holoway 1
+whole 1
+turn 90 0.8
+covered wall-right-now 3
+screen wall-right-now
+whole 0
+wait 1
+tohides 0.5
+holoway 0
+whole 1
+turn -90 0.8
+covered wall-left-before 3
+screen wall-left-before
+whole 0
+wait 1
+tohides 0.5
+holoway 1
+whole 1
+turn -90 0.8
+covered wall-left-now 3
+screen wall-left-now
+whole 0
+wait 1
+tohides 0.9
+holoway 0
+whole 1
+turn 360 4
+hold w 4
+covered circle-before 5
+screen circle-before
+whole 0
+wait 1
+tohides 0.9
+holoway 1
+whole 1
+turn 360 4
+hold w 4
+covered circle-now 5
+screen circle-now
+whole 0
+wait 1
+quit

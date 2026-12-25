@@ -50,7 +50,7 @@ namespace SecondChance
         {
             Vector3 to = body.footPosition - _holoCentre; to.y = 0f;
             if (to.magnitude < size + 1.6f) { to = eye - _holoCentre; to.y = 0f; } // beside it or on it, it faces the camera
-            if (to.magnitude > size * 0.6f) _holoFace = Vector3.Slerp(_holoFace, to.normalized, 1f - Mathf.Exp(-Time.deltaTime * 4f)).normalized;
+            if (to.magnitude > size * 0.6f) _holoFace = Quaternion.Euler(0f, Mathf.LerpAngle(Mathf.Atan2(_holoFace.x, _holoFace.z) * Mathf.Rad2Deg, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-Time.deltaTime * 4f)), 0f) * Vector3.forward;
             float want = Mathf.Min(LeanFor(eye, _holoCentre), _holoLeanRoom);
             _holoLeanNow = _holoLeanNow < 0f ? want : Mathf.Lerp(_holoLeanNow, want, 1f - Mathf.Exp(-Time.deltaTime * 5f));
             float lean = _holoLeanNow * grow; _holoAt = _holoCentre + Vector3.up * (size * 0.87f * grow * Mathf.Sin(lean * Mathf.Deg2Rad));
@@ -84,7 +84,7 @@ namespace SecondChance
         {
             DropHologram(); long lap = System.Diagnostics.Stopwatch.GetTimestamp();
             var cam = ViewCamera(); if (!body || !cam) return;
-            _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; _holoLeanNow = -1f;
+            _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; _holoLeanNow = -1f; ResetMakeWay();
             AimHologram(body, cam, HoloFlight + HoloOpen + 0.5f);
             OpenStep("spot", ref lap);
             Vector3 way = _holoHover - body.corePosition; way.y = 0f; _holoFrom = body.corePosition + way.normalized * 0.5f + Vector3.up * 0.4f; _holoHead = 0f; _holoNear = 1f; _holoFresh = true; _holoAimed = false; _holoBend = Vector3.zero;
@@ -213,14 +213,7 @@ namespace SecondChance
         private static bool HidesSurvivor(Vector3 centre, Vector3 eye, Vector3 foot, float size)
         {
             Vector3 face = eye - centre; face.y = 0f; face.Normalize(); float lean = LeanFor(eye, centre);
-            var turn = Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, face)); var flat = Quaternion.Inverse(turn);
-            Vector3 at = centre + Vector3.up * size * 0.87f * Mathf.Sin(lean * Mathf.Deg2Rad), up = turn * Vector3.up, side = Vector3.Cross(Vector3.up, foot - eye).normalized * 0.35f;
-            for (int i = 0; i < 5; i++)
-            {
-                Vector3 to = foot + (i < 3 ? Vector3.up * (0.2f + 0.8f * i) : Vector3.up + (i == 3 ? side : -side)) - eye; float along = Vector3.Dot(to, up); if (Mathf.Abs(along) < 1e-4f) continue;
-                float t = Vector3.Dot(at - eye, up) / along; if (t > 0f && t < 1f && OutOfHex(flat * (eye + to * t - at), size) < 1.06f) return true;
-            }
-            return false;
+            return Covers(centre + Vector3.up * size * 0.87f * Mathf.Sin(lean * Mathf.Deg2Rad), Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, face)), eye, foot, size);
         }
         // How many of its middle and six corners a wall hides, the middle counting twice.
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)
@@ -268,7 +261,7 @@ namespace SecondChance
         // object of its own: those are not drawn until the light is out. Trees,
         // rocks and all that can be bumped into stay (v0.7.268).
         private readonly List<Renderer> _holoGrass = new List<Renderer>();
-        private bool _holoGrassFound;
+        private bool _holoGrassFound; private readonly List<(MeshRenderer, Bounds)> _grassAll = new List<(MeshRenderer, Bounds)>();
         private void HideGrass()
         {
             if (!_holoGrassFound) FindGrass();
@@ -279,9 +272,10 @@ namespace SecondChance
         private void FindGrass()
         {
             _holoGrassFound = true; long lap = System.Diagnostics.Stopwatch.GetTimestamp();
-            foreach (var r in FindObjectsOfType<MeshRenderer>())
+            if (_grassAll.Count == 0) foreach (var r in FindObjectsOfType<MeshRenderer>()) _grassAll.Add((r, r.bounds)); // once a throw: the map may glide on
+            foreach (var (r, b) in _grassAll)
             {
-                if (r.forceRenderingOff) continue; var b = r.bounds; float wide = Mathf.Max(b.extents.x, b.extents.z);
+                if (!r || r.forceRenderingOff) continue; float wide = Mathf.Max(b.extents.x, b.extents.z);
                 if (b.size.y > 9f || wide > 14f) continue; // their bounds leave room for the wind: 6 m for knee-high grass
                 float x = b.center.x - _holoCentre.x, z = b.center.z - _holoCentre.z, near = _holoWide + wide * 0.6f;
                 if (x * x + z * z > near * near || Mathf.Abs(b.center.y - _holoCentre.y) > 5f) continue;
@@ -300,7 +294,7 @@ namespace SecondChance
         }
         private void DropHologram()
         {
-            _holoState = HoloState.None; ShowGrass();
+            _holoState = HoloState.None; ShowGrass(); _grassAll.Clear();
             if (_wholePanel) Destroy(_wholePanel);
             _wholePanel = null; _holoBolts.Clear(); _holoRays.Clear(); _holoItems.Clear(); _holoNextItems = 0f;
             foreach (var o in _holoOwned) if (o) Destroy(o);
@@ -349,7 +343,7 @@ namespace SecondChance
             }
             _holoLight = light;
             var cam = ViewCamera(); if (!cam) return;
-            PlaceHologram(body, cam, grow);
+            MakeWay(body, cam, grow); PlaceHologram(body, cam, grow);
         }
 
         private int _holoStill; private float _holoShownRamp, _holoSure;
@@ -370,10 +364,11 @@ namespace SecondChance
             foreach (var ray in _holoRays) ray.enabled = lit;
             if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
-            float size = _holoWide;
+            float size = _holoWide, fit = size / _holoBuilt; // it may have been built at another size
+            _holoLamp.transform.position = _holoCentre + Vector3.up * 0.4f; _holoLamp.range = size * 3f;
             Vector3 eye = cam.transform.position; Quaternion lean = LeanHologram(body, eye, size, grow);
-            _holoTable.SetPositionAndRotation(_holoAt, lean); _holoTable.localScale = Vector3.one * grow;
-            _holoTop.SetPositionAndRotation(_holoAt, lean); _holoTop.localScale = Vector3.one * grow;
+            _holoTable.SetPositionAndRotation(_holoAt, lean); _holoTable.localScale = Vector3.one * grow * fit;
+            _holoTop.SetPositionAndRotation(_holoAt, lean); _holoTop.localScale = Vector3.one * grow * fit;
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
@@ -422,7 +417,7 @@ namespace SecondChance
 
             void Card(Transform card, float nearer) { card.SetPositionAndRotation(middle - (middle - eye).normalized * nearer, look); card.localScale = new Vector3(half * 2f, half * 2f, 1f) * grow; }
             if (picture) { Card(_holoCardCut, 0f); Card(_holoCardGhost, 0f); }
-            float flicker = _holoLight;
+            float flicker = _holoLight * _holoClear;
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             // Walking over the map, its header and beam fold away: they filled the screen (v0.7.302).
@@ -461,7 +456,7 @@ namespace SecondChance
             float head = Mathf.Clamp(room, 0.4f, 0.7f), over = under - 0.90f * head;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoAt + cardUp * size * over - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer * _holoHeadNear;
+            _holoTexts.SetPositionAndRotation(seen + (_holoAt + cardUp * size * over - seen) * nearer, square); _holoTexts.localScale = Vector3.one * fit * head * grow * nearer * _holoHeadNear;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 
@@ -469,7 +464,7 @@ namespace SecondChance
             Vector3 lens = _holoDevice.position + Vector3.down * 0.34f;
             for (int i = 0; i < 6; i++)
             {
-                float an = i * 60f * Mathf.Deg2Rad; var way = new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)); Vector3 corner = _holoTable.TransformPoint(way * size);
+                float an = i * 60f * Mathf.Deg2Rad; var way = new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)); Vector3 corner = _holoTable.TransformPoint(way * _holoBuilt);
                 _holoConeAt[i] = lens + way * 0.12f; _holoConeAt[i + 6] = corner;
                 _holoRays[i].SetPosition(0, _holoConeAt[i]); _holoRays[i].SetPosition(1, corner);
             }
@@ -480,7 +475,7 @@ namespace SecondChance
                 for (int i = 0; i < _holoBolts.Count; i++)
                 {
                     float an = i * 120f * Mathf.Deg2Rad;
-                    Bolt(_holoBolts[i], lens, _holoTable.TransformPoint(new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * size), 0.2f);
+                    Bolt(_holoBolts[i], lens, _holoTable.TransformPoint(new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * _holoBuilt), 0.2f);
                 }
             }
             foreach (var bolt in _holoBolts) bolt.widthMultiplier = 0.011f * Mathf.Clamp01(flicker * 1.2f);
@@ -509,7 +504,7 @@ namespace SecondChance
         }
         private void BuildHologram(float size)
         {
-            MakeWholeCamera();
+            MakeWholeCamera(); _holoBuilt = size;
             if (!_holoSoft)
             {
                 // A soft line: bright in the middle, gone at both edges.

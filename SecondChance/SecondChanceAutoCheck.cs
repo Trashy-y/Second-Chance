@@ -688,6 +688,18 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(1.2f); AimCamera(Quaternion.Euler(5f, hillYaw, 0f) * Vector3.forward); yield return new WaitForSecondsRealtime(0.6f); AutoLog("touphill: map " + rise.ToString("F1") + "m above the feet, yaw " + hillYaw); break;
                 }
                 case "holoside": _holoSide = F(1) > 0f; break; // 0: around the feet, as before v0.7.318
+                case "holoway": _holoMakesWay = F(1) > 0f; break; // 0: it stays where it is, as before v0.7.321
+                case "turn": StartCoroutine(TurnCamera(F(1), F(2))); break; // turn <degrees> <seconds>, while the next steps run
+                case "covered": // covered <name> <seconds>: how long the map stands before the survivor meanwhile
+                {
+                    float coverEnd = Time.realtimeSinceStartup + F(2), over = 0f, solid = 0f, run = 0f, longest = 0f, worstFrame = 0f, all_ = 0f; int glides = _holoGlides, slowFrames = 0;
+                    while (Time.realtimeSinceStartup < coverEnd)
+                    {
+                        yield return new WaitForEndOfFrame(); if (_holoState != HoloState.Open || !_holoTable) continue; float dt = Time.unscaledDeltaTime; all_ += dt; worstFrame = Mathf.Max(worstFrame, dt); if (dt > 0.0169f) slowFrames++;
+                        if (HoloCovers(LocalBody(), ViewCamera())) { over += dt; if (_holoClear > 0.5f) { solid += dt; run += dt; longest = Mathf.Max(longest, run); } else run = 0f; } else run = 0f;
+                    }
+                    AutoLog("covered " + step[1] + ": before the survivor " + over.ToString("F2") + "s of " + all_.ToString("F1") + ", solid " + solid.ToString("F2") + "s, longest " + longest.ToString("F2") + "s, " + (_holoGlides - glides) + " glides, now " + (HoloCovers(LocalBody(), ViewCamera()) ? "COVERED" : "clear") + ", half " + _holoWide.ToString("F1") + ", worst frame " + (worstFrame * 1000f).ToString("F0") + "ms, " + slowFrames + " under 60 fps"); break;
+                }
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
@@ -1249,6 +1261,11 @@ namespace SecondChance
             float start = Time.time; var was = _holoState;
             while (_holoState != HoloState.None) { if (_holoState != was) { was = _holoState; AutoLog("hologram " + was + " at " + (Time.time - start).ToString("F1") + "s"); } yield return null; }
             AutoLog("hologram gone at " + (Time.time - start).ToString("F1") + "s, object left: " + (GameObject.Find("SecondChanceHologram") != null));
+        }
+        private IEnumerator TurnCamera(float degrees, float seconds)
+        {
+            Vector3 from = ViewCamera().transform.forward;
+            for (float t = 0f; t < 1f;) { t = Mathf.Min(1f, t + Time.unscaledDeltaTime / seconds); AimCamera(Quaternion.Euler(0f, degrees * t, 0f) * from); yield return null; }
         }
         private void AimCamera(Vector3 look)
         {
