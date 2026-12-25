@@ -257,7 +257,7 @@ namespace SecondChance
             }
             height = Mathf.Min(height, foot.y + 4f);
             float up = height - foot.y; cost += up > 0.9f ? (up - 0.9f) * 4f : up < -2f ? (-2f - up) * 0.8f : 0f; cost += Mathf.Max(0f, height - land.y - 0.8f); // level ground lies closest under it
-            return cost + TableHidden(eye, new Vector3(land.x, height + 0.4f, land.z), size) * 1.8f;
+            int behind = TableHidden(eye, new Vector3(land.x, height + 0.4f, land.z), size); return cost + behind * 1.8f + Mathf.Max(0, behind - 1) * 2f; // a small one beats one a third inside a wall
         }
         private void SetHolo(HoloState state)
         {
