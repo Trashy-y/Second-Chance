@@ -638,7 +638,7 @@ namespace SecondChance
                     if (Physics.Raycast(at + Vector3.up * 6f, Vector3.down, out var hit, 30f, LayerIndex.world.mask)) at = hit.point + Vector3.up * 0.5f;
                     TeleportHelper.TeleportBody(LocalBody(), at);
                     yield return new WaitForSecondsRealtime(0.3f);
-                    AimCamera(_holoCentre - Vector3.up - LocalBody().corePosition);
+                    AimCamera(_holoAt - Vector3.up - LocalBody().corePosition);
                     yield return new WaitForSecondsRealtime(0.8f);
                     break;
                 }
@@ -653,6 +653,7 @@ namespace SecondChance
                 case "holowhere":
                     AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
                     break;
+                case "holotilt": _holoLeanTest = F(1); break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
                     break;

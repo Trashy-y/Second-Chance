@@ -29,6 +29,25 @@ namespace SecondChance
         private float _holoWide, _holoTime, _holoDieFor, _holoLight, _holoSeed;
         private bool _holoForever; // auto-check only
         private Vector3 _holoFrom, _holoLand, _holoCentre, _holoHover;
+        // The map leans toward the survivor like a drawing board, its near edge
+        // where the level table was: from play height the ground under the pins was
+        // a sliver (v0.7.311). It turns after them, and lies down as they walk onto it.
+        private ConfigEntry<float> _holoTilt; private static float _holoLeanMost = 32f; private float _holoLeanTest = -1f; // auto-check only
+        private Vector3 _holoAt, _holoFace; private float _holoLeanNow, _holoLeanRoom;
+        private static float LeanFor(Vector3 eye, Vector3 centre)
+        {
+            Vector3 to = eye - centre; float high = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+            return _holoLeanMost * Mathf.SmoothStep(1f, 0f, (high - 18f) / 34f);
+        }
+        private Quaternion LeanHologram(CharacterBody body, Vector3 eye, float size, float grow)
+        {
+            Vector3 to = body.footPosition - _holoCentre; to.y = 0f;
+            if (to.magnitude > size * 0.6f) _holoFace = Vector3.Slerp(_holoFace, to.normalized, 1f - Mathf.Exp(-Time.deltaTime * 4f)).normalized;
+            float want = Mathf.Min(LeanFor(eye, _holoCentre), _holoLeanRoom);
+            _holoLeanNow = _holoLeanNow < 0f ? want : Mathf.Lerp(_holoLeanNow, want, 1f - Mathf.Exp(-Time.deltaTime * 5f));
+            float lean = _holoLeanNow * grow; _holoAt = _holoCentre + Vector3.up * (size * 0.87f * grow * Mathf.Sin(lean * Mathf.Deg2Rad));
+            return Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, _holoFace));
+        }
         private Transform _holoDevice, _holoTable, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTexts;
         private Light _holoLamp;
         private readonly List<LineRenderer> _holoBolts = new List<LineRenderer>();
@@ -41,6 +60,7 @@ namespace SecondChance
         {
             _holoSeconds = Config.Bind("Minimap", "HologramSeconds", 25f, new ConfigDescription("How long the thrown whole-stage map stays before its light dies.", new AcceptableValueRange<float>(5f, 300f)));
             _holoSize = Config.Bind("Minimap", "HologramMapHalfWidth", 6.5f, new ConfigDescription("Half the width of the whole-stage map on the ground, in metres.", new AcceptableValueRange<float>(1.5f, 10f)));
+            _holoTilt = Config.Bind("Minimap", "HologramMapTilt", 32f, new ConfigDescription("How far the whole-stage map leans toward you, in degrees. 0 lays it flat.", new AcceptableValueRange<float>(0f, 50f)));
         }
 
         private Camera ViewCamera()
@@ -55,6 +75,7 @@ namespace SecondChance
         {
             DropHologram(); long lap = System.Diagnostics.Stopwatch.GetTimestamp();
             var cam = ViewCamera(); if (!body || !cam) return;
+            _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; _holoLeanNow = -1f;
             AimHologram(body, cam, HoloFlight + HoloOpen + 0.5f);
             OpenStep("spot", ref lap);
             Vector3 way = _holoHover - body.corePosition; way.y = 0f; _holoFrom = body.corePosition + way.normalized * 0.5f + Vector3.up * 0.4f; _holoHead = 0f; _holoNear = 1f; _holoFresh = true; _holoAimed = false; _holoBend = Vector3.zero;
@@ -75,6 +96,9 @@ namespace SecondChance
             _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
             float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.1f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.1f;
             _holoHover = _holoCentre + Vector3.up * Mathf.Max(2.5f, room);
+            // Under a low roof it leans less, or its far edge went through.
+            _holoLeanRoom = Mathf.Asin(Mathf.Clamp01((room - 0.5f) / (_holoWide * 1.74f))) * Mathf.Rad2Deg; _holoAt = _holoCentre;
+            _holoFace = cam.transform.position + lead - _holoCentre; _holoFace.y = 0f; _holoFace = _holoFace.sqrMagnitude > 0.01f ? _holoFace.normalized : -ahead;
         }
         // How far the survivor runs in that time, along the ground and no farther than a wall or a drop.
         private static Vector3 RunLead(CharacterBody body, float seconds)
@@ -149,8 +173,9 @@ namespace SecondChance
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)
         {
             // Asks for the hit: without it the test also counts the backs of walls, which are never drawn.
-            int world = LayerIndex.world.mask, n = Physics.Linecast(eye, centre, out _, world, QueryTriggerInteraction.Ignore) ? 2 : 0;
-            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; if (Physics.Linecast(eye, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.85f, out _, world, QueryTriggerInteraction.Ignore)) n++; }
+            float rise = Mathf.Sin(LeanFor(eye, centre) * Mathf.Deg2Rad); Vector3 face = eye - centre; face.y = 0f; face.Normalize(); // leaning, the far corners stand higher
+            int world = LayerIndex.world.mask, n = Physics.Linecast(eye, centre + Vector3.up * size * 0.87f * rise, out _, world, QueryTriggerInteraction.Ignore) ? 2 : 0;
+            for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; Vector3 way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.85f; if (Physics.Linecast(eye, centre + (way + Vector3.up * (0.87f - Vector3.Dot(way, face)) * rise) * size, out _, world, QueryTriggerInteraction.Ignore)) n++; }
             return n;
         }
         // How far the table reaches past the edges of the screen, in half screens.
@@ -293,9 +318,9 @@ namespace SecondChance
             if (!lit) { foreach (var item in _holoItems.Values) if (item.Root) item.Root.gameObject.SetActive(false); return; }
 
             float size = _holoWide;
-            Vector3 eye = cam.transform.position; Quaternion lean = Quaternion.identity; // level like a table, the stage upright on it
-            _holoTable.SetPositionAndRotation(_holoCentre, lean); _holoTable.localScale = Vector3.one * grow;
-            _holoTop.SetPositionAndRotation(_holoCentre, lean); _holoTop.localScale = Vector3.one * grow;
+            Vector3 eye = cam.transform.position; Quaternion lean = LeanHologram(body, eye, size, grow);
+            _holoTable.SetPositionAndRotation(_holoAt, lean); _holoTable.localScale = Vector3.one * grow;
+            _holoTop.SetPositionAndRotation(_holoAt, lean); _holoTop.localScale = Vector3.one * grow;
 
             var area = _wholeModel.AreaAt(body.footPosition.x, body.footPosition.z);
             // Tall stages, and a survivor high above, are drawn smaller so they fit too.
@@ -315,7 +340,7 @@ namespace SecondChance
             float floor = float.IsNegativeInfinity(_wholeModel.Floor) ? area.Y - area.HalfHeight : Mathf.Max(_wholeModel.Floor, area.Y - area.HalfHeight - WholeStageModel.Base);
             floor = Mathf.Max(floor, area.Y - Mathf.Max(area.Radius * 0.2f, wide > area.Radius ? area.HalfHeight : 0f)); // deep stages reach through the table instead of floating over it
             Vector3 anchor = WholePoint(new Vector3(area.X, floor, area.Z));
-            Vector3 middle = _holoCentre + lean * Vector3.up * (0.22f * mapRadius) * grow;
+            Vector3 middle = _holoAt + lean * Vector3.up * (0.22f * mapRadius) * grow;
             Vector3 toMiddle = middle - eye; float distance = toMiddle.magnitude, half = mapRadius * HoloCard;
             if (distance < half * 0.55f) { eye = middle - toMiddle.normalized * half * 0.55f; distance = half * 0.55f; }
             Quaternion look = Quaternion.LookRotation(middle - eye, cam.transform.up), back = Quaternion.Inverse(lean);
@@ -326,7 +351,7 @@ namespace SecondChance
             // The same eye, seen from the model's side.
             var pose = new WholePose
             {
-                Position = anchor + back * (eye - _holoCentre) * perWorld / Mathf.Max(0.05f, grow),
+                Position = anchor + back * (eye - _holoAt) * perWorld / Mathf.Max(0.05f, grow),
                 Rotation = back * look, Perspective = true, Ghost = _wholeGhostTurn || _holoTime < 0.1f, Aspect = 1f, Squeeze = _holoSqueeze,
                 Fov = 2f * Mathf.Atan2(half, distance) * Mathf.Rad2Deg,
                 Near = Mathf.Max(0.05f, (distance - half * 1.5f) * perWorld), Far = (distance + half * 1.8f) * perWorld,
@@ -355,7 +380,7 @@ namespace SecondChance
             _holoTexts.gameObject.SetActive(flicker > 0.3f && _holoNear > 0.02f); // letters keep a dark outline, so they go out at once
 
             // You: a white arrow lying on the map, under a thin beam.
-            _holoMap = place => _holoCentre + lean * ((WholePoint(place) - anchor) / perWorld) * grow;
+            _holoMap = place => _holoAt + lean * ((WholePoint(place) - anchor) / perWorld) * grow;
             Vector3 onMap = _holoMap(body.footPosition), up = lean * Vector3.up;
             Vector3 aim = body.inputBank ? body.inputBank.aimDirection : body.transform.forward; aim.y = 0f;
             Quaternion facing = aim.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(aim) : Quaternion.identity;
@@ -373,14 +398,14 @@ namespace SecondChance
             // moves down over the map rather than off the top of the screen.
             Quaternion square = cam.transform.rotation; Vector3 cardUp = square * Vector3.up; 
             // Just over the highest token, as it looks from here.
-            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoCentre, cardUp) / size + (item.Near ? 0.12f : 0.05f));
+            const float head = 0.7f; float highest = 0.25f; foreach (var item in _holoShownItems) if (item.Root) highest = Mathf.Max(highest, Vector3.Dot(item.Root.position - _holoAt, cardUp) / size + (item.Near ? 0.12f : 0.05f));
             _holoHead = _holoHead <= 0f ? highest : Mathf.Lerp(_holoHead, highest, 1f - Mathf.Exp(-Time.deltaTime * 5f));
             float over = _holoHead + 0.07f - 0.98f * head;
-            float top = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 1.5f * head)).y, foot = cam.WorldToViewportPoint(_holoCentre + cardUp * size * (over + 0.5f * head)).y;
+            float top = cam.WorldToViewportPoint(_holoAt + cardUp * size * (over + 1.5f * head)).y, foot = cam.WorldToViewportPoint(_holoAt + cardUp * size * (over + 0.5f * head)).y;
             float drop = top > foot + 0.01f ? Mathf.Clamp((top - 0.97f) / (top - foot) * head, 0f, 0.6f) : 0f;
             // Drawn nearer and smaller, which looks the same but clears most rock beside the table.
             const float nearer = 0.65f; Vector3 seen = cam.transform.position;
-            _holoTexts.SetPositionAndRotation(seen + (_holoCentre + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer * _holoNear;
+            _holoTexts.SetPositionAndRotation(seen + (_holoAt + cardUp * size * (over - drop) - seen) * nearer, square); _holoTexts.localScale = Vector3.one * head * grow * nearer * _holoNear;
 
             lap = System.Diagnostics.Stopwatch.GetTimestamp(); PlaceHoloItems(_holoMap, square, up, size, grow, flicker); Lap(5, ref lap);
 
@@ -519,6 +544,7 @@ namespace SecondChance
         private static float OutOfHex(Vector3 p, float size) => Mathf.Max(Mathf.Abs(p.z) / 0.8660254f, Mathf.Abs(p.x) + Mathf.Abs(p.z) / 1.7320508f) / size;
         private void PlaceHoloRanges(Vector3 at, Quaternion lean, Quaternion square, Vector3 toEye, float perMetre, float size, float grow, float light)
         {
+            Quaternion flat = Quaternion.Inverse(lean); Vector3 up = lean * Vector3.up;
             float step = 25f; while (step * perMetre < size * 0.17f && step < 400f) step *= 2f;
             for (int i = 0; i < 2; i++)
             {
@@ -527,15 +553,15 @@ namespace SecondChance
                 // Only the part over the map.
                 for (int k = 0; k <= RangeSteps; k++)
                 {
-                    float a = k * Mathf.PI * 2f / RangeSteps; var way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)); _holoRangeAt[k * 2] = at + way * (far - half); _holoRangeAt[k * 2 + 1] = at + way * (far + half);
-                    _holoRangeTint[k * 2] = _holoRangeTint[k * 2 + 1] = new Color(1f, 1f, 1f, Mathf.InverseLerp(0.99f, 0.95f, OutOfHex(at + way * far - _holoCentre, size * grow)));
+                    float a = k * Mathf.PI * 2f / RangeSteps; var way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)); way = lean * way; _holoRangeAt[k * 2] = at + way * (far - half); _holoRangeAt[k * 2 + 1] = at + way * (far + half);
+                    _holoRangeTint[k * 2] = _holoRangeTint[k * 2 + 1] = new Color(1f, 1f, 1f, Mathf.InverseLerp(0.99f, 0.95f, OutOfHex(flat * (at + way * far - _holoAt), size * grow)));
                 }
                 _holoRangeMesh[i].SetVertices(_holoRangeAt); _holoRangeMesh[i].SetColors(_holoRangeTint); _holoRangeMesh[i].RecalculateBounds();
                 // Its distance stands on it, toward you if there is map there.
                 Vector3 spot = at + toEye * far; bool on = false;
-                foreach (float turn in new[] { 25f, -25f, 60f, -60f, 95f, -95f, 140f, -140f }) { spot = at + Quaternion.Euler(0f, turn, 0f) * toEye * far; if (on = OutOfHex(spot - _holoCentre, size * grow) < 0.9f) break; }
+                foreach (float turn in new[] { 25f, -25f, 60f, -60f, 95f, -95f, 140f, -140f }) { spot = at + Quaternion.AngleAxis(turn, up) * toEye * far; if (on = OutOfHex(flat * (spot - _holoAt), size * grow) < 0.9f) break; }
                 _holoRangeText[i].enabled = on;
-                _holoRangeText[i].transform.SetPositionAndRotation(spot + Vector3.up * size * 0.025f, square); _holoRangeText[i].transform.localScale = Vector3.one * size * 0.36f * grow;
+                _holoRangeText[i].transform.SetPositionAndRotation(spot + up * size * 0.025f, square); _holoRangeText[i].transform.localScale = Vector3.one * size * 0.36f * grow;
                 if (step != _holoRangeStep) _holoRangeText[i].text = (step * (i + 1)).ToString("F0") + "m";
             }
             if (light > 0.3f) _holoRangeStep = step; _holoRangeGlow.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.5f * light));

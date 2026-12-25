@@ -1,0 +1,47 @@
+# The leaning big map from where you play, level against leaning (v0.7.311).
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage nest
+wait 5
+aim 0 8
+holotilt 0
+whole 1
+wait 1
+holoitems nest-flat
+screen nest-flat
+whole 0
+holotilt -1
+whole 1
+wait 1
+holoitems nest
+screen nest
+whole 0
+trystage golemplains
+wait 4
+aim 0 5
+whole 1
+wait 1
+holoitems plains
+screen plains
+aim 10 18
+screen plains-18
+whole 0
+trystage rootjungle
+wait 5
+aim 90 8
+whole 1
+wait 1
+holoitems grove
+screen grove
+whole 0
+trystage frozenwall
+wait 4
+aim 180 8
+whole 1
+wait 1
+holoitems rally
+screen rally
+quit

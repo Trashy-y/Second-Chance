@@ -15,10 +15,11 @@ namespace SecondChance
         private static readonly Vector2[] HoloPlaces = MakeHoloPlaces();
         private static Vector2[] MakeHoloPlaces()
         {
-            var all = new List<Vector2>(); for (int y = 0; y <= 14; y++) for (int x = -8; x <= 8; x++) all.Add(new Vector2(x * 0.65f, y * 0.65f));
+            var all = new List<Vector2>(); for (int y = -8; y <= 14; y++) for (int x = -11; x <= 11; x++) all.Add(new Vector2(x * 0.65f, y * 0.65f));
             all.Sort((a, b) => HoloPlaceCost(a).CompareTo(HoloPlaceCost(b))); return all.ToArray();
         }
-        private static float HoloPlaceCost(Vector2 place) => Mathf.Abs(place.x) * 1.15f + place.y;
+        private const float HoloSpace = 1.12f; // a gap between tokens: at 0.95 they touched (v0.7.311)
+        private static float HoloPlaceCost(Vector2 place) => Mathf.Abs(place.x) * 1.05f + (place.y < 0f ? -1.5f * place.y : place.y); // below its place only when the others are taken
         private readonly List<HoloItem> _holoShownItems = new List<HoloItem>();
         private readonly Dictionary<int, HoloItem> _holoItems = new Dictionary<int, HoloItem>();
         private readonly HashSet<int> _holoItemsLive = new HashSet<int>(); private readonly List<int> _holoItemsGone = new List<int>();
@@ -111,8 +112,8 @@ namespace SecondChance
             foreach (var item in _holoItems.Values)
             {
                 if (!item.Target || !item.Root) continue;
-                Vector3 foot = map(item.Target.TransformPoint(item.Anchor)), flat = Vector3.ProjectOnPlane(foot - _holoCentre, up);
-                float far = flat.magnitude, edge = size * 1.2f * grow; item.Pinned = far > edge; if (item.Pinned) foot = _holoCentre + flat * (edge / far);
+                Vector3 foot = map(item.Target.TransformPoint(item.Anchor)), flat = Vector3.ProjectOnPlane(foot - _holoAt, up);
+                float far = flat.magnitude, edge = size * 1.2f * grow; item.Pinned = far > edge; if (item.Pinned) foot = _holoAt + flat * (edge / far);
                 item.OnTable = true; bool show = item.OnTable && light > 0.05f;
                 if (item.Root.gameObject.activeSelf != show) item.Root.gameObject.SetActive(show);
                 if (!show) continue;
@@ -120,8 +121,8 @@ namespace SecondChance
             }
             MarkNearItems();
             // Tokens that would cover each other fan out, the farther one moves.
-            Quaternion toCard = Quaternion.Inverse(look); Vector3 you = toCard * (_holoArrow.position - _holoCentre);
-            foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoCentre); item.At = at; item.Away = at.z; }
+            Quaternion toCard = Quaternion.Inverse(look); Vector3 you = toCard * (_holoArrow.position - _holoAt);
+            foreach (var item in _holoShownItems) { Vector3 at = toCard * (item.Foot + up * (stem + token * item.Big) - _holoAt); item.At = at; item.Away = at.z; }
             _holoShownItems.Sort((a, b) => a.Near != b.Near ? (a.Near ? -1 : 1) : a.Away.CompareTo(b.Away)); // those with a distance keep their place
             // Looked for ten times a second; between, each keeps its place.
             bool seek = Time.unscaledTime >= _holoNextSeek; if (seek) _holoNextSeek = Time.unscaledTime + 0.1f;
@@ -134,7 +135,7 @@ namespace SecondChance
                     float cost = HoloPlaceCost(place); if (cost - 0.6f >= least) break; if (place == item.Want) cost -= 0.6f; if (cost >= least) continue; // cheapest first
                     Vector2 at = own + place * token; float mine = token * item.Big;
                     float shy = mine + token * (item.Near ? 2.4f : 1.5f); bool free = ((Vector2)you - at).sqrMagnitude >= shy * shy && (!item.Near || Clear((Vector2)you - at, mine, token * 1.3f, token)); // never over your arrow
-                    for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * 0.95f; free = (other.At - at).sqrMagnitude >= room * room;
+                    for (int k = 0; k < i && free; k++) { var other = _holoShownItems[k]; float room = (mine + token * other.Big) * HoloSpace; free = (other.At - at).sqrMagnitude >= room * room;
                         // The written distance over a token needs its room too.
                         if (free && other.Near && item.Near) free = Mathf.Abs(at.x - other.At.x) > token * 5.2f || Mathf.Abs(at.y - other.At.y) > token * 2.2f; if (free && other.Near) free = Clear(at - other.At, token * other.Big, mine, token); if (free && item.Near) free = Clear(other.At - at, mine, token * other.Big, token); }
                     if (free) { least = cost; best = place; }
@@ -173,7 +174,9 @@ namespace SecondChance
                 Vector3 onCard = _holoCardCut.TransformPoint(new Vector3(v.x - 0.5f, v.y - 0.5f, 0f));
                 worst = Mathf.Max(worst, Vector2.Distance(cam.WorldToScreenPoint(onCard), cam.WorldToScreenPoint(_holoMap(world))));
             }
-            var text = new System.Text.StringBuilder(); foreach (var p in kinds) text.Append(p.Key).Append(" x").Append(p.Value).Append(", ");
+            // Pairs that cover each other, and how far a token was moved, in token widths.
+            int covered = 0; float moved = 0f, token = _holoWide * 0.031f; for (int i = 0; i < _holoShownItems.Count; i++) { var a = _holoShownItems[i]; moved = Mathf.Max(moved, a.Want.magnitude); for (int k = 0; k < i; k++) if ((a.At - _holoShownItems[k].At).magnitude < token * (a.Big + _holoShownItems[k].Big) * 0.93f) covered++; }
+            var text = new System.Text.StringBuilder("lean " + _holoLeanNow.ToString("F0") + ", " + covered + " pairs overlap, moved up to " + moved.ToString("F1") + " | "); foreach (var p in kinds) text.Append(p.Key).Append(" x").Append(p.Value).Append(", ");
             return "(" + _holoState + ", light " + _holoLight.ToString("F2") + ", last closed: " + _holoWhy + ") holo items: " + total + " on the stage, " + _holoItems.Count + " tracked, " + on + " on the table (" + pinned + " at its edge), " + icons + " with an icon, worst offset " + worst.ToString("F1") + "px | " + text;
         }
         private System.Func<Vector3, Vector3> _holoMap;
