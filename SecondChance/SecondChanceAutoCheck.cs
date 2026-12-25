@@ -668,6 +668,8 @@ namespace SecondChance
                     }
                     slid.Sort(); if (slid.Count > 0) AutoLog("swim " + step[1] + ": half under " + slid[slid.Count / 2].ToString("F1") + "px, 1 in 20 over " + slid[slid.Count * 19 / 20].ToString("F1") + ", worst " + slid[slid.Count - 1].ToString("F1") + " of " + slid.Count + " frames, lean " + leanLow.ToString("F0") + " to " + leanHigh.ToString("F0")); break;
                 }
+                case "boss": // start the teleporter's boss fight
+                { var gate = TeleporterInteraction.instance; if (gate) gate.OnInteractionBegin(LocalBody().GetComponent<Interactor>()); AutoLog("boss: " + (gate ? gate.activationState.ToString() : "no teleporter")); break; }
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));

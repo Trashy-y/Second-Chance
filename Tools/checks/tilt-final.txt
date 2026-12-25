@@ -1,0 +1,34 @@
+# Pins up close, the header while a boss's health shows, and the lag of the leaning map (v0.7.314).
+timeout 5
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 4
+tograss
+aim 0 8
+whole 1
+holoitems ahead
+screen ahead
+hold w 0.7
+wait 0.9
+holoitems near
+screen near
+hold a 0.6
+wait 0.8
+holoitems near-left
+screen near-left
+whole 0
+pairs plains 6 big
+boss
+wait 9
+aim 0 8
+whole 1
+holoitems boss
+screen boss
+whole 0
+trystage rootjungle
+wait 5
+pairs grove 6 big
+quit
