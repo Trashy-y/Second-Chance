@@ -651,7 +651,7 @@ namespace SecondChance
                     _holoForever = false; yield return HoldKeys(step[1], 0.08f, 0f); yield return null;
                     AutoLog("pressed " + step[1] + ": map " + _holoState + ", focused " + Application.isFocused); break;
                 case "holowhere":
-                    AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
+                    AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + (HidesSurvivor(_holoCentre, ViewCamera().transform.position, LocalBody().footPosition, _holoWide) ? ", HIDES THE SURVIVOR" : ", survivor in sight") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
                     break;
                 case "swim": // swim <name> <seconds>: how far the pins slide over the ground of the big map meanwhile, in pixels
                 {
@@ -687,6 +687,7 @@ namespace SecondChance
                     _holoFitWeight = hillWas; var hillIv = System.Globalization.CultureInfo.InvariantCulture; Submit("sc_test_position " + stand.x.ToString("F1", hillIv) + " " + (stand.y + 0.5f).ToString("F1", hillIv) + " " + stand.z.ToString("F1", hillIv));
                     yield return new WaitForSecondsRealtime(1.2f); AimCamera(Quaternion.Euler(5f, hillYaw, 0f) * Vector3.forward); yield return new WaitForSecondsRealtime(0.6f); AutoLog("touphill: map " + rise.ToString("F1") + "m above the feet, yaw " + hillYaw); break;
                 }
+                case "holoside": _holoSide = F(1) > 0f; break; // 0: around the feet, as before v0.7.318
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
@@ -697,6 +698,9 @@ namespace SecondChance
                     yield return new WaitForSecondsRealtime(1f); AimCamera(Quaternion.Euler(10f, _fitYaw, 0f) * Vector3.forward); yield return new WaitForSecondsRealtime(0.6f);
                     AutoLog("camera " + ViewCamera().transform.position.ToString("F1") + " forward " + ViewCamera().transform.forward.ToString("F2")); AutoLog("tofit " + _fitAt.ToString("F1") + " yaw " + _fitYaw + ", hidden before " + _fitCover + " of 8, stands at " + LocalBody().footPosition.ToString("F1")); break;
                 }
+                case "tohides": // tohides <0-1>: one of the places where the map hid the survivor before v0.7.318
+                    if (_fitHides.Count == 0) { AutoLog("tohides: none"); break; }
+                    var hideAt = _fitHides[(int)(F(1) * (_fitHides.Count - 1))]; _fitAt = hideAt.At; _fitYaw = hideAt.Yaw; goto case "tofit";
                 case "minimap": // minimap 0|1: all of it, before the next stage loads
                     _minimapEnabled.Value = step[1] == "1"; ApplyMinimapRuntimeState(step[1] == "1"); break;
                 case "arrive":
@@ -758,9 +762,9 @@ namespace SecondChance
                         for (int k = 0; k < 8; k++) if (Hit(p + Vector3.up * 2f, p + Vector3.up * 2f + Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * 4f, out _)) { spots.Add(p); break; }
                     }
                     var fitBy = new Dictionary<string, int>(); string fitWhere = ""; var fitCam = ViewCamera(); float fitLow = fitCam.fieldOfView * 0.5f + 8f; float fitTan = Mathf.Tan(fitCam.fieldOfView * 0.5f * Mathf.Deg2Rad) * fitCam.aspect;
-                    foreach (float weight in new[] { 0f, 40f })
+                    foreach (float weight in new[] { 0f, 39f, 40f }) // 39: as before v0.7.318, around the feet
                     {
-                        int above = 0, over10 = 0, part = 0, inRock = 0, cut = 0; if (weight == 0f) _fitCover = 0; string again = ""; int all = 0, off = 0, far = 0, hidden = 0, small = 0; float worst = 0f, sizes = 0f; string worstAt = ""; _holoFitWeight = weight; var fitClock = System.Diagnostics.Stopwatch.StartNew(); double slowest = 0;
+                        int above = 0, over10 = 0, part = 0, inRock = 0, cut = 0; if (weight == 0f) _fitCover = 0; string again = ""; int all = 0, off = 0, far = 0, hidden = 0, small = 0; float worst = 0f, sizes = 0f; string worstAt = ""; _holoFitWeight = weight; _holoSide = weight != 39f; int hides = 0, beside = 0; if (weight == 39f) _fitHides.Clear(); var fitClock = System.Diagnostics.Stopwatch.StartNew(); double slowest = 0;
                         foreach (var p in spots) for (int k = 0; k < 8; k++)
                         {
                             // The game's camera: 9 m back and nearly 5 m up, nearer where a wall is in the way.
@@ -768,12 +772,13 @@ namespace SecondChance
                             double began = fitClock.Elapsed.TotalMilliseconds; FindTableSpot(p, eye, way, fitTan, fitLow, _holoSize.Value, out float wide, out var land, out float top); double spent = fitClock.Elapsed.TotalMilliseconds - began; slowest = Math.Max(slowest, spent);
                             if (spent > 10) { over10++; began = fitClock.Elapsed.TotalMilliseconds; FindTableSpot(p, eye, way, fitTan, fitLow, _holoSize.Value, out _, out _, out _); again += " " + spent.ToString("F0") + "ms, again " + (fitClock.Elapsed.TotalMilliseconds - began).ToString("F1") + "ms;"; }
                             _holoScreenTop = fitCam.fieldOfView * 0.5f - 10f; if (AboveScreen(new Vector3(land.x, top, land.z), eye, way, wide) > 0.05f) above++; float past = OffScreen(new Vector3(land.x, p.y, land.z), eye, way, fitTan, wide) + 0f; all++; sizes += wide; if (BelowScreen(new Vector3(land.x, p.y, land.z), eye, way, fitLow, wide) > 0.1f) cut++; if (past > 0.04f) off++; if (past > 0.3f) far++; if (wide < 4f) small++; int cover = TableHidden(eye, new Vector3(land.x, top + 0.4f, land.z), wide); if (cover > 0) part++; if (cover >= 4) { hidden++; if (weight > 0f) { Hit(eye, new Vector3(land.x, top + 0.4f, land.z), out var by); string who = by.collider ? "[" + by.collider.name + "] in [" + (by.collider.transform.parent ? by.collider.transform.parent.name : "none") + "] " + by.collider.GetType().Name + " " + by.collider.bounds.size.ToString("F0") + (by.collider.GetComponent<Renderer>() is Renderer seen && seen.enabled ? "" : " (unseen)") : ""; if (who == "") for (int c = 0; c < 6; c++) if (Hit(eye, new Vector3(land.x, top + 0.4f, land.z) + Quaternion.Euler(0f, 90f - c * 60f, 0f) * Vector3.forward * wide * 0.85f, out var edge)) { who = "corners: " + edge.collider.name + (edge.collider.GetComponent<Renderer>() is Renderer shown && shown.enabled ? "" : " (unseen)"); break; } fitBy.TryGetValue(who, out int had); fitBy[who] = had + 1; fitWhere = p.ToString("F1") + " yaw " + k * 45 + " eye " + eye.ToString("F1") + " land " + land.ToString("F1") + " half " + wide.ToString("F1"); } if (weight == 0f && cover > _fitCover) { _fitCover = cover; _fitAt = p; _fitYaw = k * 45; } }
+                            if (HidesSurvivor(new Vector3(land.x, top, land.z), eye, p, wide)) { hides++; if (weight == 39f) _fitHides.Add((p, k * 45)); } if (new Vector2(land.x - p.x, land.z - p.z).magnitude < wide + 1.6f) beside++;
                             if (past > worst) { worst = past; worstAt = p.ToString("F1") + " yaw " + k * 45; }
                         }
-                        AutoLog("holofit " + step[1] + " cut off above " + above + (weight > 0f ? " new" : " old") + ": " + all + " views (" + inRock + " in rock left out), past the screen edge " + off + ", by much " + far + ", worst " + worst.ToString("F2") + " at " + worstAt + ", half or more hidden " + hidden + ", some hidden " + part + ", near edge cut " + cut + ", small " + small + ", mean half width " + (sizes / Math.Max(1, all)).ToString("F1") + "m, slowest " + slowest.ToString("F2") + "ms, over 10ms " + over10 + again + " all " + fitClock.ElapsedMilliseconds + "ms");
+                        AutoLog("holofit " + step[1] + (weight == 0f ? " old" : _holoSide ? " new" : " before") + ", hides the survivor " + hides + ", no room ahead " + beside + ", cut off above " + above + ": " + all + " views (" + inRock + " in rock left out), past the screen edge " + off + ", by much " + far + ", worst " + worst.ToString("F2") + " at " + worstAt + ", half or more hidden " + hidden + ", some hidden " + part + ", near edge cut " + cut + ", small " + small + ", mean half width " + (sizes / Math.Max(1, all)).ToString("F1") + "m, slowest " + slowest.ToString("F2") + "ms, over 10ms " + over10 + again + " all " + fitClock.ElapsedMilliseconds + "ms");
                         yield return null;
                     }
-                    _holoFitWeight = 40f; foreach (var pair in fitBy) AutoLog("   hidden by " + pair.Key + " x" + pair.Value); AutoLog("   last: " + fitWhere); break;
+                    _holoFitWeight = 40f; _holoSide = true; foreach (var pair in fitBy) AutoLog("   hidden by " + pair.Key + " x" + pair.Value); AutoLog("   last: " + fitWhere); break;
                 }
                 case "grassback": // the same view with the grass still there
                     ShowGrass(); yield return new WaitForSecondsRealtime(0.3f); break;
@@ -1187,7 +1192,7 @@ namespace SecondChance
             if (body && body.healthComponent && !body.healthComponent.godMode) body.healthComponent.godMode = true;
         }
 
-        private Vector3 _fitAt; private int _fitYaw, _fitCover;
+        private readonly List<(Vector3 At, int Yaw)> _fitHides = new List<(Vector3, int)>(); private Vector3 _fitAt; private int _fitYaw, _fitCover;
         private static CharacterBody LocalBody() => LocalUserManager.GetFirstLocalUser()?.cachedBody;
 
         private static void Submit(string command)

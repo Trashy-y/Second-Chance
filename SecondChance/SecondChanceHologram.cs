@@ -49,6 +49,7 @@ namespace SecondChance
         private Quaternion LeanHologram(CharacterBody body, Vector3 eye, float size, float grow)
         {
             Vector3 to = body.footPosition - _holoCentre; to.y = 0f;
+            if (to.magnitude < size + 1.6f) { to = eye - _holoCentre; to.y = 0f; } // beside it or on it, it faces the camera
             if (to.magnitude > size * 0.6f) _holoFace = Vector3.Slerp(_holoFace, to.normalized, 1f - Mathf.Exp(-Time.deltaTime * 4f)).normalized;
             float want = Mathf.Min(LeanFor(eye, _holoCentre), _holoLeanRoom);
             _holoLeanNow = _holoLeanNow < 0f ? want : Mathf.Lerp(_holoLeanNow, want, 1f - Mathf.Exp(-Time.deltaTime * 5f));
@@ -159,14 +160,31 @@ namespace SecondChance
                         cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top) + (_holoFitWeight > 0f ? 20f : 0f) * AboveScreen(new Vector3(under.x, top, under.z), eye, straight, size); if (cost >= best) continue;
                         best = cost; ahead = way; wide = size; land = under; height = top;
                     }
-            // Up against a wall there is no room ahead: it opens around the survivor's
-            // feet, or a little nearer to the camera, where the view is always clear.
+            // Up against a wall or a hill there is no room ahead: it opens beside the
+            // survivor, where it does not hide them (v0.7.318).
+            if (_holoSide && _holoFitWeight > 0f && best > 5f)
+            {
+                Vector3 right = Vector3.Cross(Vector3.up, straight);
+                foreach (float share in new[] { 0.62f, 0.48f, 0.4f, 0.33f, 0.27f })
+                    foreach (float side in new[] { -1f, 1f })
+                        foreach (float back in new[] { 0f, 1.2f, 2.4f })
+                        {
+                            float size = full * share, cost = 3.5f + (1f - share) * 7f + (side > 0f ? 0.8f : 0f); if (cost >= best) continue;
+                            Vector3 to = right * side * (size + 0.7f) - straight * back, at = foot + to;
+                            cost += _holoFitWeight * OffScreen(at, eye, straight, tan, size) + 8f * BelowScreen(at, eye, straight, low, size); if (cost >= best) continue;
+                            cost += TableSpot(foot, eye, to.normalized, size, to.magnitude, out var under, out float top); Vector3 middle = new Vector3(under.x, top, under.z);
+                            cost += 20f * AboveScreen(middle, eye, straight, size) + (HidesSurvivor(middle, eye, foot, size) ? 6f : 0f); if (cost >= best) continue;
+                            best = cost; ahead = straight; wide = size; land = under; height = top;
+                        }
+            }
+            // The last resort: around the survivor's feet, or a little nearer to
+            // the camera, where the view is always clear.
             if (_holoFitWeight > 0f && best > 5f)
                 foreach (float share in new[] { 0.8f, 0.62f, 0.48f, 0.36f })
                     foreach (float back in new[] { 0f, 0.5f })
                     {
                         float size = full * share, cost = 3.5f + (1f - share) * 7f + _holoFitWeight * OffScreen(foot - straight * size * back, eye, straight, tan, size) + 8f * BelowScreen(foot - straight * size * back, eye, straight, low, size); if (cost >= best) continue;
-                        cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top) + 20f * AboveScreen(new Vector3(under.x, top, under.z), eye, straight, size); if (cost >= best) continue;
+                        cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top) + 20f * AboveScreen(new Vector3(under.x, top, under.z), eye, straight, size) + (_holoSide ? 6f : 0f); if (cost >= best) continue;
                         best = cost; ahead = straight; wide = size; land = under; height = top;
                     }
             return ahead;
@@ -185,6 +203,20 @@ namespace SecondChance
         {
             float lean = LeanFor(eye, centre) * Mathf.Deg2Rad, far = Mathf.Max(1f, Vector3.Dot(centre - eye, straight) + size * 0.87f * Mathf.Cos(lean));
             return Mathf.Max(0f, Mathf.Atan2(centre.y + size * (1.74f * Mathf.Sin(lean) + 0.15f) - eye.y, far) * Mathf.Rad2Deg - _holoScreenTop) / 30f;
+        }
+        private static bool _holoSide = true; // off in the auto-check, to compare
+        // Does the leaning map, opened there, stand between the camera and the survivor?
+        private static bool HidesSurvivor(Vector3 centre, Vector3 eye, Vector3 foot, float size)
+        {
+            Vector3 face = eye - centre; face.y = 0f; face.Normalize(); float lean = LeanFor(eye, centre);
+            var turn = Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, face)); var flat = Quaternion.Inverse(turn);
+            Vector3 at = centre + Vector3.up * size * 0.87f * Mathf.Sin(lean * Mathf.Deg2Rad), up = turn * Vector3.up, side = Vector3.Cross(Vector3.up, foot - eye).normalized * 0.35f;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 to = foot + (i < 3 ? Vector3.up * (0.2f + 0.8f * i) : Vector3.up + (i == 3 ? side : -side)) - eye; float along = Vector3.Dot(to, up); if (Mathf.Abs(along) < 1e-4f) continue;
+                float t = Vector3.Dot(at - eye, up) / along; if (t > 0f && t < 1f && OutOfHex(flat * (eye + to * t - at), size) < 1.06f) return true;
+            }
+            return false;
         }
         // How many of its middle and six corners a wall hides, the middle counting twice.
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)
