@@ -1,0 +1,89 @@
+# Harder: many walls, turning while running, and how the fade looks (v0.7.322).
+timeout 6
+window 1920 1080
+mute
+start
+god
+trystage golemplains
+wait 3
+tograss
+aim 0 8
+whole 1
+hold w 3
+wait 1
+screen fade-1
+wait 0.1
+screen fade-2
+wait 0.1
+screen fade-3
+wait 0.3
+screen fade-4
+wait 1
+hold w 5
+turn 200 5
+covered plains-run-turning 6
+screen plains-run
+whole 0
+trystage nest
+wait 3
+holofit nest
+tohides 0.1
+whole 1
+turn 90 0.6
+covered nest-0.1-turn90 2
+screen nest-0.1
+whole 0
+tohides 0.35
+whole 1
+turn -90 0.6
+covered nest-0.35-turn-90 2
+whole 0
+tohides 0.6
+whole 1
+turn 90 0.6
+covered nest-0.6-turn90 2
+whole 0
+tohides 0.85
+whole 1
+turn 170 0.6
+covered nest-0.85-turn170 2
+screen nest-0.85
+whole 0
+tohides 0.5
+whole 1
+hold s 1.5
+covered nest-back 2.5
+screen nest-back
+whole 0
+trystage goolake
+wait 3
+holofit goolake
+tohides 0.1
+whole 1
+turn 90 0.6
+covered goolake-0.1-turn90 2
+screen goolake-0.1
+whole 0
+tohides 0.35
+whole 1
+turn -90 0.6
+covered goolake-0.35-turn-90 2
+whole 0
+tohides 0.6
+whole 1
+turn 90 0.6
+covered goolake-0.6-turn90 2
+whole 0
+tohides 0.85
+whole 1
+turn 170 0.6
+covered goolake-0.85-turn170 2
+screen goolake-0.85
+whole 0
+tohides 0.5
+whole 1
+hold s 1.5
+covered goolake-back 2.5
+screen goolake-back
+whole 0
+quit

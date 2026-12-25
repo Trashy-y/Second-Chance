@@ -698,7 +698,7 @@ namespace SecondChance
                         yield return new WaitForEndOfFrame(); if (_holoState != HoloState.Open || !_holoTable) continue; float dt = Time.unscaledDeltaTime; all_ += dt; worstFrame = Mathf.Max(worstFrame, dt); if (dt > 0.0169f) slowFrames++;
                         if (HoloCovers(LocalBody(), ViewCamera())) { over += dt; if (_holoClear > 0.5f) { solid += dt; run += dt; longest = Mathf.Max(longest, run); } else run = 0f; } else run = 0f;
                     }
-                    AutoLog("covered " + step[1] + ": before the survivor " + over.ToString("F2") + "s of " + all_.ToString("F1") + ", solid " + solid.ToString("F2") + "s, longest " + longest.ToString("F2") + "s, " + (_holoGlides - glides) + " glides, now " + (HoloCovers(LocalBody(), ViewCamera()) ? "COVERED" : "clear") + ", half " + _holoWide.ToString("F1") + ", worst frame " + (worstFrame * 1000f).ToString("F0") + "ms, " + slowFrames + " under 60 fps"); break;
+                    AutoLog("covered " + step[1] + ": before the survivor " + over.ToString("F2") + "s of " + all_.ToString("F1") + ", solid " + solid.ToString("F2") + "s, longest " + longest.ToString("F2") + "s, " + (_holoGlides - glides) + " glides (search " + _holoGlideMs.ToString("F1") + "ms), now " + (HoloCovers(LocalBody(), ViewCamera()) ? "COVERED" : "clear") + ", half " + _holoWide.ToString("F1") + ", worst frame " + (worstFrame * 1000f).ToString("F0") + "ms, " + slowFrames + " under 60 fps"); break;
                 }
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":

@@ -11,7 +11,7 @@ namespace SecondChance
         private static bool _holoMakesWay = true; // off in the auto-check, to compare
         private const float HoloSeeThrough = 0.2f, HoloGlideTime = 0.45f, HoloPatience = 0.25f, HoloRest = 0.35f;
         private float _holoClear = 1f, _holoCovered, _holoGlide = -1f, _holoGlideRest, _holoBuilt = 1f, _holoFromWide, _holoToWide;
-        private Vector3 _holoFromCentre, _holoToCentre, _holoFromHover, _holoToHover; private Quaternion _holoLastLook = Quaternion.identity; private int _holoGlides;
+        private Vector3 _holoFromCentre, _holoToCentre, _holoFromHover, _holoToHover; private Quaternion _holoLastLook = Quaternion.identity; private int _holoGlides; private double _holoGlideMs; // the dearest search, for the auto-check
 
         private void ResetMakeWay() { _holoClear = 1f; _holoCovered = _holoGlideRest = 0f; _holoGlide = -1f; _holoGlides = 0; }
         // As it stands now, and with the hills and pins on it.
@@ -50,7 +50,7 @@ namespace SecondChance
             Vector3 land = _holoLand, at = _holoAt, face = _holoFace; _holoFromCentre = _holoCentre; _holoFromHover = _holoHover; _holoFromWide = _holoWide;
             AimHologram(body, cam, ahead); _holoToCentre = _holoCentre; _holoToHover = _holoHover; _holoToWide = _holoWide;
             Vector3 lead = RunLead(body, ahead); bool clear = !HidesSurvivor(_holoToCentre, cam.transform.position + lead, body.footPosition + lead, _holoToWide);
-            _holoCentre = _holoFromCentre; _holoHover = _holoFromHover; _holoWide = _holoFromWide; _holoAt = at; _holoFace = face; OpenStep("glide", ref lap);
+            _holoCentre = _holoFromCentre; _holoHover = _holoFromHover; _holoWide = _holoFromWide; _holoAt = at; _holoFace = face; _holoGlideMs = System.Math.Max(_holoGlideMs, (System.Diagnostics.Stopwatch.GetTimestamp() - lap) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); OpenStep("glide", ref lap);
             if (!clear) { _holoLand = land; _holoGlideRest = 0.5f; return; } // nowhere better: it stays see-through
             ShowGrass(); _holoGlide = 0f; _holoGlides++;
         }
