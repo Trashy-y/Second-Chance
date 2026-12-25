@@ -670,6 +670,23 @@ namespace SecondChance
                 }
                 case "boss": // start the teleporter's boss fight
                 { var gate = TeleporterInteraction.instance; if (gate) gate.OnInteractionBegin(LocalBody().GetComponent<Interactor>()); AutoLog("boss: " + (gate ? gate.activationState.ToString() : "no teleporter")); break; }
+                case "touphill": // stand where the map lands highest above the survivor, large and in plain sight
+                {
+                    var hillNodes = SceneInfo.instance.groundNodes; var hillRandom = new System.Random(5); var hillCam = ViewCamera(); float hillTan = Mathf.Tan(hillCam.fieldOfView * 0.5f * Mathf.Deg2Rad) * hillCam.aspect, rise = 0f; Vector3 stand = LocalBody().footPosition; int hillYaw = 0;
+                    for (int t = 0; t < 250; t++)
+                    {
+                        if (!hillNodes.GetNodePosition(new RoR2.Navigation.NodeGraph.NodeIndex(hillRandom.Next(hillNodes.GetNodeCount())), out var p)) continue;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            Vector3 way = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward, pivot = p + Vector3.up * 1.8f, eye = pivot - way * 9f + Vector3.up * 2.9f;
+                            if (Physics.Linecast(pivot, eye, LayerIndex.world.mask, QueryTriggerInteraction.Ignore)) continue;
+                            FindTableSpot(p, eye, way, hillTan, hillCam.fieldOfView * 0.5f + 3f, _holoSize.Value, out float wide, out var land, out float top);
+                            if (wide > 5f && top - p.y > rise && TableHidden(eye, new Vector3(land.x, top, land.z), wide) == 0) { rise = top - p.y; stand = p; hillYaw = k * 45; }
+                        }
+                    }
+                    var hillIv = System.Globalization.CultureInfo.InvariantCulture; Submit("sc_test_position " + stand.x.ToString("F1", hillIv) + " " + (stand.y + 0.5f).ToString("F1", hillIv) + " " + stand.z.ToString("F1", hillIv));
+                    yield return new WaitForSecondsRealtime(1.2f); AimCamera(Quaternion.Euler(5f, hillYaw, 0f) * Vector3.forward); yield return new WaitForSecondsRealtime(0.6f); AutoLog("touphill: map " + rise.ToString("F1") + "m above the feet, yaw " + hillYaw); break;
+                }
                 case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
