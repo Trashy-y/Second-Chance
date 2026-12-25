@@ -100,6 +100,7 @@ namespace SecondChance
             if (ahead.sqrMagnitude < 1e-4f) ahead = body.transform.forward;
             ahead.y = 0f; ahead.Normalize();
             float tan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
+            _holoScreenTop = cam.fieldOfView * 0.5f - 2f - Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, -10f, 12f);
             FindTableSpot(body.footPosition + lead, cam.transform.position + lead, ahead, tan, cam.fieldOfView * 0.5f - 2f + Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg, 0f, 35f), _holoSize.Value, out _holoWide, out _holoLand, out float height);
             _holoCentre = new Vector3(_holoLand.x, height, _holoLand.z);
             float room = Physics.Raycast(_holoCentre + Vector3.up * 0.5f, Vector3.up, out var roof, _holoWide * 1.7f + 1f, LayerIndex.world.mask, QueryTriggerInteraction.Ignore) ? roof.distance - 0.4f : _holoWide * 1.7f, high = Mathf.Max(_holoWide * 1.1f, _holoWide * 1.74f * Mathf.Sin(LeanFor(cam.transform.position + lead, _holoCentre) * Mathf.Deg2Rad) + 1.2f);
@@ -155,7 +156,7 @@ namespace SecondChance
                         float size = full * share; Vector3 way = Quaternion.Euler(0f, turn, 0f) * straight;
                         float cost = (1f - share) * 7f + Mathf.Abs(turn + 17f) * 0.03f + Mathf.Max(0f, Mathf.Abs(turn) - 17f) * 0.09f + (gap - 1.8f) * 0.25f;
                         cost += _holoFitWeight * OffScreen(foot + way * (size + gap), eye, straight, tan, size) + (_holoFitWeight > 0f ? 8f : 0f) * BelowScreen(foot + way * (size + gap), eye, straight, low, size); if (cost >= best) continue;
-                        cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top); if (cost >= best) continue;
+                        cost += TableSpot(foot, eye, way, size, size + gap, out var under, out float top) + (_holoFitWeight > 0f ? 20f : 0f) * AboveScreen(new Vector3(under.x, top, under.z), eye, straight, size); if (cost >= best) continue;
                         best = cost; ahead = way; wide = size; land = under; height = top;
                     }
             // Up against a wall there is no room ahead: it opens around the survivor's
@@ -165,7 +166,7 @@ namespace SecondChance
                     foreach (float back in new[] { 0f, 0.5f })
                     {
                         float size = full * share, cost = 3.5f + (1f - share) * 7f + _holoFitWeight * OffScreen(foot - straight * size * back, eye, straight, tan, size) + 8f * BelowScreen(foot - straight * size * back, eye, straight, low, size); if (cost >= best) continue;
-                        cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top); if (cost >= best) continue;
+                        cost += TableSpot(foot, eye, -straight, size, size * back, out var under, out float top) + 20f * AboveScreen(new Vector3(under.x, top, under.z), eye, straight, size); if (cost >= best) continue;
                         best = cost; ahead = straight; wide = size; land = under; height = top;
                     }
             return ahead;
@@ -176,6 +177,14 @@ namespace SecondChance
         {
             float near = Mathf.Max(0.1f, Vector3.Dot(centre - eye, straight) - size * 0.87f);
             return Mathf.Max(0f, Mathf.Atan2(eye.y - centre.y - 0.55f, near) * Mathf.Rad2Deg - low) / 30f;
+        }
+        // How far its far edge, raised by the lean, lies above the screen, 1 for
+        // 30 degrees: uphill the top of the map was cut off (v0.7.317).
+        private static float _holoScreenTop = 22f;
+        private static float AboveScreen(Vector3 centre, Vector3 eye, Vector3 straight, float size)
+        {
+            float lean = LeanFor(eye, centre) * Mathf.Deg2Rad, far = Mathf.Max(1f, Vector3.Dot(centre - eye, straight) + size * 0.87f * Mathf.Cos(lean));
+            return Mathf.Max(0f, Mathf.Atan2(centre.y + size * (1.74f * Mathf.Sin(lean) + 0.15f) - eye.y, far) * Mathf.Rad2Deg - _holoScreenTop) / 30f;
         }
         // How many of its middle and six corners a wall hides, the middle counting twice.
         private static int TableHidden(Vector3 eye, Vector3 centre, float size)

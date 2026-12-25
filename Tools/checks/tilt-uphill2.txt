@@ -1,4 +1,4 @@
-# The big map uphill: how far does it lean (v0.7.316)?
+# The big map uphill: is all of it on the screen (v0.7.317)?
 timeout 4
 window 1920 1080
 mute
@@ -6,8 +6,12 @@ start
 god
 trystage golemplains
 wait 3
+holofit golemplains
+aim 0 5
+whole 1
+screen golemplains-start
+whole 0
 touphill
-holotilt -1
 whole 1
 holowhere golemplains
 holoitems golemplains
@@ -15,8 +19,12 @@ screen golemplains
 whole 0
 trystage nest
 wait 3
+holofit nest
+aim 0 5
+whole 1
+screen nest-start
+whole 0
 touphill
-holotilt -1
 whole 1
 holowhere nest
 holoitems nest
@@ -24,8 +32,12 @@ screen nest
 whole 0
 trystage skymeadow
 wait 3
+holofit skymeadow
+aim 0 5
+whole 1
+screen skymeadow-start
+whole 0
 touphill
-holotilt -1
 whole 1
 holowhere skymeadow
 holoitems skymeadow
