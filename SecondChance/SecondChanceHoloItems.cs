@@ -70,7 +70,7 @@ namespace SecondChance
             var root = new GameObject("Item " + thing.name).transform; root.SetParent(_wholePanel.transform, false); item.Root = root;
             SpriteRenderer Layer(string name, Sprite sprite, int order, float width)
             {
-                var go = new GameObject(name); go.transform.SetParent(root, false); var r = go.AddComponent<SpriteRenderer>(); r.sprite = sprite; r.sortingOrder = order;
+                var go = new GameObject(name); go.transform.SetParent(root, false); var r = go.AddComponent<SpriteRenderer>(); r.sprite = sprite; r.sortingOrder = order + HoloOver;
                 if (sprite) { var b = sprite.bounds.size; go.transform.localScale = Vector3.one * width / Mathf.Max(0.0001f, Mathf.Max(b.x, b.y)); }
                 return r;
             }

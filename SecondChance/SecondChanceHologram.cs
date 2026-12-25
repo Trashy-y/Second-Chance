@@ -39,6 +39,12 @@ namespace SecondChance
             Vector3 to = eye - centre; float high = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
             return _holoLeanMost * Mathf.SmoothStep(1f, 0f, (high - 18f) / 34f);
         }
+        // The header stands where the game shows a boss's health.
+        private static bool BossBarShown()
+        {
+            foreach (var group in InstanceTracker.GetInstancesList<BossGroup>()) if (group.shouldDisplayHealthBarOnHud && group.combatSquad && group.combatSquad.memberCount > 0) return true;
+            return false;
+        }
         private Quaternion LeanHologram(CharacterBody body, Vector3 eye, float size, float grow)
         {
             Vector3 to = body.footPosition - _holoCentre; to.y = 0f;
@@ -48,6 +54,7 @@ namespace SecondChance
             float lean = _holoLeanNow * grow; _holoAt = _holoCentre + Vector3.up * (size * 0.87f * grow * Mathf.Sin(lean * Mathf.Deg2Rad));
             return Quaternion.AngleAxis(lean, Vector3.Cross(Vector3.up, _holoFace));
         }
+        private const int HoloOver = 2; // all but the beam is drawn after the haze of the stage, which lay grey over the glass (v0.7.312)
         private Transform _holoDevice, _holoTable, _holoCardCut, _holoCardGhost, _holoArrow, _holoBeam, _holoTexts;
         private Light _holoLamp;
         private readonly List<LineRenderer> _holoBolts = new List<LineRenderer>();
@@ -373,7 +380,7 @@ namespace SecondChance
             _holoCutMaterial.SetVector("_Color", new Vector4(0.80f, 0.80f, 0.82f, Mathf.Clamp01(1.08f * flicker)));
             _holoGhostMaterial.SetVector("_Color", new Vector4(0.3f, 0.5f, 0.6f, 0.20f * flicker));
             // Walking over the map, its header and beam fold away: they filled the screen (v0.7.302).
-            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.15f : 1.3f) ? 0f : 1f, Time.deltaTime * 5f);
+            float off = Vector3.Distance(cam.transform.position, _holoCentre) / size; _holoNear = Mathf.MoveTowards(_holoNear, off < (_holoNear > 0.5f ? 1.15f : 1.3f) || BossBarShown() ? 0f : 1f, Time.deltaTime * 5f);
             SetGlow(_holoConeGlow, 0.34f * flicker * Mathf.Lerp(0.25f, 1f, _holoNear)); SetGlow(_holoGlow, 0.34f * flicker);
             _holoTopMaterial.SetVector("_Color", new Vector4(1f, 1f, 1f, 0.985f * Mathf.Clamp01(flicker)));
             _holoSolid.SetVector("_Color", new Vector4(1f, 1f, 1f, Mathf.Clamp01(flicker)));
@@ -472,7 +479,7 @@ namespace SecondChance
                 _holoOwned.Add(mesh);
                 var go = new GameObject(name); go.transform.SetParent(_wholePanel.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh; var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = material; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.sortingOrder = order;
+                r.sharedMaterial = material; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.sortingOrder = order < -1 ? order : order + HoloOver;
                 return go.transform;
             }
             // A dark glass top behind the map, so the world does not shine through it.
@@ -570,7 +577,7 @@ namespace SecondChance
         {
             var go = new GameObject("Text"); go.transform.SetParent(parent, false);
             var t = go.AddComponent<TextMeshPro>(); var font = RoR2.UI.HGTextMeshProUGUI.defaultLanguageFont; if (font) t.font = font;
-            t.text = text; t.fontSize = points; t.alignment = TextAlignmentOptions.Center; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = order; t.rectTransform.sizeDelta = new Vector2(8f, 3f);
+            t.text = text; t.fontSize = points; t.alignment = TextAlignmentOptions.Center; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = order + HoloOver; t.rectTransform.sizeDelta = new Vector2(8f, 3f);
             if (_holoTextGlow) t.fontSharedMaterial = _holoTextGlow; return t;
         }
 
@@ -590,6 +597,8 @@ namespace SecondChance
             // All of it stands over the table, clear of the minimap: the name,
             // the height scale with the survivor in the middle, the icon key.
             var scale = new HoloMesh(); const int steps = 48; float x = size * 0.6f, h = size * 0.034f, y = size * 1.16f, key = size * 0.98f;
+            // Dark glass behind it: the projector and bright sky showed through the letters.
+            var pane = new Color(0.01f, 0.03f, 0.05f, 0.62f); scale.Quad(new Vector3(-size * 1.08f, size * 0.90f, 0.01f), new Vector3(size * 1.08f, size * 0.90f, 0.01f), new Vector3(size * 1.08f, size * 1.54f, 0.01f), new Vector3(-size * 1.08f, size * 1.54f, 0.01f), pane, pane, true);
             var edge = new Color(0.02f, 0.04f, 0.07f, 1f); scale.Quad(new Vector3(-x - h * 0.4f, y - h * 1.4f), new Vector3(x + h * 0.4f, y - h * 1.4f), new Vector3(x + h * 0.4f, y + h * 1.4f), new Vector3(-x - h * 0.4f, y + h * 1.4f), edge, edge, true);
             for (int i = 0; i < steps; i++)
             {
@@ -605,7 +614,7 @@ namespace SecondChance
                 var t = Label(word, new Vector3(left + size * 0.08f, key), size * 0.74f, TextAlignmentOptions.Left); _holoKey.Add((t, word, tint)); left += wide * size;
             }
             var bar = new GameObject("Scale"); bar.transform.SetParent(_holoTexts, false); var mesh = scale.Build("SecondChanceHoloScale"); _holoOwned.Add(mesh);
-            bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 3;
+            bar.AddComponent<MeshFilter>().sharedMesh = mesh; var r = bar.AddComponent<MeshRenderer>(); r.sharedMaterial = _holoSolid; r.shadowCastingMode = ShadowCastingMode.Off; r.sortingOrder = 11 + HoloOver;
             var def = SceneCatalog.mostRecentSceneDef;
             Label(def ? Language.GetString(def.nameToken).ToUpperInvariant() : "", new Vector3(0f, size * 1.41f), size * 1.3f, TextAlignmentOptions.Center);
             Label("BELOW", new Vector3(-x - h * 1.2f, y), size * 0.78f, TextAlignmentOptions.Right);
@@ -615,7 +624,7 @@ namespace SecondChance
             {
                 var go = new GameObject("Text " + text); go.transform.SetParent(_holoTexts, false);
                 var t = go.AddComponent<TextMeshPro>(); var font = RoR2.UI.HGTextMeshProUGUI.defaultLanguageFont; if (font) t.font = font;
-                t.text = text; t.fontSize = points; t.alignment = align; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = 4;
+                t.text = text; t.fontSize = points; t.alignment = align; t.enableWordWrapping = false; t.color = Color.white; t.sortingOrder = 12 + HoloOver;
                 t.rectTransform.pivot = new Vector2(align == TextAlignmentOptions.Left ? 0f : align == TextAlignmentOptions.Right ? 1f : 0.5f, 0.5f); t.rectTransform.sizeDelta = new Vector2(size * 2f, size * 0.3f); t.rectTransform.localPosition = at;
                 if (!_holoTextGlow) { _holoTextGlow = new Material(t.fontSharedMaterial); _holoTextGlow.SetColor("_FaceColor", new Color(0.55f, 0.95f, 1f, 1f)); _holoOwned.Add(_holoTextGlow); }
                 t.fontSharedMaterial = _holoTextGlow; return t;

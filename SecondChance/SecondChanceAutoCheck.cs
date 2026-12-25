@@ -653,7 +653,7 @@ namespace SecondChance
                 case "holowhere":
                     AutoLog("holowhere " + step[1] + ": " + _holoState + " centre " + _holoCentre.ToString("F1") + " half " + _holoWide.ToString("F1") + ", hidden " + TableHidden(ViewCamera().transform.position, _holoCentre, _holoWide) + " of 8, survivor " + LocalBody().footPosition.ToString("F1") + " camera " + ViewCamera().transform.position.ToString("F1"));
                     break;
-                case "holotilt": _holoLeanTest = F(1); break; // -1: as set
+                case "holotilt": _holoLeanTest = F(1); _holoLeanMost = _holoLeanTest >= 0f ? _holoLeanTest : _holoTilt.Value; break; // -1: as set
                 case "holoitems":
                     AutoLog(step[1] + " " + HoloItemReport() + " squeeze " + _holoSqueeze.ToString("F2"));
                     break;
